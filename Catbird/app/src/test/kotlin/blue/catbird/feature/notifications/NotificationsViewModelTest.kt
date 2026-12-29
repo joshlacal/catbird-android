@@ -6,6 +6,7 @@ import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
 import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.repository.PrefInclude
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.NotificationAuthor
@@ -14,11 +15,14 @@ import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.domain.model.NotificationType
+import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -45,6 +49,18 @@ class NotificationsViewModelTest {
     private val unreadManager = mockk<UnreadNotificationsManager>(relaxed = true)
     private val prefsRepo = mockk<NotificationPrefsRepository>(relaxed = true)
     private val postInteractionService = mockk<PostInteractionService>(relaxed = true)
+    private val profileRepository = mockk<ProfileRepository>(relaxed = true)
+    private lateinit var profileShadowManager: ProfileShadowManager
+
+    private fun createViewModel() =
+        NotificationsViewModel(
+            repository = repository,
+            unreadNotificationsManager = unreadManager,
+            notificationPrefsRepository = prefsRepo,
+            postInteractionService = postInteractionService,
+            profileRepository = profileRepository,
+            profileShadowManager = profileShadowManager,
+        )
 
     private val testDispatcher = StandardTestDispatcher()
     private val feedInvalidationsFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -54,6 +70,7 @@ class NotificationsViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         NotificationsViewModel.lastActiveTab = NotificationFilter.ALL
+        profileShadowManager = ProfileShadowManager()
 
         every { unreadManager.feedInvalidations } returns feedInvalidationsFlow
         every { unreadManager.hasUnread } returns hasUnreadFlow
@@ -115,7 +132,7 @@ class NotificationsViewModelTest {
             coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
                 Result.success(page.copy(items = listOf(grouped)))
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
             preferences.value = mapOf(PrefCategory.LIKE to NotificationPref(false, true, PrefInclude.FOLLOWS))
             advanceUntilIdle()
@@ -145,7 +162,7 @@ class NotificationsViewModelTest {
             coEvery { repository.getFeedPage(NotificationFilter.MENTIONS, any(), any(), any(), any()) } returns
                 Result.success(samplePage(3, NotificationFilter.MENTIONS))
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
 
             coVerify(exactly = 0) { unreadManager.markAllRead() }
@@ -159,7 +176,7 @@ class NotificationsViewModelTest {
             coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
                 Result.success(samplePage(5, NotificationFilter.ALL))
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
 
             coVerify(atLeast = 1) { unreadManager.markAllRead() }
@@ -174,7 +191,7 @@ class NotificationsViewModelTest {
             coEvery { repository.getFeedPage(NotificationFilter.MENTIONS, any(), any(), any()) } returns
                 Result.success(samplePage(4, NotificationFilter.MENTIONS))
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
             assertEquals(10, vm.uiState.value.items.size)
 
@@ -193,7 +210,7 @@ class NotificationsViewModelTest {
             coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
                 Result.success(samplePage(5, NotificationFilter.ALL))
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
 
             coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any()) } returns
@@ -238,7 +255,7 @@ class NotificationsViewModelTest {
             coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), hydrateSubjects = true, any()) } returns
                 Result.success(samplePage(4, NotificationFilter.ALL))
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
 
             coVerify(atLeast = 1) { repository.getFeedPage(NotificationFilter.ALL, any(), any(), hydrateSubjects = true, any()) }
@@ -256,7 +273,7 @@ class NotificationsViewModelTest {
                     Result.success(samplePage(3, NotificationFilter.ALL)),
                 )
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
 
             val error = vm.uiState.value.error
@@ -320,7 +337,7 @@ class NotificationsViewModelTest {
                     ),
                 )
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
 
             assertEquals(NotificationFilter.ALL, vm.uiState.value.filter)
@@ -333,10 +350,251 @@ class NotificationsViewModelTest {
             coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
                 Result.success(samplePage(3, NotificationFilter.ALL))
 
-            val vm = NotificationsViewModel(repository, unreadManager, prefsRepo, postInteractionService)
+            val vm = createViewModel()
             advanceUntilIdle()
 
             assertEquals(NotificationFilter.ALL, vm.uiState.value.filter)
             assertEquals(false, vm.uiState.value.hasUnreadMentions)
+        }
+
+    private fun followNotificationItem(
+        key: String = "follow-1",
+        primary: NotificationAuthor,
+        additional: List<NotificationAuthor> = emptyList(),
+        isFollowBack: Boolean = false,
+    ): NotificationItem {
+        val now = Instant.parse("2026-08-24T12:00:00Z")
+
+        fun toNotif(
+            author: NotificationAuthor,
+            idx: Int,
+        ) = AppNotification(
+            uri = "at://${author.did}/app.bsky.graph.follow/$idx",
+            cid = "cid-$idx",
+            author = author,
+            reason = NotificationReason.FOLLOW,
+            reasonSubject = null,
+            record = null,
+            isRead = false,
+            indexedAt = now.toString(),
+        )
+        return NotificationItem(
+            key = key,
+            type = NotificationType.FOLLOW,
+            primary = toNotif(primary, 0),
+            additional = additional.mapIndexed { i, author -> toNotif(author, i + 1) },
+            isFollowBack = isFollowBack,
+        )
+    }
+
+    @Test
+    fun `toggleFollow optimistically sets pending state then commits ShadowUri Set on success`() =
+        runTest {
+            val author = NotificationAuthor("did:plc:alice", "alice.bsky.social", "Alice", null)
+            val item = followNotificationItem(primary = author, isFollowBack = false)
+            val gate = CompletableDeferred<Result<String>>()
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(
+                    NotificationFeedPage(
+                        items = listOf(item),
+                        cursor = null,
+                        seenAt = Instant.parse("2026-08-24T12:00:00Z"),
+                        unreadCountOnPage = 1,
+                    ),
+                )
+            coEvery { profileRepository.followUser(author.did) } coAnswers { gate.await() }
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleFollow(author)
+            advanceUntilIdle()
+
+            val pendingItem =
+                vm.uiState.value.items
+                    .single()
+            assertTrue(pendingItem.primary.author.isFollowedByViewer)
+            assertEquals("pending", pendingItem.primary.author.followingUri)
+            assertFalse(pendingItem.isFollowBack)
+
+            // Rapid second tap while pending is ignored and does not trigger unfollow
+            vm.toggleFollow(pendingItem.primary.author)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { profileRepository.unfollowUser(any()) }
+
+            val committedUri = "at://did:plc:me/app.bsky.graph.follow/abc"
+            gate.complete(Result.success(committedUri))
+            advanceUntilIdle()
+
+            val committedItem =
+                vm.uiState.value.items
+                    .single()
+            assertTrue(committedItem.primary.author.isFollowedByViewer)
+            assertEquals(committedUri, committedItem.primary.author.followingUri)
+            assertEquals(ShadowUri.Set(committedUri), profileShadowManager.shadow(author.did)?.followingUri)
+        }
+
+    @Test
+    fun `toggleFollow unfollows followed author on success`() =
+        runTest {
+            val followUri = "at://did:plc:me/app.bsky.graph.follow/existing-ok"
+            val author =
+                NotificationAuthor(
+                    did = "did:plc:dave",
+                    handle = "dave.bsky.social",
+                    displayName = "Dave",
+                    avatarUrl = null,
+                    isFollowedByViewer = true,
+                    followingUri = followUri,
+                )
+            val item = followNotificationItem(primary = author, isFollowBack = false)
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(
+                    NotificationFeedPage(
+                        items = listOf(item),
+                        cursor = null,
+                        seenAt = Instant.parse("2026-08-24T12:00:00Z"),
+                        unreadCountOnPage = 1,
+                    ),
+                )
+            coEvery { profileRepository.unfollowUser(followUri) } returns Result.success(Unit)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleFollow(author)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { profileRepository.unfollowUser(followUri) }
+            val updatedAuthor =
+                vm.uiState.value.items
+                    .single()
+                    .primary.author
+            assertFalse(updatedAuthor.isFollowedByViewer)
+            assertNull(updatedAuthor.followingUri)
+            assertEquals(ShadowUri.Cleared, profileShadowManager.shadow(author.did)?.followingUri)
+            assertNull(vm.uiState.value.error)
+        }
+
+    @Test
+    fun `toggleFollow unfollows followed author and rolls back with mapped error on failure`() =
+        runTest {
+            val followUri = "at://did:plc:me/app.bsky.graph.follow/existing"
+            val author =
+                NotificationAuthor(
+                    did = "did:plc:bob",
+                    handle = "bob.bsky.social",
+                    displayName = "Bob",
+                    avatarUrl = null,
+                    isFollowedByViewer = true,
+                    followingUri = followUri,
+                )
+            val item = followNotificationItem(primary = author, isFollowBack = false)
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(
+                    NotificationFeedPage(
+                        items = listOf(item),
+                        cursor = null,
+                        seenAt = Instant.parse("2026-08-24T12:00:00Z"),
+                        unreadCountOnPage = 1,
+                    ),
+                )
+            val rawException = SocketTimeoutException("unfollow timeout internal-ip=10.0.0.9")
+            coEvery { profileRepository.unfollowUser(followUri) } returns Result.failure(rawException)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleFollow(author)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { profileRepository.unfollowUser(followUri) }
+            val rolledBackAuthor =
+                vm.uiState.value.items
+                    .single()
+                    .primary.author
+            assertTrue(rolledBackAuthor.isFollowedByViewer)
+            assertEquals(followUri, rolledBackAuthor.followingUri)
+            assertEquals(ShadowUri.Set(followUri), profileShadowManager.shadow(author.did)?.followingUri)
+            val error = vm.uiState.value.error
+            assertNotNull(error)
+            assertFalse(error!!.contains("SocketTimeoutException"))
+            assertFalse(error.contains("10.0.0.9"))
+        }
+
+    @Test
+    fun `toggleFollow rolls back to cleared and reports mapped error when follow fails`() =
+        runTest {
+            val author = NotificationAuthor("did:plc:carol", "carol.bsky.social", "Carol", null)
+            val item = followNotificationItem(primary = author, isFollowBack = false)
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(
+                    NotificationFeedPage(
+                        items = listOf(item),
+                        cursor = null,
+                        seenAt = Instant.parse("2026-08-24T12:00:00Z"),
+                        unreadCountOnPage = 1,
+                    ),
+                )
+            val rawException = SocketTimeoutException("follow timeout internal-ip=10.0.0.8")
+            coEvery { profileRepository.followUser(author.did) } returns Result.failure(rawException)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.toggleFollow(author)
+            advanceUntilIdle()
+
+            val rolledBackAuthor =
+                vm.uiState.value.items
+                    .single()
+                    .primary.author
+            assertFalse(rolledBackAuthor.isFollowedByViewer)
+            assertNull(rolledBackAuthor.followingUri)
+            assertEquals(ShadowUri.Cleared, profileShadowManager.shadow(author.did)?.followingUri)
+            val error = vm.uiState.value.error
+            assertNotNull(error)
+            assertFalse(error!!.contains("SocketTimeoutException"))
+            assertFalse(error.contains("10.0.0.8"))
+        }
+
+    @Test
+    fun `external ProfileShadowManager updates reflect in primary, additional, and follows-only filter`() =
+        runTest {
+            val preferences =
+                MutableStateFlow<Map<PrefCategory, NotificationPref>?>(
+                    mapOf(PrefCategory.FOLLOW to NotificationPref(false, true, PrefInclude.FOLLOWS)),
+                )
+            every { prefsRepo.preferences } returns preferences
+            val first = NotificationAuthor("did:plc:u1", "u1.bsky.social", "User 1", null, isFollowedByViewer = false)
+            val second = NotificationAuthor("did:plc:u2", "u2.bsky.social", "User 2", null, isFollowedByViewer = false)
+            val grouped = followNotificationItem(key = "follow-group", primary = first, additional = listOf(second))
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(
+                    NotificationFeedPage(
+                        items = listOf(grouped),
+                        cursor = null,
+                        seenAt = Instant.parse("2026-08-24T12:00:00Z"),
+                        unreadCountOnPage = 1,
+                    ),
+                )
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+            assertTrue(
+                vm.uiState.value.items
+                    .isEmpty(),
+            )
+
+            val externalUri = "at://did:plc:me/app.bsky.graph.follow/ext2"
+            profileShadowManager.update(second.did) { it.copy(followingUri = ShadowUri.Set(externalUri)) }
+            advanceUntilIdle()
+
+            val visible =
+                vm.uiState.value.items
+                    .single()
+            assertEquals(second.did, visible.primary.author.did)
+            assertTrue(visible.primary.author.isFollowedByViewer)
+            assertEquals(externalUri, visible.primary.author.followingUri)
         }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -85,6 +87,7 @@ import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.LocalUiPreferences
 import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.FollowActionButton
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.ui.components.toPostCardData
@@ -117,6 +120,7 @@ fun NotificationFeedRow(
     onRepostToggle: (FeedPost) -> Unit = {},
     onLikeToggle: (FeedPost) -> Unit = {},
     onBookmarkToggle: (FeedPost) -> Unit = {},
+    onFollowToggle: (NotificationAuthor) -> Unit = {},
     isSelected: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -260,6 +264,7 @@ fun NotificationFeedRow(
                     }
                 },
                 onAuthorClick = onAuthorClick,
+                onFollowToggle = onFollowToggle,
                 modifier = modifier,
             )
         }
@@ -273,6 +278,7 @@ private fun AggregatedNotificationRow(
     item: NotificationItem,
     onClick: () -> Unit,
     onAuthorClick: (String) -> Unit,
+    onFollowToggle: (NotificationAuthor) -> Unit = {},
     modifier: Modifier = Modifier,
     isSelected: Boolean = false,
 ) {
@@ -444,8 +450,14 @@ private fun AggregatedNotificationRow(
                                 .padding(top = 8.dp, bottom = 4.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        val showPersonFollowAction = item.type == NotificationType.FOLLOW
                         authors.forEach { author ->
-                            NotificationPerson(author, onAuthorClick)
+                            NotificationPerson(
+                                author = author,
+                                onAuthorClick = onAuthorClick,
+                                showFollowButton = showPersonFollowAction,
+                                onFollowToggle = { onFollowToggle(author) },
+                            )
                         }
                         HorizontalDivider()
                     }
@@ -453,19 +465,69 @@ private fun AggregatedNotificationRow(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // Headline text
+                // Headline text (with inline follow-back button for single non-follow-back follows)
                 val headline = buildHeadlineText(item)
-                Text(
-                    text = headline,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                    color =
-                        if (isSelected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
+                val headlineColor =
+                    if (isSelected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    }
+                val headlineFontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                val showSingleFollowAction =
+                    item.type == NotificationType.FOLLOW && authors.size == 1 && !item.isFollowBack
+                if (showSingleFollowAction) {
+                    val primaryAuthor = item.primary.author
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val stackAction = maxWidth < 260.dp * LocalDensity.current.fontScale
+                        if (stackAction) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = headline,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = headlineFontWeight,
+                                    color = headlineColor,
+                                )
+                                Row(modifier = Modifier.align(Alignment.End)) {
+                                    FollowActionButton(
+                                        isFollowing = primaryAuthor.isFollowedByViewer,
+                                        isFollowedBy = true,
+                                        onToggleFollow = { onFollowToggle(primaryAuthor) },
+                                    )
+                                }
+                            }
                         } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = headline,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = headlineFontWeight,
+                                    color = headlineColor,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                FollowActionButton(
+                                    isFollowing = primaryAuthor.isFollowedByViewer,
+                                    isFollowedBy = true,
+                                    onToggleFollow = { onFollowToggle(primaryAuthor) },
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = headlineFontWeight,
+                        color = headlineColor,
+                    )
+                }
 
                 // Subject post preview if present (text or media/embed fallback)
                 item.subjectPost?.let { post ->
@@ -544,13 +606,69 @@ private fun NotificationAvatar(
 private fun NotificationPerson(
     author: NotificationAuthor,
     onAuthorClick: (String) -> Unit,
+    showFollowButton: Boolean = false,
+    onFollowToggle: () -> Unit = {},
+) {
+    if (!showFollowButton) {
+        NotificationPersonIdentity(
+            author = author,
+            onAuthorClick = onAuthorClick,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        return
+    }
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackAction = maxWidth < 260.dp * LocalDensity.current.fontScale
+        if (stackAction) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NotificationPersonIdentity(
+                    author = author,
+                    onAuthorClick = onAuthorClick,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(modifier = Modifier.align(Alignment.End)) {
+                    FollowActionButton(
+                        isFollowing = author.isFollowedByViewer,
+                        isFollowedBy = true,
+                        onToggleFollow = onFollowToggle,
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                NotificationPersonIdentity(
+                    author = author,
+                    onAuthorClick = onAuthorClick,
+                    modifier = Modifier.weight(1f),
+                )
+                FollowActionButton(
+                    isFollowing = author.isFollowedByViewer,
+                    isFollowedBy = true,
+                    onToggleFollow = onFollowToggle,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationPersonIdentity(
+    author: NotificationAuthor,
+    onAuthorClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val name = author.nameOrHandle
     val handle = "@${author.handle}"
     Row(
         modifier =
-            Modifier
-                .fillMaxWidth()
+            modifier
                 .clickable(role = Role.Button) { onAuthorClick(author.did) }
                 .heightIn(min = 48.dp)
                 .padding(vertical = 4.dp),

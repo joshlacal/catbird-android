@@ -123,6 +123,7 @@ fun NotificationsScreen(
             onLikeToggle = { viewModel.toggleLike(it) },
             onRepostToggle = { viewModel.toggleRepost(it) },
             onBookmarkToggle = { viewModel.toggleBookmark(it) },
+            onFollowToggle = viewModel::toggleFollow,
             isSelected = selectedPostUri != null && item.targetPostUri() == selectedPostUri,
         )
     }

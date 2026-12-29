@@ -3,6 +3,7 @@ package blue.catbird.feature.notifications
 import blue.catbird.data.notifications.UnreadNotificationsManager
 import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationFeedPage
@@ -10,6 +11,7 @@ import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.domain.model.NotificationType
+import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -90,7 +92,15 @@ class NotificationsLoadMoreTest {
                 Result.success(page(listOf("d"), cursor = null))
             }
 
-            val vm = NotificationsViewModel(repository, unread, prefs, mockk<PostInteractionService>(relaxed = true))
+            val vm =
+                NotificationsViewModel(
+                    repository,
+                    unread,
+                    prefs,
+                    mockk<PostInteractionService>(relaxed = true),
+                    mockk<ProfileRepository>(relaxed = true),
+                    ProfileShadowManager(),
+                )
             advanceUntilIdle()
             vm.loadMore()
             advanceUntilIdle()
@@ -133,7 +143,15 @@ class NotificationsLoadMoreTest {
                 n++
                 Result.success(page(emptyList(), cursor = "c$n")) // everything grouped/filtered away
             }
-            val vm = NotificationsViewModel(repository, unread, prefs, mockk(relaxed = true))
+            val vm =
+                NotificationsViewModel(
+                    repository,
+                    unread,
+                    prefs,
+                    mockk(relaxed = true),
+                    mockk(relaxed = true),
+                    ProfileShadowManager(),
+                )
             advanceUntilIdle()
             vm.loadMore()
             advanceUntilIdle()
