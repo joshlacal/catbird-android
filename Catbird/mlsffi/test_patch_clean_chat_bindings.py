@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Regression tests for the fail-closed Clean Chat compatibility pass."""
 
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from patch_clean_chat_bindings import (  # noqa: E402
+from patch_clean_chat_bindings import (
     CLASS_HEAD,
     CLASS_TAIL,
     CONVERTER_HEAD,
@@ -17,7 +17,6 @@ from patch_clean_chat_bindings import (  # noqa: E402
     _converter_template,
     patch_text,
 )
-
 
 PREFIX = "prefix\n"
 SUFFIX = "\npublic object Next\nsuffix"
@@ -47,10 +46,10 @@ class PatchCleanChatBindingsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bindings.kt"
             path.write_text(RAW)
-            first = subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True)
+            first = subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True, check=False)
             self.assertEqual(first.returncode, 0, first.stderr)
             self.assertEqual(path.read_text(), PATCHED)
-            second = subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True)
+            second = subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True, check=False)
             self.assertEqual(second.returncode, 0, second.stderr)
             self.assertEqual(path.read_text(), PATCHED)
 
@@ -59,7 +58,7 @@ class PatchCleanChatBindingsTest(unittest.TestCase):
             path = Path(directory) / "bindings.kt"
             path.write_text(content)
             original = path.read_bytes()
-            result = subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True)
+            result = subprocess.run([sys.executable, str(SCRIPT), str(path)], capture_output=True, text=True, check=False)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("refusing input", result.stderr)
             self.assertEqual(path.read_bytes(), original)

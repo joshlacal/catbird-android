@@ -8,7 +8,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 
-chmod +x "$REPO_ROOT/.githooks/pre-commit" "$REPO_ROOT/Catbird/scripts/check-secret-hygiene.sh"
+chmod +x \
+  "$REPO_ROOT/.githooks/pre-commit" \
+  "$REPO_ROOT/Catbird/scripts/check-secret-hygiene.sh" \
+  "$REPO_ROOT/Catbird/scripts/lint-infra.sh"
 
 if [[ "${1:-}" == "--dry-run" ]]; then
   echo "Would run: git -C \"$REPO_ROOT\" config core.hooksPath .githooks"

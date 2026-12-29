@@ -108,9 +108,8 @@ def forbidden_strings(value, where="$"):
     elif isinstance(value, list):
         for index, item in enumerate(value):
             yield from forbidden_strings(item, f"{where}[{index}]")
-    elif isinstance(value, str):
-        if value.startswith("/") or FORBIDDEN.search(value):
-            yield where, value
+    elif isinstance(value, str) and (value.startswith("/") or FORBIDDEN.search(value)):
+        yield where, value
 
 
 def expand_path(portable, workspace_root, sdk_root):
