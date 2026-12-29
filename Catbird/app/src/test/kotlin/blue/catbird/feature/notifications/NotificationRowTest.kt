@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -472,5 +473,196 @@ class NotificationRowTest {
 
         val visibility = computePostMenuVisibility(target = target, viewerDid = viewerDid)
         assertTrue(visibility.canHideReplyForEveryone)
+    }
+
+    private fun sampleFollowNotification(
+        id: Int,
+        isFollowedByViewer: Boolean = false,
+        followingUri: String? = null,
+    ): AppNotification =
+        AppNotification(
+            uri = "at://did:plc:user$id/app.bsky.graph.follow/$id",
+            cid = "cid-follow-$id",
+            author =
+                NotificationAuthor(
+                    did = "did:plc:user$id",
+                    handle = "user$id.bsky.social",
+                    displayName = "User $id",
+                    avatarUrl = null,
+                    isFollowedByViewer = isFollowedByViewer,
+                    followingUri = followingUri,
+                ),
+            reason = NotificationReason.FOLLOW,
+            reasonSubject = null,
+            record = null,
+            isRead = true,
+            indexedAt = Instant.now().minusSeconds(120).toString(),
+        )
+
+    @Test
+    fun `single follow row renders Follow back button and invokes onFollowToggle without triggering author click`() {
+        val primary = sampleFollowNotification(id = 1, isFollowedByViewer = false)
+        val item =
+            NotificationItem(
+                key = "follow-1",
+                type = NotificationType.FOLLOW,
+                primary = primary,
+                isFollowBack = false,
+            )
+        val toggledAuthors = mutableListOf<NotificationAuthor>()
+        val clickedAuthors = mutableListOf<String>()
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                NotificationFeedRow(
+                    item = item,
+                    onPostClick = {},
+                    onAuthorClick = { clickedAuthors.add(it) },
+                    onFeedClick = {},
+                    onActivityClick = {},
+                    onFollowToggle = { toggledAuthors.add(it) },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Follow back").assertIsDisplayed().performClick()
+        assertEquals(listOf(primary.author), toggledAuthors)
+        assertTrue(clickedAuthors.isEmpty())
+    }
+
+    @Test
+    fun `single follow row transitions to Following when author is followed and isFollowBack stays false`() {
+        val primary =
+            sampleFollowNotification(
+                id = 1,
+                isFollowedByViewer = true,
+                followingUri = "at://did:plc:me/app.bsky.graph.follow/99",
+            )
+        val item =
+            NotificationItem(
+                key = "follow-1",
+                type = NotificationType.FOLLOW,
+                primary = primary,
+                isFollowBack = false,
+            )
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                NotificationFeedRow(
+                    item = item,
+                    onPostClick = {},
+                    onAuthorClick = {},
+                    onFeedClick = {},
+                    onActivityClick = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Following").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Follow back").assertCountEquals(0)
+    }
+
+    @Test
+    fun `single follow-back row omits follow button`() {
+        val primary =
+            sampleFollowNotification(
+                id = 1,
+                isFollowedByViewer = true,
+                followingUri = "at://did:plc:me/app.bsky.graph.follow/99",
+            )
+        val item =
+            NotificationItem(
+                key = "follow-back-1",
+                type = NotificationType.FOLLOW,
+                primary = primary,
+                isFollowBack = true,
+            )
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                NotificationFeedRow(
+                    item = item,
+                    onPostClick = {},
+                    onAuthorClick = {},
+                    onFeedClick = {},
+                    onActivityClick = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("User 1 followed you back").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Follow back").assertCountEquals(0)
+        composeTestRule.onAllNodesWithText("Following").assertCountEquals(0)
+    }
+
+    @Test
+    fun `expanded grouped follow row renders per-author buttons without triggering author click`() {
+        val first = sampleFollowNotification(id = 1, isFollowedByViewer = false)
+        val second =
+            sampleFollowNotification(
+                id = 2,
+                isFollowedByViewer = true,
+                followingUri = "at://did:plc:me/app.bsky.graph.follow/2",
+            )
+        val item =
+            NotificationItem(
+                key = "follow-group-1",
+                type = NotificationType.FOLLOW,
+                primary = first,
+                additional = listOf(second),
+                isFollowBack = false,
+            )
+        val toggledAuthors = mutableListOf<NotificationAuthor>()
+        val clickedAuthors = mutableListOf<String>()
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                NotificationFeedRow(
+                    item = item,
+                    onPostClick = {},
+                    onAuthorClick = { clickedAuthors.add(it) },
+                    onFeedClick = {},
+                    onActivityClick = {},
+                    onFollowToggle = { toggledAuthors.add(it) },
+                )
+            }
+        }
+
+        composeTestRule.onAllNodesWithText("Follow back").assertCountEquals(0)
+        composeTestRule.onNodeWithContentDescription("Show 2 people").performClick()
+
+        composeTestRule.onNodeWithText("Follow back").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Following").assertIsDisplayed().performClick()
+
+        assertEquals(listOf(first.author, second.author), toggledAuthors)
+        assertTrue(clickedAuthors.isEmpty())
+    }
+
+    @Test
+    fun `non-follow aggregated row omits follow buttons even when expanded`() {
+        val item =
+            NotificationItem(
+                key = "like-group-2",
+                type = NotificationType.POST_LIKE,
+                primary = sampleNotification(id = 1, reason = NotificationReason.LIKE, isRead = true),
+                additional = listOf(sampleNotification(id = 2, reason = NotificationReason.LIKE, isRead = true)),
+                subjectPost = samplePost(),
+            )
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                NotificationFeedRow(
+                    item = item,
+                    onPostClick = {},
+                    onAuthorClick = {},
+                    onFeedClick = {},
+                    onActivityClick = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Show 2 people").performClick()
+        composeTestRule.onAllNodesWithText("Follow back").assertCountEquals(0)
+        composeTestRule.onAllNodesWithText("Following").assertCountEquals(0)
     }
 }

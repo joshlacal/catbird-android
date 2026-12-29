@@ -13,4 +13,11 @@
     <issue id="AndroidGradlePluginVersion" severity="informational" />
     <issue id="NewerVersionAvailable" severity="informational" />
     <issue id="OldTargetApi" severity="informational" />
+    <!-- Adaptive launcher icons live in mipmap-anydpi (minSdk >= 26) alongside density-specific raster fallbacks -->
+    <issue id="IconXmlAndPng">
+        <ignore path="src/main/res/mipmap-*/ic_launcher.png" />
+        <ignore path="src/main/res/mipmap-*/ic_launcher_round.png" />
+        <ignore path="src/main/res/mipmap-anydpi/ic_launcher.xml" />
+        <ignore path="src/main/res/mipmap-anydpi/ic_launcher_round.xml" />
+    </issue>
 </lint>
