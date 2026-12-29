@@ -1,10 +1,8 @@
 package blue.catbird.feature.chat.voice
 
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -28,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -35,7 +34,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,7 +43,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -53,21 +57,38 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import blue.catbird.R
+import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.CatbirdMotionSpecs
 import blue.catbird.theme.LocalAccessibilityPreferences
+import kotlin.math.roundToInt
 
 private const val PULSE_DURATION_MS = 700
 private const val BUBBLE_WAVEFORM_BARS = 30
 private const val RECORDER_WAVEFORM_BARS = 28
+internal const val BUBBLE_INACTIVE_BAR_ALPHA = 0.72f
+internal const val RECORDER_INACTIVE_BAR_ALPHA = 0.75f
+private const val THUMB_RESTING_RADIUS_DP = 5f
+private const val THUMB_DRAG_SCALE = 1.6f
+private const val THUMB_HALO_SCALE = 1.65f
+private const val THUMB_HALO_ALPHA = 0.25f
 
 /**
  * Accessible >=48dp microphone button shown when the chat composer text field is empty.
@@ -184,10 +205,18 @@ fun VoiceRecorderBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                        )
+                        if (reduceMotion) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            CircularWavyProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                         Text(
                             text = stringResource(R.string.voice_encrypting),
                             style = MaterialTheme.typography.bodyMedium,
@@ -284,11 +313,7 @@ private fun VoiceRecordingRow(
                 val animated by transition.animateFloat(
                     initialValue = 1f,
                     targetValue = 0.3f,
-                    animationSpec =
-                        infiniteRepeatable(
-                            animation = tween(PULSE_DURATION_MS),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
+                    animationSpec = CatbirdMotionSpecs.ambientPulse(durationMillis = PULSE_DURATION_MS),
                     label = "voiceRecordingDotAlpha",
                 )
                 animated
@@ -317,7 +342,7 @@ private fun VoiceRecordingRow(
             bars = normalizeWaveform(state.waveformSamples, targetBars = RECORDER_WAVEFORM_BARS),
             progress = 1f,
             activeColor = MaterialTheme.colorScheme.primary,
-            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f),
+            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = RECORDER_INACTIVE_BAR_ALPHA),
             modifier =
                 Modifier
                     .weight(1f)
@@ -372,7 +397,6 @@ private fun VoiceReviewRow(
         stringResource(
             if (previewState.isPlaying) R.string.voice_preview_pause else R.string.voice_preview_play,
         )
-    val waveformSeekDesc = stringResource(R.string.voice_waveform_seek_label)
     val waveformBars =
         remember(waveformSamples) {
             normalizeWaveform(waveformSamples, targetBars = RECORDER_WAVEFORM_BARS)
@@ -384,6 +408,12 @@ private fun VoiceReviewRow(
         } else {
             durationMs
         }
+    val waveformSeekDesc =
+        stringResource(
+            R.string.voice_waveform_seek_label,
+            formatVoiceDuration(positionMsForProgress(durationMs, progress)),
+            formatVoiceDuration(durationMs),
+        )
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -479,7 +509,8 @@ private fun VoiceReviewRow(
 
 /**
  * Playable encrypted voice message bubble rendered inside `ChatMessageBubbleShell`.
- * Supports play/pause, tap-and-drag waveform seeking, error retry, and TalkBack progress semantics.
+ * Supports play/pause, direct 48dp tactile tap-and-drag waveform scrubbing with haptic detents,
+ * floating scrub timestamp tooltip, error retry, and TalkBack `setProgress` semantics.
  */
 @Composable
 fun VoiceMessageBubble(
@@ -495,18 +526,33 @@ fun VoiceMessageBubble(
     val isPlaying = isActiveMessage && playbackState.isPlaying
     val isLoading = isActiveMessage && playbackState.isLoading
     val hasError = isError
-    val progress = if (isActiveMessage) playbackState.progress.coerceIn(0f, 1f) else 0f
-    val displayDurationMs =
-        if (isActiveMessage && playbackState.positionMs > 0L) {
-            playbackState.positionMs
+    val totalDurationMs =
+        if (isActiveMessage && playbackState.durationMs > 0L) {
+            playbackState.durationMs
         } else {
             embed.durationMs
+        }
+    val playbackProgress = if (isActiveMessage) playbackState.progress.coerceIn(0f, 1f) else 0f
+    var isScrubbing by remember(embed.blobId) { mutableStateOf(false) }
+    var scrubProgress by remember(embed.blobId) { mutableFloatStateOf(playbackProgress) }
+    val displayProgress = if (isScrubbing) scrubProgress else playbackProgress
+    val elapsedMs = positionMsForProgress(totalDurationMs, displayProgress)
+    val displayDurationMs =
+        when {
+            isScrubbing -> elapsedMs
+            isActiveMessage && playbackState.positionMs > 0L -> playbackState.positionMs
+            else -> totalDurationMs
         }
     val waveformBars = remember(embed.waveform) { normalizeWaveform(embed.waveform, targetBars = BUBBLE_WAVEFORM_BARS) }
     val playLabel = stringResource(if (isPlaying) R.string.voice_pause else R.string.voice_play)
     val retryLabel = stringResource(R.string.voice_retry)
-    val waveformLabel = stringResource(R.string.voice_waveform_seek_label)
-    val inactiveColor = contentColor.copy(alpha = 0.35f)
+    val waveformLabel =
+        stringResource(
+            R.string.voice_waveform_seek_label,
+            formatVoiceDuration(elapsedMs),
+            formatVoiceDuration(totalDurationMs),
+        )
+    val inactiveColor = contentColor.copy(alpha = BUBBLE_INACTIVE_BAR_ALPHA)
 
     Column(
         modifier = modifier.widthIn(min = 216.dp, max = 260.dp),
@@ -527,35 +573,31 @@ fun VoiceMessageBubble(
             Spacer(Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                WaveformCanvas(
+                WaveformScrubber(
                     bars = waveformBars,
-                    progress = progress,
+                    displayProgress = displayProgress,
+                    totalDurationMs = totalDurationMs,
+                    isActiveMessage = isActiveMessage,
+                    isScrubbing = isScrubbing,
                     activeColor = contentColor,
                     inactiveColor = inactiveColor,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .semantics {
-                                contentDescription = waveformLabel
-                                progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
-                            }.pointerInput(isActiveMessage, onSeek) {
-                                detectTapGestures { offset ->
-                                    if (size.width > 0) {
-                                        onSeek((offset.x / size.width).coerceIn(0f, 1f))
-                                    }
-                                }
-                            }.pointerInput(isActiveMessage, onSeek) {
-                                detectHorizontalDragGestures { change, _ ->
-                                    if (size.width > 0) {
-                                        change.consume()
-                                        onSeek((change.position.x / size.width).coerceIn(0f, 1f))
-                                    }
-                                }
-                            },
+                    contentDesc = waveformLabel,
+                    onScrubStart = { fraction ->
+                        scrubProgress = fraction
+                        isScrubbing = true
+                    },
+                    onScrubMove = { fraction ->
+                        scrubProgress = fraction
+                    },
+                    onScrubEnd = { fraction ->
+                        isScrubbing = false
+                        onSeek(fraction)
+                    },
+                    onScrubCancel = {
+                        isScrubbing = false
+                    },
+                    onSeek = onSeek,
                 )
-
-                Spacer(Modifier.height(2.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -573,15 +615,172 @@ fun VoiceMessageBubble(
                             MaterialTheme.typography.labelSmall.copy(
                                 fontFeatureSettings = "tnum",
                             ),
-                        color = contentColor.copy(alpha = 0.85f),
+                        color = contentColor,
                     )
                     Text(
                         text = stringResource(R.string.voice_message_label),
                         style = MaterialTheme.typography.labelSmall,
-                        color = contentColor.copy(alpha = 0.65f),
+                        color = contentColor,
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun WaveformScrubber(
+    bars: List<Float>,
+    displayProgress: Float,
+    totalDurationMs: Long,
+    isActiveMessage: Boolean,
+    isScrubbing: Boolean,
+    activeColor: Color,
+    inactiveColor: Color,
+    contentDesc: String,
+    onScrubStart: (Float) -> Unit,
+    onScrubMove: (Float) -> Unit,
+    onScrubEnd: (Float) -> Unit,
+    onScrubCancel: () -> Unit,
+    onSeek: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = LocalHapticFeedback.current
+    val currentOnSeek by rememberUpdatedState(onSeek)
+    val currentOnScrubStart by rememberUpdatedState(onScrubStart)
+    val currentOnScrubMove by rememberUpdatedState(onScrubMove)
+    val currentOnScrubEnd by rememberUpdatedState(onScrubEnd)
+    val currentOnScrubCancel by rememberUpdatedState(onScrubCancel)
+    var trackWidthPx by remember { mutableIntStateOf(0) }
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = displayProgress.coerceIn(0f, 1f),
+        animationSpec = CatbirdMotion.spatialFast(),
+        label = "voicePlayheadProgress",
+    )
+    val thumbScale by animateFloatAsState(
+        targetValue = if (isScrubbing) THUMB_DRAG_SCALE else 1f,
+        animationSpec = CatbirdMotion.spatialFast(),
+        label = "voicePlayheadScale",
+    )
+
+    Box(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .onSizeChanged { trackWidthPx = it.width }
+                .semantics {
+                    contentDescription = contentDesc
+                    progressBarRangeInfo = ProgressBarRangeInfo(displayProgress.coerceIn(0f, 1f), 0f..1f)
+                    setProgress { targetValue ->
+                        val clamped = if (targetValue.isFinite()) targetValue.coerceIn(0f, 1f) else 0f
+                        currentOnSeek(clamped)
+                        true
+                    }
+                }.pointerInput(bars.size) {
+                    detectTapGestures { offset ->
+                        if (size.width > 0) {
+                            val fraction = (offset.x / size.width).coerceIn(0f, 1f)
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnSeek(fraction)
+                        }
+                    }
+                }.pointerInput(bars.size) {
+                    var lastProgress = 0f
+                    var lastBarIndex = -1
+                    detectHorizontalDragGestures(
+                        onDragStart = { startOffset ->
+                            if (size.width > 0) {
+                                lastProgress = (startOffset.x / size.width).coerceIn(0f, 1f)
+                                lastBarIndex = barIndexForProgress(lastProgress, bars.size)
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnScrubStart(lastProgress)
+                            }
+                        },
+                        onDragEnd = {
+                            currentOnScrubEnd(lastProgress)
+                        },
+                        onDragCancel = {
+                            currentOnScrubCancel()
+                        },
+                        onHorizontalDrag = { change, _ ->
+                            if (size.width > 0) {
+                                change.consume()
+                                lastProgress = (change.position.x / size.width).coerceIn(0f, 1f)
+                                val currentBarIndex = barIndexForProgress(lastProgress, bars.size)
+                                if (currentBarIndex != lastBarIndex) {
+                                    lastBarIndex = currentBarIndex
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                currentOnScrubMove(lastProgress)
+                            }
+                        },
+                    )
+                },
+        contentAlignment = Alignment.Center,
+    ) {
+        WaveformCanvas(
+            bars = bars,
+            progress = animatedProgress,
+            activeColor = activeColor,
+            inactiveColor = inactiveColor,
+            showPlayhead = isActiveMessage || isScrubbing,
+            isScrubbing = isScrubbing,
+            thumbScale = thumbScale,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(30.dp),
+        )
+
+        if (isScrubbing) {
+            ScrubTimestampTooltip(
+                elapsedMs = positionMsForProgress(totalDurationMs, displayProgress),
+                totalMs = totalDurationMs,
+                progress = animatedProgress,
+                trackWidthPx = trackWidthPx,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScrubTimestampTooltip(
+    elapsedMs: Long,
+    totalMs: Long,
+    progress: Float,
+    trackWidthPx: Int,
+) {
+    val density = LocalDensity.current
+    var tooltipWidthPx by remember { mutableIntStateOf(0) }
+    val verticalOffsetPx = with(density) { 28.dp.roundToPx() }
+    val anchorX = (progress.coerceIn(0f, 1f) * trackWidthPx).roundToInt()
+    val maxX = (trackWidthPx - tooltipWidthPx).coerceAtLeast(0)
+    val clampedX = (anchorX - tooltipWidthPx / 2).coerceIn(0, maxX)
+
+    Popup(
+        alignment = Alignment.TopStart,
+        offset = IntOffset(x = clampedX, y = -verticalOffsetPx),
+        properties = PopupProperties(focusable = false),
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .onSizeChanged { tooltipWidthPx = it.width }
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.inverseSurface)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = "${formatVoiceDuration(elapsedMs)} / ${formatVoiceDuration(totalMs)}",
+                style =
+                    MaterialTheme.typography.labelSmall.copy(
+                        fontFeatureSettings = "tnum",
+                        fontWeight = FontWeight.Medium,
+                    ),
+                color = MaterialTheme.colorScheme.inverseOnSurface,
+            )
         }
     }
 }
@@ -595,6 +794,7 @@ private fun VoicePlayButton(
     contentDesc: String,
     onClick: () -> Unit,
 ) {
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     IconButton(
         onClick = onClick,
         enabled = !isLoading,
@@ -609,11 +809,14 @@ private fun VoicePlayButton(
     ) {
         when {
             isLoading -> {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = contentColor,
-                )
+                if (reduceMotion) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, tint = contentColor)
+                } else {
+                    CircularWavyProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = contentColor,
+                    )
+                }
             }
             hasError -> Icon(Icons.Default.Refresh, contentDescription = null, tint = contentColor)
             isPlaying -> Icon(Icons.Default.Pause, contentDescription = null, tint = contentColor)
@@ -629,6 +832,9 @@ private fun WaveformCanvas(
     activeColor: Color,
     inactiveColor: Color,
     modifier: Modifier = Modifier,
+    showPlayhead: Boolean = false,
+    isScrubbing: Boolean = false,
+    thumbScale: Float = 1f,
 ) {
     Canvas(modifier = modifier) {
         if (bars.isEmpty()) return@Canvas
@@ -638,7 +844,8 @@ private fun WaveformCanvas(
         val cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
         val maxHeight = size.height
         val centerY = maxHeight / 2f
-        val progressIndex = progress.coerceIn(0f, 1f) * barCount
+        val clampedProgress = progress.coerceIn(0f, 1f)
+        val progressIndex = clampedProgress * barCount
 
         for (index in bars.indices) {
             val amplitude = bars[index].coerceIn(0.08f, 1f)
@@ -653,5 +860,33 @@ private fun WaveformCanvas(
                 cornerRadius = cornerRadius,
             )
         }
+
+        if (showPlayhead) {
+            val baseRadiusPx = THUMB_RESTING_RADIUS_DP.dp.toPx()
+            val thumbRadiusPx = baseRadiusPx * thumbScale
+            val thumbX = (clampedProgress * size.width).coerceIn(thumbRadiusPx, (size.width - thumbRadiusPx).coerceAtLeast(thumbRadiusPx))
+            val thumbCenter = Offset(thumbX, centerY)
+            if (isScrubbing) {
+                drawCircle(
+                    color = activeColor.copy(alpha = THUMB_HALO_ALPHA),
+                    radius = thumbRadiusPx * THUMB_HALO_SCALE,
+                    center = thumbCenter,
+                )
+            }
+            drawCircle(
+                color = activeColor,
+                radius = thumbRadiusPx,
+                center = thumbCenter,
+            )
+        }
     }
+}
+
+internal fun barIndexForProgress(
+    progress: Float,
+    barCount: Int,
+): Int {
+    if (barCount <= 0) return 0
+    val clamped = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
+    return (clamped * barCount).toInt().coerceIn(0, barCount - 1)
 }

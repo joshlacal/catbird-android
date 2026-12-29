@@ -51,7 +51,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +78,7 @@ import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackFeed
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.CollectionDetailHeaderCard
 import blue.catbird.ui.components.CollectionMemberCard
 import blue.catbird.ui.components.DetailErrorState
@@ -386,7 +386,7 @@ private fun StarterPackContent(
             )
         }
 
-        PullToRefreshBox(
+        CatbirdPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),

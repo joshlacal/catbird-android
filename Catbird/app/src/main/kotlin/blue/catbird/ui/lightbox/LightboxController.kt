@@ -70,6 +70,6 @@ class LightboxController
     }
 
 val LocalLightboxController =
-    staticCompositionLocalOf<LightboxController> {
-        error("LightboxController not provided")
+    staticCompositionLocalOf {
+        LightboxController()
     }

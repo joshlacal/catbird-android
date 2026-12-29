@@ -56,7 +56,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,6 +85,7 @@ import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.CollectionDetailHeaderCard
 import blue.catbird.ui.components.CollectionMemberCard
 import blue.catbird.ui.components.DetailErrorState
@@ -550,7 +550,7 @@ private fun CurateListContent(
             onSelect = onSelectTab,
         )
 
-        PullToRefreshBox(
+        CatbirdPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
@@ -690,7 +690,7 @@ private fun ModListAboutContent(
 
     LazyListLoadMoreEffect(listState = membersListState, onLoadMore = onLoadMoreMembers)
 
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),

@@ -29,6 +29,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +51,29 @@ fun LiveStatusDialog(
     onOpenProfile: () -> Unit,
     onReport: () -> Unit,
     onDismiss: () -> Unit,
+) {
+    LiveStatusDialog(
+        displayName = profile.displayName,
+        handle = profile.handle,
+        avatarUrl = profile.avatarUrl,
+        status = status,
+        onWatch = onWatch,
+        onOpenProfile = onOpenProfile,
+        onDismiss = onDismiss,
+        onReport = onReport,
+    )
+}
+
+@Composable
+fun LiveStatusDialog(
+    displayName: String?,
+    handle: String,
+    avatarUrl: String?,
+    status: LiveStatus,
+    onWatch: (String) -> Unit,
+    onOpenProfile: () -> Unit,
+    onDismiss: () -> Unit,
+    onReport: (() -> Unit)? = null,
 ) {
     val external = status.external
     val streamUri = external?.uri ?: ""
@@ -136,12 +160,13 @@ fun LiveStatusDialog(
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
                             .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .clickable(role = Role.Button, onClick = onOpenProfile)
                             .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AsyncImage(
-                        model = profile.avatarUrl,
-                        contentDescription = profile.handle,
+                        model = avatarUrl,
+                        contentDescription = handle,
                         modifier =
                             Modifier
                                 .size(36.dp)
@@ -151,12 +176,12 @@ fun LiveStatusDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = profile.displayName ?: profile.handle,
+                            text = displayName?.ifBlank { null } ?: handle,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.Medium,
                         )
                         Text(
-                            text = "@${profile.handle}",
+                            text = "@$handle",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -171,14 +196,17 @@ fun LiveStatusDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                if (onReport != null) {
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                Text(
-                    text = stringResource(R.string.profile_report_stream),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.clickable(onClick = onReport),
-                )
+                    TextButton(onClick = onReport) {
+                        Text(
+                            text = stringResource(R.string.profile_report_stream),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
         },
         confirmButton = {

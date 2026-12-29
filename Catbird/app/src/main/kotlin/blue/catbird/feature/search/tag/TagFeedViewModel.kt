@@ -9,6 +9,10 @@ import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.TabPage
+import blue.catbird.feature.search.asLoading
+import blue.catbird.feature.search.canLoadMore
+import blue.catbird.feature.search.withLoadError
+import blue.catbird.feature.search.withLoadedPage
 import blue.catbird.navigation.Routes
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
@@ -138,7 +142,7 @@ class TagFeedViewModel
 
         fun loadMore() {
             val page = _uiState.value.page
-            if (!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null) return
+            if (!page.canLoadMore) return
             fetchPosts(page.cursor)
         }
 
@@ -179,9 +183,7 @@ class TagFeedViewModel
             // A tab switch must not cancel or redirect the other tab's in-flight page.
             val sort = _uiState.value.sort
             fetchJobs[sort]?.cancel()
-            updatePage(sort) { page ->
-                page.copy(isLoading = cursor == null, isLoadingMore = cursor != null)
-            }
+            updatePage(sort) { page -> page.asLoading(isLoadMore = cursor != null) }
             fetchJobs[sort] =
                 viewModelScope.launch {
                     val order = if (sort == TagSort.LATEST) "recent" else "top"
@@ -198,25 +200,20 @@ class TagFeedViewModel
                         .onSuccess { (response, mode) ->
                             val posts = response.posts.mapNotNull(postShadowManager::mergeInto)
                             updatePage(sort, mode) { page ->
-                                page.copy(
-                                    items = if (cursor == null) posts else (page.items + posts).distinctBy { it.uri },
-                                    cursor = response.cursor,
-                                    hasMore = response.hasMore && response.cursor != cursor,
-                                    isLoading = false,
-                                    isLoadingMore = false,
-                                    error = null,
-                                    failedCursor = null,
-                                    isFetched = true,
+                                page.withLoadedPage(
+                                    newItems = posts,
+                                    requestCursor = cursor,
+                                    nextCursor = response.cursor,
+                                    hasMore = response.hasMore,
+                                    keySelector = FeedPost::uri,
                                 )
                             }
                         }.onFailure { failure ->
                             Timber.e(failure, "Failed to load tag feed posts")
                             updatePage(sort) { page ->
-                                page.copy(
-                                    isLoading = false,
-                                    isLoadingMore = false,
-                                    failedCursor = cursor,
+                                page.withLoadError(
                                     error = UiErrorMapper.map(failure, fallbackMessage = "Failed to load posts"),
+                                    failedCursor = cursor,
                                 )
                             }
                         }

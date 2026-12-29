@@ -93,7 +93,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -125,6 +124,7 @@ import blue.catbird.feature.chat.components.DecryptedImageBubble
 import blue.catbird.feature.chat.components.EncryptedChatPhoto
 import blue.catbird.feature.chat.components.EncryptedChatPhotoViewer
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
+import blue.catbird.feature.chat.components.LeaveConversationDialog
 import blue.catbird.feature.chat.components.PhotoReviewDialog
 import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.ReverseListPaginationEffect
@@ -132,8 +132,9 @@ import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.formatMessageTimestamp
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
+import blue.catbird.feature.chat.components.rememberChatBubbleStyle
 import blue.catbird.feature.chat.components.rememberConversationViewModel
-import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.feature.chat.components.rememberMessageHighlightState
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
 import blue.catbird.feature.chat.voice.VoiceMessageBubble
 import blue.catbird.feature.chat.voice.VoiceMessageRecorder
@@ -158,9 +159,7 @@ import blue.catbird.mls.unsupportedAttachmentLabel
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.security.findFragmentActivity
 import blue.catbird.security.rememberBiometricAuthManager
-import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
-import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.SentBubble
 import blue.catbird.theme.topBarInlineTitleStyle
@@ -317,7 +316,7 @@ fun ConversationDetailScreen(
     }
     var selectedPhoto by remember(conversationId) { mutableStateOf<EncryptedChatPhoto?>(null) }
     // Message whose parent-reply chip was just tapped; briefly highlighted.
-    var highlightedMessageId by remember { mutableStateOf<String?>(null) }
+    val highlightState = rememberMessageHighlightState()
 
     IncomingMessageFeedbackEffect(
         conversationId = conversationId,
@@ -329,13 +328,6 @@ fun ConversationDetailScreen(
         feedback = feedback,
         view = view,
     )
-
-    LaunchedEffect(highlightedMessageId) {
-        if (highlightedMessageId != null) {
-            kotlinx.coroutines.delay(1500)
-            highlightedMessageId = null
-        }
-    }
 
     val singlePhotoPickerLauncher =
         key(conversationId) {
@@ -887,7 +879,7 @@ fun ConversationDetailScreen(
                                 tightSpacing = isSameSenderAsPrev,
                                 reactions = uiState.reactions[message.id] ?: emptyList(),
                                 ownDid = viewModel.currentUserDid,
-                                isHighlighted = highlightedMessageId == message.id,
+                                isHighlighted = highlightState.highlightedMessageId == message.id,
                                 hasReplyRef = replyParentId != null,
                                 replyParentName = replyParentName,
                                 replyParentPreview = replyParentPreview,
@@ -903,15 +895,14 @@ fun ConversationDetailScreen(
                                         selectedMessageForActionsId = message.id
                                     }
                                 },
-                                onQuotedParentClick = onParentClick@{
-                                    val pid = replyParentId ?: return@onParentClick
-                                    val targetIndex = messages.indexOfFirst { it.id == pid }
-                                    if (targetIndex >= 0) {
-                                        highlightedMessageId = pid
-                                        coroutineScope.launch {
-                                            listState.animateScrollToItem(targetIndex)
-                                        }
-                                    }
+                                onQuotedParentClick = {
+                                    highlightState.highlightAndScrollTo(
+                                        targetId = replyParentId,
+                                        messages = messages,
+                                        messageId = { it.id },
+                                        listState = listState,
+                                        coroutineScope = coroutineScope,
+                                    )
                                 },
                                 onImageClick = { selectedPhoto = it },
                                 loadImageBytes = { embed ->
@@ -959,37 +950,11 @@ fun ConversationDetailScreen(
     }
 
     if (showLeaveDialog) {
-        AlertDialog(
-            onDismissRequest = { showLeaveDialog = false },
-            title = {
-                Text(
-                    if (uiState.isGroup) {
-                        stringResource(
-                            R.string.chat_leave_group_2,
-                        )
-                    } else {
-                        stringResource(R.string.chat_leave_conversation_2)
-                    },
-                )
-            },
-            text = {
-                Text(stringResource(R.string.chat_you_ll_no_longer_receive_messages))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showLeaveDialog = false
-                        viewModel.leaveConversation()
-                    },
-                ) {
-                    Text(stringResource(R.string.chat_leave), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLeaveDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
+        LeaveConversationDialog(
+            isGroup = uiState.isGroup,
+            bodyText = stringResource(R.string.chat_you_ll_no_longer_receive_messages),
+            onDismiss = { showLeaveDialog = false },
+            onConfirmLeave = { viewModel.leaveConversation() },
         )
     }
 
@@ -1088,14 +1053,17 @@ private fun MessageBubble(
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
     voicePlaybackState: VoicePlaybackState = VoicePlaybackState(),
     onToggleVoicePlayback: (String, MLSAudioEmbedData) -> Unit = { _, _ -> },
-    onSeekVoicePlayback: (String, Float) -> Unit = { _, _ -> },
+    onSeekVoicePlayback: (String, MLSAudioEmbedData, Float) -> Unit = { _, _, _ -> },
 ) {
     val isOwn = message.isOwn
     val isFailed = message.deliveryStatus.isFailed
-    val senderColor =
-        remember(message.senderDid) {
-            senderColorForDid(message.senderDid)
-        }
+    val bubbleStyle =
+        rememberChatBubbleStyle(
+            senderDid = message.senderDid,
+            isOwn = isOwn,
+            isFailed = isFailed,
+            ownFallbackColor = SentBubble,
+        )
     val highlightColor by animateColorAsState(
         targetValue =
             if (isHighlighted) {
@@ -1106,23 +1074,7 @@ private fun MessageBubble(
         animationSpec = CatbirdMotion.effectsFast(),
         label = "replyHighlight",
     )
-    val accent = LocalAccentColor.current
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val sentGradientBrush =
-        remember(accent, isDark) {
-            CatbirdGradients.sentBubbleBrush(accentColor = accent, darkTheme = isDark)
-        }
-    val sentTextColor =
-        remember(accent, isDark) {
-            CatbirdGradients.sentBubbleContentColor(accentColor = accent, darkTheme = isDark)
-        }
-    val normalBg =
-        when {
-            isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
-            isOwn -> SentBubble
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
-    val bubbleBrush = if (isOwn && !isFailed) sentGradientBrush else null
+    val bubbleBrush = if (isOwn && !isFailed) bubbleStyle.sentGradientBrush else null
     val grouped =
         remember(reactions, ownDid) {
             groupReactionsByEmoji(reactions, ownDid)
@@ -1131,12 +1083,12 @@ private fun MessageBubble(
     ChatMessageBubbleShell(
         isOwn = isOwn,
         maxWidth = maxWidth,
-        bubbleBackgroundColor = normalBg,
+        bubbleBackgroundColor = bubbleStyle.normalBackgroundColor,
         bubbleBackgroundBrush = bubbleBrush,
         rowHighlightColor = highlightColor,
         showSenderName = showSenderName,
         senderName = message.senderName ?: message.senderDid.takeLast(12),
-        senderColor = senderColor,
+        senderColor = bubbleStyle.senderColor,
         hasReplyRef = hasReplyRef,
         replyParentName = replyParentName,
         replyParentPreview = replyParentPreview,
@@ -1173,7 +1125,7 @@ private fun MessageBubble(
         val bubbleTextColor =
             when {
                 isFailed -> MaterialTheme.colorScheme.onErrorContainer
-                isOwn -> sentTextColor
+                isOwn -> bubbleStyle.sentTextColor
                 else -> MaterialTheme.colorScheme.onSurface
             }
         when (val parsed = message.parsedMessage) {
@@ -1205,7 +1157,7 @@ private fun MessageBubble(
                         isError = voicePlaybackState.errorMessageId == message.id,
                         contentColor = bubbleTextColor,
                         onTogglePlayPause = { onToggleVoicePlayback(message.id, voiceEmbed) },
-                        onSeek = { progress -> onSeekVoicePlayback(message.id, progress) },
+                        onSeek = { progress -> onSeekVoicePlayback(message.id, voiceEmbed, progress) },
                     )
                 } else {
                     Column {
