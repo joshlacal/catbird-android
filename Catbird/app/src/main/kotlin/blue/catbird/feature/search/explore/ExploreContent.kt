@@ -49,7 +49,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,6 +78,7 @@ import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.accentTextColor
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.StarterPackCard
 import blue.catbird.ui.components.StarterPackCardSkeleton
 import coil3.compose.AsyncImage
@@ -107,7 +107,7 @@ fun ExploreContent(
     onStarterPackClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = uiState.isRefreshing,
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),

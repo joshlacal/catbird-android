@@ -1035,7 +1035,7 @@ private fun MessageBubble(
     loadImageBytes: suspend (MLSImageEmbedData) -> ByteArray,
     voicePlaybackState: VoicePlaybackState = VoicePlaybackState(),
     onToggleVoicePlayback: (String, MLSAudioEmbedData) -> Unit = { _, _ -> },
-    onSeekVoicePlayback: (String, Float) -> Unit = { _, _ -> },
+    onSeekVoicePlayback: (String, MLSAudioEmbedData, Float) -> Unit = { _, _, _ -> },
 ) {
     val isOwn = message.isOwn
     val isFailed = message.deliveryStatus.isFailed
@@ -1152,7 +1152,7 @@ private fun MessageBubble(
                         isError = voicePlaybackState.errorMessageId == message.id,
                         contentColor = bubbleTextColor,
                         onTogglePlayPause = { onToggleVoicePlayback(message.id, voiceEmbed) },
-                        onSeek = { progress -> onSeekVoicePlayback(message.id, progress) },
+                        onSeek = { progress -> onSeekVoicePlayback(message.id, voiceEmbed, progress) },
                     )
                 } else {
                     Column {

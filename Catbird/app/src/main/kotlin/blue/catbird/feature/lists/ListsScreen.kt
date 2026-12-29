@@ -36,7 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,6 +59,7 @@ import blue.catbird.domain.model.ListPurpose
 import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.ui.components.CatbirdWavyProgressIndicator
 import coil3.compose.AsyncImage
@@ -143,7 +143,7 @@ fun ListsScreen(
                     }
                 }
                 is ListsUiState.Success -> {
-                    PullToRefreshBox(
+                    CatbirdPullToRefreshBox(
                         isRefreshing = state.isRefreshing,
                         onRefresh = { viewModel.refresh() },
                         modifier = Modifier.fillMaxSize(),

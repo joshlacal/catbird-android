@@ -64,9 +64,7 @@ def from_tag(tag):
 
 def from_inputs(version_name, version_code):
     """Validate an explicit manual name/code pair."""
-    name = version_name.strip()
-    if name.startswith("v"):
-        name = name[1:]
+    name = version_name.strip().removeprefix("v")
     m = NAME_RE.fullmatch(name)
     if not m:
         raise VersionError(f"version_name {version_name!r} must be SemVer X.Y.Z[-prerelease]")
