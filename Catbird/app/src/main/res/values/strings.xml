@@ -214,4 +214,7 @@
     <string name="starter_packs_wizard_suggested_feeds">Suggested Feeds</string>
     <string name="starter_packs_wizard_no_feeds_for_query">No feeds found for \"%1$s\"</string>
     <string name="starter_packs_wizard_no_suggested_feeds">No suggested feeds available.</string>
+
+    <!-- Notification channels -->
+    <string name="notification_channel_system_description">Background sync and security maintenance</string>
 </resources>

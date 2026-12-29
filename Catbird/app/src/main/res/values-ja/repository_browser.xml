@@ -2,8 +2,8 @@
 <resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="PluralsCandidate">
     <string name="archive_browser_title">リポジトリブラウザ</string>
     <string name="archive_browser_open">バックアップを開く</string>
-    <string name="archive_browser_help">デバイスから AT Protocol リポジトリのバックアップ（.car）を選択してください。アカウント設定からダウンロードできます。</string>
-    <string name="archive_browser_error">このバックアップを読み取れませんでした。このデバイスでは最大 %1$d MiB までの完全な CAR ファイルを選択してください。</string>
+    <string name="archive_browser_help">デバイスからアカウントのバックアップファイルを選択してください。アカウント設定からダウンロードできます。</string>
+    <string name="archive_browser_error">このバックアップを読み取れませんでした。このデバイスでは最大 %1$d MiB までの完全なバックアップファイルを選択してください。</string>
     <string name="archive_browser_search">レコードを検索</string>
     <string name="archive_browser_all">すべてのレコード</string>
     <string name="archive_browser_posts">タイムライン</string>

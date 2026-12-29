@@ -57,7 +57,7 @@
     <string name="profile_watch_now">Ver ahora</string>
     <string name="profile_trusted_verifier">Verificador de confianza</string>
     <string name="profile_verified_account">Cuenta verificada</string>
-    <string name="profile_this_account_is_a_trusted_verifier">Esta cuenta es un verificador de confianza en la red AT Protocol y puede emitir verificaciones a otros usuarios.</string>
+    <string name="profile_this_account_is_a_trusted_verifier">Esta cuenta es un verificador de confianza en Bluesky y puede emitir verificaciones a otros usuarios.</string>
     <string name="profile_verified_by">Verificado por:</string>
     <string name="profile_status_invalid">Estado: No válido</string>
     <string name="profile_this_account_has_a_valid_verification">Esta cuenta tiene un estado de verificación válido.</string>
