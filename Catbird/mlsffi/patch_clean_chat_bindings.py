@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Fail-closed compatibility pass for known generated Clean Chat blocks."""
 
-from pathlib import Path
+import contextlib
 import os
 import sys
 import tempfile
+from pathlib import Path
 
 CLASS_HEAD = "sealed class CleanChatTransportFfiException: kotlin.Exception() {"
 CLASS_TAIL = "\n\n    companion object ErrorHandler : UniffiRustCallStatusErrorHandler<CleanChatTransportFfiException> {"
@@ -14,9 +15,9 @@ CONVERTER_TAIL = "\n\n\n\n\nenum class DecryptContentType {"
 
 def _class_template(field: str, label: str = "message") -> str:
     return f'''sealed class CleanChatTransportFfiException: kotlin.Exception() {{
-    
+
     class InvalidRequest(
-        
+
         val `{field}`: kotlin.String
         ) : CleanChatTransportFfiException() {{
         override val message
@@ -28,7 +29,7 @@ def _class_template(field: str, label: str = "message") -> str:
 def _converter_template(field: str) -> str:
     return f'''public object FfiConverterTypeCleanChatTransportFfiError : FfiConverterRustBuffer<CleanChatTransportFfiException> {{
     override fun read(buf: ByteBuffer): CleanChatTransportFfiException {{
-        
+
 
         return when(buf.getInt()) {{
             1 -> CleanChatTransportFfiException.InvalidRequest(
@@ -90,7 +91,7 @@ def patch_text(text: str) -> str:
     safe_converters = (_converter_template("errorMessage"), _converter_template("detail"))
     def lines(block):
         return [line.strip() for line in block.splitlines() if line.strip()]
-    for safe_cls, safe_conv in zip(safe_classes, safe_converters):
+    for safe_cls, safe_conv in zip(safe_classes, safe_converters, strict=True):
         if lines(class_block) == lines(safe_cls) and lines(converter_block) == lines(safe_conv):
             return text
     if lines(class_block) != lines(raw_class) or lines(converter_block) != lines(raw_converter):
@@ -107,10 +108,8 @@ def _write_atomically(path: Path, data: bytes) -> None:
             os.fsync(handle.fileno())
         os.replace(name, path)
     except BaseException:
-        try:
+        with contextlib.suppress(FileNotFoundError):
             os.unlink(name)
-        except FileNotFoundError:
-            pass
         raise
 
 
