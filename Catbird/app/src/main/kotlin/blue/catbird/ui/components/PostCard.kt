@@ -1036,6 +1036,7 @@ fun PostCard(
     threadConnectorAbove: Boolean = false,
     showDivider: Boolean = true,
     hasContext: Boolean = false,
+    stateDescription: String? = null,
 ) {
     val cardData = precomputedCardData ?: remember(post) { post.toPostCardData() }
     val postActionController = LocalPostActionController.current
@@ -1079,6 +1080,7 @@ fun PostCard(
         threadConnectorAbove = threadConnectorAbove,
         showDivider = showDivider,
         hasContext = hasContext,
+        stateDescription = stateDescription,
     )
 }
 

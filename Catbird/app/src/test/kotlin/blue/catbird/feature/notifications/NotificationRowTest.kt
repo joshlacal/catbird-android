@@ -2,6 +2,7 @@ package blue.catbird.feature.notifications
 
 import android.os.Build
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,13 +29,20 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.FeedReplyRef
 import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.domain.model.NotificationType
 import blue.catbird.theme.CatbirdTheme
+import blue.catbird.ui.components.LocalPostActionController
+import blue.catbird.ui.components.PostActionController
+import blue.catbird.ui.components.PostMenuRequest
+import blue.catbird.ui.components.computePostMenuVisibility
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -401,5 +410,67 @@ class NotificationRowTest {
         chip.assertIsDisplayed()
         chip.assertIsSelected()
         chip.assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun `reply row overflow passes reply root and thread mute state to PostActionController`() {
+        val viewerDid = "did:plc:me"
+        val rootUri = "at://$viewerDid/app.bsky.feed.post/root"
+        val parentUri = "at://did:plc:bob/app.bsky.feed.post/parent"
+        val replyPost =
+            samplePost(uri = "at://did:plc:alice/app.bsky.feed.post/reply1").copy(
+                reply =
+                    FeedReplyRef(
+                        parentAuthor = null,
+                        rootAuthor = null,
+                        parentUri = parentUri,
+                        rootUri = rootUri,
+                    ),
+                threadMuted = true,
+            )
+        val item =
+            NotificationItem(
+                key = "reply-overflow",
+                type = NotificationType.REPLY,
+                primary = sampleNotification(reason = NotificationReason.REPLY, isRead = false),
+                subjectPost = replyPost,
+            )
+
+        var capturedMenu: PostMenuRequest? = null
+        val controller =
+            PostActionController(
+                translationService = mockk(relaxed = true),
+                onOpenMenu = { capturedMenu = it },
+                onOpenShare = {},
+                onOpenReport = {},
+                onTranslateTarget = {},
+            )
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                CompositionLocalProvider(LocalPostActionController provides controller) {
+                    NotificationFeedRow(
+                        item = item,
+                        onPostClick = {},
+                        onAuthorClick = {},
+                        onFeedClick = {},
+                        onActivityClick = {},
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("More options").performClick()
+
+        val menuRequest = capturedMenu
+        assertNotNull(menuRequest)
+        val target = menuRequest!!.target
+        assertTrue(target.isReply)
+        assertEquals(rootUri, target.rootUri)
+        assertEquals(viewerDid, target.rootAuthorDid)
+        assertTrue(target.isThreadMuted)
+
+        val visibility = computePostMenuVisibility(target = target, viewerDid = viewerDid)
+        assertTrue(visibility.canHideReplyForEveryone)
     }
 }
