@@ -3,17 +3,21 @@ package blue.catbird.feature.chat.bluesky
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -25,11 +29,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.domain.model.BlueskyMessage
@@ -138,39 +144,57 @@ fun ReactionsDetailSheet(
     reactions: List<BlueskyReaction>,
     members: List<BlueskyProfile>,
     onDismiss: () -> Unit,
+    onMemberClick: ((String) -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val membersByDid = remember(members) { members.associateBy { it.did } }
 
     CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 24.dp),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = stringResource(R.string.chat_reactions),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
             )
 
-            reactions.forEach { rx ->
-                val profile = members.firstOrNull { it.did == rx.senderDid }
-                val name = profile?.effectiveDisplayName ?: rx.senderDid.takeLast(12)
-                val handle = profile?.handle ?: rx.senderDid.takeLast(12)
-
-                Row(
-                    modifier =
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .testTag("reactions_detail_list"),
+                contentPadding = PaddingValues(bottom = 24.dp),
+            ) {
+                itemsIndexed(
+                    items = reactions,
+                    key = { index, rx -> "${rx.senderDid}_${rx.value}_$index" },
+                ) { _, rx ->
+                    val profile = membersByDid[rx.senderDid]
+                    val name = profile?.effectiveDisplayName ?: rx.senderDid.takeLast(12)
+                    val handle = profile?.handle ?: rx.senderDid.takeLast(12)
+                    val rowModifier =
                         Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
+                            .heightIn(min = 56.dp)
+                            .then(
+                                if (onMemberClick != null) {
+                                    Modifier
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                        }.clickable {
+                                            onDismiss()
+                                            onMemberClick(rx.senderDid)
+                                        }
+                                } else {
+                                    Modifier
+                                },
+                            ).padding(horizontal = 24.dp, vertical = 8.dp)
+
                     Row(
+                        modifier = rowModifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -179,23 +203,27 @@ fun ReactionsDetailSheet(
                             displayName = name,
                             size = 40.dp,
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = name,
                                 style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "@$handle",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    }
 
-                    Text(
-                        text = rx.value,
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
+                        Text(
+                            text = rx.value,
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                    }
                 }
             }
         }

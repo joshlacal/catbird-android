@@ -42,12 +42,6 @@ data class ModerationSubjectProfile(
     val viewer: ViewerRelation? = null,
 )
 
-data class ModerationSubjectNotification(
-    val author: ModerationSubjectProfile,
-    val reasonSubject: ModerationSubjectPost?,
-    val labels: List<ComAtprotoLabelDefsLabel> = emptyList(),
-)
-
 data class ModerationSubjectFeedGenerator(
     val uri: String,
     val creator: ModerationSubjectProfile,

@@ -66,9 +66,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.navigation.Routes
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.ui.insets.CatbirdWindowInsets
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -155,11 +157,10 @@ internal fun SettingsHomeContent(
         ) {
             item(key = "current_account") {
                 val profile = uiState.currentProfile
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                CatbirdSurfaceCard(
                     onClick = { onNavigate(Routes.SETTINGS_ACCOUNT) },
                     shape = RoundedCornerShape(topStart = 28.dp, topEnd = 60.dp, bottomEnd = 12.dp, bottomStart = 28.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                 ) {
                     Row(
@@ -202,23 +203,25 @@ internal fun SettingsHomeContent(
             }
 
             // Account Switcher or Add account
-            item {
-                if (uiState.accounts.size > 1) {
-                    SettingsRow(
-                        title = stringResource(R.string.settings_switch_account),
-                        icon = Icons.Outlined.SwapHoriz,
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = { showAccountSwitcher = true },
-                    )
-                } else {
-                    SettingsRow(
-                        title = stringResource(R.string.settings_add_another_account),
-                        icon = Icons.Outlined.PersonAdd,
-                        iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                        onClick = { showAccountSwitcher = true },
-                    )
+            item(key = "account_switcher") {
+                SettingsGroupCard {
+                    if (uiState.accounts.size > 1) {
+                        SettingsRow(
+                            title = stringResource(R.string.settings_switch_account),
+                            icon = Icons.Outlined.SwapHoriz,
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = { showAccountSwitcher = true },
+                        )
+                    } else {
+                        SettingsRow(
+                            title = stringResource(R.string.settings_add_another_account),
+                            icon = Icons.Outlined.PersonAdd,
+                            iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            onClick = { showAccountSwitcher = true },
+                        )
+                    }
                 }
             }
 
@@ -236,6 +239,7 @@ internal fun SettingsHomeContent(
                         onClick = { onNavigate(Routes.SETTINGS_ACCOUNT) },
                         isSelected = selectedRoute == Routes.SETTINGS_ACCOUNT,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_privacy_security),
                         icon = Icons.Outlined.Lock,
@@ -244,6 +248,7 @@ internal fun SettingsHomeContent(
                         onClick = { onNavigate(Routes.SETTINGS_PRIVACY) },
                         isSelected = selectedRoute == Routes.SETTINGS_PRIVACY || selectedRoute == Routes.SETTINGS_PRIVACY_ACTIVITY,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_moderation),
                         icon = Icons.Outlined.Policy,
@@ -259,8 +264,10 @@ internal fun SettingsHomeContent(
                                 selectedRoute == Routes.MODERATION_INTERACTION_SETTINGS ||
                                 selectedRoute == Routes.MODERATION_VERIFICATION_SETTINGS,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_notifications),
+                        supportingText = uiState.notificationsSummary,
                         icon = Icons.Outlined.Notifications,
                         iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -289,38 +296,47 @@ internal fun SettingsHomeContent(
                                 selectedRoute == Routes.SETTINGS_FOLLOWING_FEED_PREFS ||
                                 selectedRoute == Routes.SETTINGS_THREAD_PREFS,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_appearance),
+                        supportingText = uiState.appearanceSummary,
                         icon = Icons.Outlined.Palette,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_APPEARANCE) },
                         isSelected = selectedRoute == Routes.SETTINGS_APPEARANCE,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_accessibility),
+                        supportingText = uiState.accessibilitySummary,
                         icon = Icons.Outlined.Accessibility,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_ACCESSIBILITY) },
                         isSelected = selectedRoute == Routes.SETTINGS_ACCESSIBILITY,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_languages),
+                        supportingText = uiState.languagesSummary,
                         icon = Icons.Outlined.Language,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_LANGUAGES) },
                         isSelected = selectedRoute == Routes.SETTINGS_LANGUAGES,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_app_icon),
+                        supportingText = uiState.appIconSummary,
                         icon = Icons.Outlined.Image,
                         iconContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         iconContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = { onNavigate(Routes.SETTINGS_APP_ICON) },
                         isSelected = selectedRoute == Routes.SETTINGS_APP_ICON,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_automation_label),
                         icon = Icons.Outlined.SmartToy,
@@ -330,6 +346,7 @@ internal fun SettingsHomeContent(
                         isSelected = selectedRoute == Routes.SETTINGS_AUTOMATION_LABEL,
                     )
                     if (uiState.betaFeaturesAvailable) {
+                        SettingsGroupDivider()
                         SettingsRow(
                             title = stringResource(R.string.settings_row_beta_features),
                             icon = Icons.Outlined.Science,
@@ -356,6 +373,7 @@ internal fun SettingsHomeContent(
                         onClick = { onNavigate(Routes.SETTINGS_CHAT) },
                         isSelected = selectedRoute == Routes.SETTINGS_CHAT,
                     )
+                    SettingsGroupDivider()
                     SettingsRow(
                         title = stringResource(R.string.settings_row_devices_mls),
                         icon = Icons.Outlined.Devices,
@@ -386,10 +404,23 @@ internal fun SettingsHomeContent(
 
             // Sign out
             item {
-                Surface(
+                val material = LocalCatbirdMaterials.current.glassSubtle
+                val signOutContainerColor =
+                    if (material.isOpaqueFallback) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
+                    }
+                val signOutTextColor =
+                    if (material.isOpaqueFallback) {
+                        MaterialTheme.colorScheme.onErrorContainer
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                CatbirdSurfaceCard(
                     onClick = { showSignOutAllDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
+                    containerColor = signOutContainerColor,
+                    contentColor = signOutTextColor,
                     shape = MaterialTheme.shapes.large,
                 ) {
                     Row(
@@ -405,7 +436,7 @@ internal fun SettingsHomeContent(
                             text = stringResource(R.string.settings_sign_out_all),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error,
+                            color = signOutTextColor,
                         )
                     }
                 }
@@ -497,6 +528,7 @@ private fun SettingsRow(
     iconContainerColor: Color,
     iconContentColor: Color,
     onClick: () -> Unit,
+    supportingText: String? = null,
     isSelected: Boolean = false,
 ) {
     Surface(
@@ -510,7 +542,7 @@ private fun SettingsRow(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -528,11 +560,22 @@ private fun SettingsRow(
                     )
                 }
             }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
+            Column(
                 modifier = Modifier.weight(1f),
-            )
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (!supportingText.isNullOrBlank()) {
+                    Text(
+                        text = supportingText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,

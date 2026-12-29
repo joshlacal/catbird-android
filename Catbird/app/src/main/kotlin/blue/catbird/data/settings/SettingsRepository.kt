@@ -251,8 +251,6 @@ class SettingsRepository(
         get() = prefs.getBoolean(KEY_HAPTICS_DISABLED, false)
         set(value) = prefs.edit { putBoolean(KEY_HAPTICS_DISABLED, value) }
 
-    fun observeHapticsDisabled(): Flow<Boolean> = observeKey(KEY_HAPTICS_DISABLED) { hapticsDisabled }
-
     var interfaceSoundsEnabled: Boolean
         get() = prefs.getBoolean(KEY_INTERFACE_SOUNDS_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_INTERFACE_SOUNDS_ENABLED, value) }
@@ -295,8 +293,6 @@ class SettingsRepository(
         get() = prefs.getBoolean(KEY_ADULT_CONTENT, false)
         set(value) = prefs.edit { putBoolean(KEY_ADULT_CONTENT, value) }
 
-    fun observeAdultContent(): Flow<Boolean> = observeKey(KEY_ADULT_CONTENT) { adultContentEnabled }
-
     var threadSort: ThreadSort
         get() = ThreadSort.fromOrdinal(prefs.getInt(KEY_THREAD_SORT, ThreadSort.OLDEST.ordinal))
         set(value) = prefs.edit { putInt(KEY_THREAD_SORT, value.ordinal) }
@@ -310,9 +306,6 @@ class SettingsRepository(
         label: String,
         pref: ContentLabelPref,
     ) = prefs.edit { putInt("$KEY_CONTENT_LABEL_PREFIX$label", pref.ordinal) }
-
-    fun observeContentLabelPref(label: String): Flow<ContentLabelPref> =
-        observeKey("$KEY_CONTENT_LABEL_PREFIX$label") { getContentLabelPref(label) }
 
     // -- Notification preferences ---------------------------------------------
 
@@ -421,17 +414,7 @@ class SettingsRepository(
         get() = prefs.getBoolean(KEY_FEED_HIDE_QUOTE_POSTS, false)
         set(value) = prefs.edit { putBoolean(KEY_FEED_HIDE_QUOTE_POSTS, value) }
 
-    fun observeFeedHideReplies(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_REPLIES) { feedHideReplies }
-
-    fun observeFeedHideReposts(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_REPOSTS) { feedHideReposts }
-
-    fun observeFeedHideQuotePosts(): Flow<Boolean> = observeKey(KEY_FEED_HIDE_QUOTE_POSTS) { feedHideQuotePosts }
-
     // -- Privacy & Security --------------------------------------------------
-
-    var hideReadReceipts: Boolean
-        get() = prefs.getBoolean(KEY_HIDE_READ_RECEIPTS, false)
-        set(value) = prefs.edit { putBoolean(KEY_HIDE_READ_RECEIPTS, value) }
 
     var isAppLockEnabled: Boolean
         get() = prefs.getBoolean(KEY_APP_LOCK_ENABLED, false)
@@ -461,8 +444,6 @@ class SettingsRepository(
         get() = prefs.getStringSet(KEY_LOCKED_CONVERSATIONS, emptySet()) ?: emptySet()
         set(value) = prefs.edit { putStringSet(KEY_LOCKED_CONVERSATIONS, value) }
 
-    fun observeLockedConversationIds(): Flow<Set<String>> = observeKey(KEY_LOCKED_CONVERSATIONS) { lockedConversationIds }
-
     // -- Media & External embeds -----------------------------------------------
 
     var autoplayDisabled: Boolean
@@ -480,8 +461,6 @@ class SettingsRepository(
     var largeAltBadgeEnabled: Boolean
         get() = prefs.getBoolean(KEY_LARGE_ALT_BADGE, false)
         set(value) = prefs.edit { putBoolean(KEY_LARGE_ALT_BADGE, value) }
-
-    fun observeLargeAltBadgeEnabled(): Flow<Boolean> = observeKey(KEY_LARGE_ALT_BADGE) { largeAltBadgeEnabled }
 
     fun getExternalEmbedPref(source: String): ExternalEmbedPref =
         when (prefs.getString("$KEY_EXTERNAL_EMBED_PREFIX$source", null)) {
@@ -521,53 +500,15 @@ class SettingsRepository(
         }
     }
 
-    fun embedSourceAllowed(source: EmbedSource): Boolean {
-        val pref = getExternalEmbedPref(source.name.lowercase())
-        return when (pref) {
-            ExternalEmbedPref.SHOW -> true
-            ExternalEmbedPref.HIDE -> false
-            ExternalEmbedPref.UNSET -> EmbedSource.EXEMPT_SOURCES.contains(source)
-        }
-    }
-
-    fun setEmbedSourceAllowed(
-        source: EmbedSource,
-        allowed: Boolean,
-    ) {
-        setExternalEmbedPref(source.name.lowercase(), if (allowed) ExternalEmbedPref.SHOW else ExternalEmbedPref.HIDE)
-    }
-
-    fun observeEmbedConsent(): Flow<Map<EmbedSource, Boolean>> =
-        callbackFlow {
-            fun compute(): Map<EmbedSource, Boolean> = EmbedSource.entries.associateWith { embedSourceAllowed(it) }
-            trySend(compute())
-            val listener =
-                SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key != null && key.startsWith(KEY_EXTERNAL_EMBED_PREFIX)) {
-                        trySend(compute())
-                    }
-                }
-            prefs.registerOnSharedPreferenceChangeListener(listener)
-            awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
-        }.distinctUntilChanged()
-
     var useInAppBrowser: Boolean
         get() = prefs.getBoolean(KEY_USE_IN_APP_BROWSER, true)
         set(value) = prefs.edit { putBoolean(KEY_USE_IN_APP_BROWSER, value) }
 
     fun observeUseInAppBrowser(): Flow<Boolean> = observeKey(KEY_USE_IN_APP_BROWSER) { useInAppBrowser }
 
-    var inAppBrowserConsentAsked: Boolean
-        get() = prefs.getBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, false)
-        set(value) = prefs.edit { putBoolean(KEY_IN_APP_BROWSER_CONSENT_ASKED, value) }
-
-    fun observeInAppBrowserConsentAsked(): Flow<Boolean> = observeKey(KEY_IN_APP_BROWSER_CONSENT_ASKED) { inAppBrowserConsentAsked }
-
     var onboardingCompleted: Boolean
         get() = prefs.getBoolean(KEY_ONBOARDING_COMPLETED, false)
         set(value) = prefs.edit { putBoolean(KEY_ONBOARDING_COMPLETED, value) }
-
-    fun observeOnboardingCompleted(): Flow<Boolean> = observeKey(KEY_ONBOARDING_COMPLETED) { onboardingCompleted }
 
     fun isOnboardingCompleted(did: String?): Boolean {
         val normalizedDid = did?.trim()?.takeIf { it.isNotEmpty() }
@@ -608,12 +549,6 @@ class SettingsRepository(
         }
     }
 
-    fun observeOnboardingCompleted(did: String?): Flow<Boolean> {
-        val normalizedDid = did?.trim()?.takeIf { it.isNotEmpty() } ?: return observeOnboardingCompleted()
-        val scopedKey = scopedKey(KEY_ONBOARDING_COMPLETED, normalizedDid)
-        return observeKey(scopedKey) { isOnboardingCompleted(normalizedDid) }
-    }
-
     var pendingStarterPack: PendingStarterPackContext?
         get() {
             val raw = prefs.getString(KEY_PENDING_STARTER_PACK, null) ?: return null
@@ -637,8 +572,6 @@ class SettingsRepository(
         get() = prefs.getStringSet(KEY_COMPLETED_NUXS, emptySet()) ?: emptySet()
         set(value) = prefs.edit { putStringSet(KEY_COMPLETED_NUXS, value) }
 
-    fun observeCompletedNuxs(): Flow<Set<String>> = observeKey(KEY_COMPLETED_NUXS) { completedNuxs }
-
     fun getCompletedNuxs(did: String?): Set<String> {
         val key = scopedKeyOrLegacy(KEY_COMPLETED_NUXS, did)
         return prefs.getStringSet(key, emptySet())?.toSet() ?: emptySet()
@@ -652,16 +585,9 @@ class SettingsRepository(
         prefs.edit { putStringSet(key, completed.toSet()) }
     }
 
-    fun observeCompletedNuxs(did: String?): Flow<Set<String>> {
-        val key = scopedKeyOrLegacy(KEY_COMPLETED_NUXS, did)
-        return observeKey(key) { getCompletedNuxs(did) }
-    }
-
     var nuxSnoozeUntil: Long
         get() = prefs.getLong(KEY_NUX_SNOOZE_UNTIL, 0L)
         set(value) = prefs.edit { putLong(KEY_NUX_SNOOZE_UNTIL, value) }
-
-    fun observeNuxSnoozeUntil(): Flow<Long> = observeKey(KEY_NUX_SNOOZE_UNTIL) { nuxSnoozeUntil }
 
     fun getNuxSnoozeUntil(did: String?): Long {
         val key = scopedKeyOrLegacy(KEY_NUX_SNOOZE_UNTIL, did)
@@ -674,11 +600,6 @@ class SettingsRepository(
     ) {
         val key = scopedKeyOrLegacy(KEY_NUX_SNOOZE_UNTIL, did)
         prefs.edit { putLong(key, untilMs) }
-    }
-
-    fun observeNuxSnoozeUntil(did: String?): Flow<Long> {
-        val key = scopedKeyOrLegacy(KEY_NUX_SNOOZE_UNTIL, did)
-        return observeKey(key) { getNuxSnoozeUntil(did) }
     }
 
     fun getFollowProgressCount(did: String?): Int {
@@ -852,8 +773,6 @@ class SettingsRepository(
         get() = prefs.getString(KEY_SELECTED_FEED, null)
         set(value) = prefs.edit { putString(KEY_SELECTED_FEED, value) }
 
-    fun observeSelectedFeedKey(): Flow<String?> = observeKey(KEY_SELECTED_FEED) { selectedFeedKey }
-
     /**
      * Clean-slate MLS/Spaces opt-in gate (`ctl #2`): OFF (`false`) by default on
      * fresh install and sign-in so zero MLS DB opens, zero KeyPackage uploads, and
@@ -929,7 +848,6 @@ class SettingsRepository(
         private const val KEY_FEED_HIDE_REPOSTS = "feed_hide_reposts"
         private const val KEY_FEED_HIDE_QUOTE_POSTS = "feed_hide_quote_posts"
 
-        private const val KEY_HIDE_READ_RECEIPTS = "hide_read_receipts"
         private const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
         private const val KEY_APP_LOCK_TIMEOUT = "app_lock_timeout"
         private const val KEY_LOCK_SCOPE = "lock_scope"
@@ -961,7 +879,6 @@ class SettingsRepository(
         private const val KEY_SELECTED_APP_ICON = "selected_app_icon"
         private const val KEY_BETA_FEATURES_ENABLED = "beta_features_enabled"
         private const val KEY_SELECTED_FEED = "selected_feed_key"
-        private const val KEY_IN_APP_BROWSER_CONSENT_ASKED = "in_app_browser_consent_asked"
         private const val KEY_ONBOARDING_COMPLETED = "onboarding_completed"
         private const val KEY_ONBOARDING_LEGACY_MIGRATED = "onboarding_completed_legacy_migrated"
         private const val KEY_PENDING_STARTER_PACK = "pending_starter_pack_context"
@@ -971,17 +888,5 @@ class SettingsRepository(
         private const val KEY_FOLLOW_PROGRESS_DISMISSED = "follow_progress_dismissed"
         const val MAX_POST_LANGUAGE_HISTORY = 6
         const val MAX_POST_LANGUAGES = blue.catbird.domain.model.MAX_POST_LANGUAGES
-
-        /** Content label categories available for filtering. */
-        val CONTENT_LABEL_CATEGORIES =
-            listOf(
-                "nsfw" to "NSFW Content",
-                "nudity" to "Nudity",
-                "suggestive" to "Sexually Suggestive",
-                "gore" to "Gore / Violence",
-                "hate" to "Hate Speech",
-                "spam" to "Spam",
-                "impersonation" to "Impersonation",
-            )
     }
 }

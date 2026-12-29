@@ -151,12 +151,3 @@ data class QuoteRef(
     val authorDisplayName: String? = null,
     val text: String = "",
 )
-
-/**
- * A single post in a thread being composed.
- */
-data class ComposerThreadPost(
-    val id: String,
-    val draft: DraftPost = DraftPost(),
-    val facets: List<RichTextFacet> = emptyList(),
-)

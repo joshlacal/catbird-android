@@ -42,8 +42,10 @@ class AddToStarterPacksViewModel
 
         override fun keyOf(item: StarterPack): String = item.uri
 
-        override suspend fun fetchMembership(targetDid: String) =
-            starterPackRepository.getStarterPacksWithMembership(targetDid, null).map { (items, cursor) ->
-                items.map { it.pack to it.membershipItemUri } to cursor
-            }
+        override suspend fun fetchMembership(
+            targetDid: String,
+            cursor: String?,
+        ) = starterPackRepository.getStarterPacksWithMembership(targetDid, cursor).map { (items, nextCursor) ->
+            items.map { it.pack to it.membershipItemUri } to nextCursor
+        }
     }

@@ -10,6 +10,7 @@ import blue.catbird.mls.CatbirdMlsClientConfig
 import blue.catbird.mls.CircleKeyWrapRequest
 import blue.catbird.mls.CirclePostOpenRequest
 import blue.catbird.mls.CirclePostSealRequest
+import blue.catbird.mls.CircleRosterConfirmRequest
 import blue.catbird.mls.MlsProtocolTestTransport
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.PlatformChangeEvent
@@ -449,7 +450,23 @@ class CleanSlateMlsAndroidInstrumentedTest {
         val postUri = "at://$ownerDid/blue.catbird.circle.post/3kpost0000001"
         val created = "2026-11-07T12:00:00.000Z"
         val key = owner.circleKeyGenerate()
-        val wrapped = owner.circleKeyWrap(CircleKeyWrapRequest(circleId, 1uL, space, "created", listOf(memberDid), created), key)
+        owner.confirmCircleRoster(
+            CircleRosterConfirmRequest(
+                circleId = circleId,
+                spaceUri = space,
+                approvedDids = listOf(memberDid),
+                rejectedDids = emptyList(),
+                serverMemberDids = emptyList(),
+                newMembersSeeHistory = true,
+                serverHighestKeyVersion = 0uL,
+            ),
+        )
+        val wrapped =
+            owner.circleKeyWrap(
+                CircleKeyWrapRequest(circleId, null, space, "created", listOf(memberDid), 0uL, created),
+                key,
+            )
+        assertEquals(1uL, wrapped.keyVersion)
         assertTrue(wrapped.excludedDids.isEmpty())
         val memberKey = requireNotNull(member.circleKeyOpen(wrapped.recordJson, space, ownerDid)).circleKey
         assertArrayEquals(key, memberKey)
