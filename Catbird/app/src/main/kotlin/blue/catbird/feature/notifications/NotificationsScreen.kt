@@ -47,7 +47,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -78,6 +77,7 @@ import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -319,8 +319,9 @@ internal fun NotificationsContent(
                     .fillMaxSize()
                     .padding(padding),
         ) {
-            PullToRefreshBox(
-                isRefreshing = uiState.isLoading,
+            CatbirdPullToRefreshBox(
+                isRefreshing = uiState.isRefreshing,
+                isInitialLoading = uiState.isLoading && uiState.items.isEmpty(),
                 onRefresh = onRefresh,
                 modifier = Modifier.fillMaxSize(),
             ) {

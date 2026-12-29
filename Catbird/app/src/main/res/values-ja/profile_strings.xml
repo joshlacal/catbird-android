@@ -62,4 +62,6 @@
     <string name="profile_status_invalid">ステータス: 無効</string>
     <string name="profile_this_account_has_a_valid_verification">このアカウントの認証ステータスは有効です。</string>
     <string name="profile_learn_more_about_verification_on_bluesky">Bluesky の認証について詳しく見る</string>
+    <string name="profile_avatar_description">%1$sのプロフィールアバター</string>
+    <string name="profile_banner_description">%1$sのプロフィールバナー</string>
 </resources>

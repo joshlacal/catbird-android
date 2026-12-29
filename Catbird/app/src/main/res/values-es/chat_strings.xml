@@ -179,4 +179,5 @@
     <string name="chat_recovery_not_set_up">Sin configurar</string>
     <string name="chat_block_user_confirm_title">¿Bloquear a %1$s?</string>
     <string name="chat_block_user_confirm_body">Las cuentas bloqueadas no pueden enviarte mensajes, responder a tus publicaciones ni ver tu perfil.</string>
+    <string name="chat_more_reactions">Más reacciones</string>
 </resources>

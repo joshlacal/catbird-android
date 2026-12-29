@@ -50,7 +50,7 @@
     <string name="voice_pause">ボイスメッセージを一時停止</string>
     <string name="voice_retry">ボイスメッセージを再試行</string>
     <string name="voice_playback_error">再生できませんでした</string>
-    <string name="voice_waveform_seek_label">ボイスメッセージの再生位置</string>
+    <string name="voice_waveform_seek_label">ボイスメッセージの再生位置、%1$s / %2$s</string>
     <string name="voice_waveform_recording_label">録音中の音声波形</string>
     <string name="voice_permission_denied">ボイスメッセージを録音するにはマイクの権限が必要です。</string>
     <string name="voice_recording_too_short">録音が短すぎます。もう少し長く録音してください。</string>
