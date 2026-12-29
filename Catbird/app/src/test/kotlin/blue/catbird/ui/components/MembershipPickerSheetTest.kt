@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.unit.dp
 import blue.catbird.theme.CatbirdTheme
@@ -127,5 +129,86 @@ class MembershipPickerSheetTest {
         composeTestRule.onNodeWithText("List 2").assertIsDisplayed()
         composeTestRule.onNodeWithText("List 3").assertIsDisplayed()
         composeTestRule.onNodeWithTag(MEMBERSHIP_PICKER_LOADING_MORE_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `bounded empty pages with cursor and hasMore hide empty state and show 48dp More button`() {
+        var loadMoreCalls = 0
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                MembershipPickerSheetContent(
+                    title = "Add to Lists",
+                    createLabel = "New list",
+                    onCreate = {},
+                    uiState =
+                        MembershipPickerUiState<String>(
+                            rows = emptyList(),
+                            isLoading = false,
+                            isLoadingMore = false,
+                            cursor = "cursor-6",
+                            hasMore = true,
+                            error = null,
+                        ),
+                    rowKey = { it },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    createIconSpacing = 6.dp,
+                    emptyContent = { Text("No lists") },
+                    onLoadMore = { loadMoreCalls++ },
+                ) { row ->
+                    Text(text = row.item)
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("No lists").assertDoesNotExist()
+        composeTestRule
+            .onNodeWithText("More")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, loadMoreCalls)
+    }
+
+    @Test
+    fun `failed pagination with cursor and hasMore shows 48dp Retry button`() {
+        var loadMoreCalls = 0
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                MembershipPickerSheetContent(
+                    title = "Add to Lists",
+                    createLabel = "New list",
+                    onCreate = {},
+                    uiState =
+                        MembershipPickerUiState<String>(
+                            rows = emptyList(),
+                            isLoading = false,
+                            isLoadingMore = false,
+                            cursor = "cursor-2",
+                            hasMore = true,
+                            error = "Network error",
+                        ),
+                    rowKey = { it },
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                    createIconSpacing = 6.dp,
+                    emptyContent = { Text("No lists") },
+                    onLoadMore = { loadMoreCalls++ },
+                ) { row ->
+                    Text(text = row.item)
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithText("No lists").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Network error").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Retry")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, loadMoreCalls)
     }
 }
