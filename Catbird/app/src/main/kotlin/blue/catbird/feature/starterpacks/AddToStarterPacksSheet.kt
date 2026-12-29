@@ -79,6 +79,7 @@ fun AddToStarterPacksSheet(
                     }
                 }
             },
+            onLoadMore = viewModel::loadMore,
         ) { row ->
             val pack = row.item
             MembershipPickerRowItem(

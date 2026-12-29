@@ -26,7 +26,6 @@ import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,6 +45,7 @@ import blue.catbird.feature.chat.bluesky.BskyConversationScreen
 import blue.catbird.feature.chat.bluesky.ReportMessageDialog
 import blue.catbird.ui.adaptive.CatbirdListDetailScaffold
 import blue.catbird.ui.components.CatbirdEmptyState
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -332,8 +332,9 @@ internal fun ChatRequestsListPane(
             )
         },
     ) { padding ->
-        PullToRefreshBox(
+        CatbirdPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
+            isInitialLoading = uiState.isLoading,
             onRefresh = onRefresh,
             modifier =
                 Modifier
