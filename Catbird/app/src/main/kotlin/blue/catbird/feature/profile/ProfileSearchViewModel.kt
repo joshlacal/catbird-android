@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ProfileDetailed
@@ -12,6 +13,7 @@ import blue.catbird.domain.search.SearchFilters
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,130 +26,229 @@ import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
 
+enum class ProfileSearchSort(
+    val apiValue: String,
+) {
+    TOP("top"),
+    LATEST("latest"),
+}
+
 data class ProfileSearchUiState(
     val did: String = "",
     val profile: ProfileDetailed? = null,
     val query: String = "",
+    val sort: ProfileSearchSort = ProfileSearchSort.TOP,
     val results: List<FeedPost> = emptyList(),
     val cursor: String? = null,
     val hasMore: Boolean = false,
     val isLoading: Boolean = false,
+    val isLoadingMore: Boolean = false,
     val isInitial: Boolean = true,
-    val error: String? = null,
-)
+    val error: UiError? = null,
+    val failedLoadMore: Boolean = false,
+) {
+    val canLoadMore: Boolean
+        get() = hasMore && !isLoading && error == null
+}
 
 @HiltViewModel
-class ProfileSearchViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
-    private val searchRepository: SearchRepository,
-    private val profileRepository: ProfileRepository,
-    private val postShadowManager: PostShadowManager,
-    private val postInteractionService: PostInteractionService,
-) : ViewModel() {
+class ProfileSearchViewModel
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        private val searchRepository: SearchRepository,
+        private val profileRepository: ProfileRepository,
+        private val postShadowManager: PostShadowManager,
+        private val postInteractionService: PostInteractionService,
+    ) : ViewModel() {
+        private val did: String = savedStateHandle["did"] ?: ""
+        private val _rawState = MutableStateFlow(ProfileSearchUiState(did = did))
+        private val rawPosts = MutableStateFlow<List<FeedPost>>(emptyList())
+        private var searchJob: Job? = null
+        private var debounceJob: Job? = null
 
-    private val did: String = savedStateHandle["did"] ?: ""
-    private val _rawState = MutableStateFlow(ProfileSearchUiState(did = did))
-    private val rawPosts = MutableStateFlow<List<FeedPost>>(emptyList())
-    private var searchJob: Job? = null
-    private var debounceJob: Job? = null
+        val uiState: StateFlow<ProfileSearchUiState> =
+            combine(_rawState, rawPosts, postShadowManager.revision) { state, posts, _ ->
+                state.copy(
+                    results = posts.mapNotNull { postShadowManager.mergeInto(it) },
+                )
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileSearchUiState(did = did))
 
-    val uiState: StateFlow<ProfileSearchUiState> =
-        combine(_rawState, rawPosts, postShadowManager.revision) { state, posts, _ ->
-            state.copy(
-                results = posts.mapNotNull { postShadowManager.mergeInto(it) }
-            )
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileSearchUiState(did = did))
+        init {
+            loadProfile()
+        }
 
-    init {
-        loadProfile()
-    }
-
-    private fun loadProfile() {
-        viewModelScope.launch {
-            profileRepository.getProfile(did).onSuccess { p ->
-                _rawState.update { it.copy(profile = p) }
+        private fun loadProfile() {
+            viewModelScope.launch {
+                profileRepository.getProfile(did).onSuccess { p ->
+                    _rawState.update { it.copy(profile = p) }
+                }
             }
         }
-    }
 
-    fun onQueryChanged(newQuery: String) {
-        _rawState.update { it.copy(query = newQuery) }
-        debounceJob?.cancel()
-        debounceJob = viewModelScope.launch {
-            delay(300)
+        fun onQueryChanged(newQuery: String) {
+            _rawState.update { it.copy(query = newQuery) }
+            debounceJob?.cancel()
             if (newQuery.isBlank()) {
+                searchJob?.cancel()
                 rawPosts.value = emptyList()
-                _rawState.update { it.copy(isInitial = true, isLoading = false, error = null, cursor = null, hasMore = false) }
+                _rawState.update {
+                    it.copy(
+                        isInitial = true,
+                        isLoading = false,
+                        isLoadingMore = false,
+                        error = null,
+                        failedLoadMore = false,
+                        cursor = null,
+                        hasMore = false,
+                    )
+                }
+                return
+            }
+            debounceJob =
+                viewModelScope.launch {
+                    delay(300)
+                    search(reset = true)
+                }
+        }
+
+        fun onSortChanged(sort: ProfileSearchSort) {
+            if (sort == _rawState.value.sort) return
+            debounceJob?.cancel()
+            searchJob?.cancel()
+            rawPosts.value = emptyList()
+            _rawState.update {
+                it.copy(
+                    sort = sort,
+                    cursor = null,
+                    hasMore = false,
+                    isLoading = false,
+                    isLoadingMore = false,
+                    error = null,
+                    failedLoadMore = false,
+                )
+            }
+            if (_rawState.value.query.isNotBlank()) {
+                search(reset = true)
+            }
+        }
+
+        fun search(reset: Boolean = true) {
+            searchJob?.cancel()
+            searchJob =
+                viewModelScope.launch {
+                    val currentState = _rawState.value
+                    val q = currentState.query.trim()
+                    if (q.isBlank()) return@launch
+
+                    val author = currentState.profile?.handle ?: did
+                    val sort = currentState.sort.apiValue
+                    val cursor = if (reset) null else currentState.cursor
+
+                    beginSearchState(reset)
+
+                    searchRepository
+                        .searchPosts(
+                            query = q,
+                            filters = SearchFilters(author = author),
+                            sort = sort,
+                            cursor = cursor,
+                        ).onSuccess { page ->
+                            val current = if (reset) emptyList() else rawPosts.value
+                            rawPosts.value = current + page.posts
+                            _rawState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    isLoadingMore = false,
+                                    cursor = page.cursor,
+                                    hasMore = page.hasMore,
+                                    error = null,
+                                    failedLoadMore = false,
+                                )
+                            }
+                        }.onFailure { e ->
+                            handleSearchFailure(e, reset)
+                        }
+                }
+        }
+
+        private fun beginSearchState(reset: Boolean) {
+            if (reset) {
+                rawPosts.value = emptyList()
+                _rawState.update {
+                    it.copy(
+                        isLoading = true,
+                        isLoadingMore = false,
+                        error = null,
+                        failedLoadMore = false,
+                        isInitial = false,
+                        cursor = null,
+                        hasMore = false,
+                    )
+                }
+            } else {
+                _rawState.update {
+                    it.copy(
+                        isLoading = true,
+                        isLoadingMore = true,
+                        error = null,
+                        failedLoadMore = false,
+                    )
+                }
+            }
+        }
+
+        private fun handleSearchFailure(
+            e: Throwable,
+            reset: Boolean,
+        ) {
+            if (e is CancellationException) throw e
+            Timber.e(e, "Failed to search profile posts")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = e,
+                    fallbackTitle = "Couldn't search posts",
+                    fallbackMessage = "We couldn't search posts right now. Please try again.",
+                )
+            _rawState.update {
+                it.copy(
+                    isLoading = false,
+                    isLoadingMore = false,
+                    error = mapped,
+                    failedLoadMore = !reset,
+                )
+            }
+        }
+
+        fun loadMore() {
+            val state = _rawState.value
+            if (state.isLoading || state.isLoadingMore || !state.hasMore) return
+            search(reset = false)
+        }
+
+        fun retry() {
+            if (_rawState.value.failedLoadMore) {
+                loadMore()
             } else {
                 search(reset = true)
             }
         }
-    }
 
-    fun search(reset: Boolean = true) {
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            val q = _rawState.value.query.trim()
-            if (q.isBlank()) return@launch
+        fun onLike(post: FeedPost) {
+            viewModelScope.launch {
+                postInteractionService.toggleLike(post)
+            }
+        }
 
-            val author = _rawState.value.profile?.handle ?: did
-            val cursor = if (reset) null else _rawState.value.cursor
+        fun onRepost(post: FeedPost) {
+            viewModelScope.launch {
+                postInteractionService.toggleRepost(post)
+            }
+        }
 
-            _rawState.update { it.copy(isLoading = true, error = null, isInitial = false) }
-
-            searchRepository.searchPosts(
-                query = q,
-                filters = SearchFilters(author = author),
-                sort = "latest",
-                cursor = cursor,
-            ).onSuccess { page ->
-                val current = if (reset) emptyList() else rawPosts.value
-                rawPosts.value = current + page.posts
-                _rawState.update {
-                    it.copy(
-                        isLoading = false,
-                        cursor = page.cursor,
-                        hasMore = page.hasMore,
-                    )
-                }
-            }.onFailure { e ->
-                Timber.e(e, "Failed to search profile posts")
-                val mapped =
-                    UiErrorMapper.map(
-                        throwable = e,
-                        fallbackTitle = "Couldn't search posts",
-                        fallbackMessage = "We couldn't search posts right now. Please try again.",
-                    )
-                _rawState.update {
-                    it.copy(
-                        isLoading = false,
-                        error = mapped.message,
-                    )
-                }
+        fun onBookmark(post: FeedPost) {
+            viewModelScope.launch {
+                postInteractionService.toggleBookmark(post)
             }
         }
     }
-
-    fun loadMore() {
-        if (_rawState.value.isLoading || !_rawState.value.hasMore) return
-        search(reset = false)
-    }
-
-    fun onLike(post: FeedPost) {
-        viewModelScope.launch {
-            postInteractionService.toggleLike(post)
-        }
-    }
-
-    fun onRepost(post: FeedPost) {
-        viewModelScope.launch {
-            postInteractionService.toggleRepost(post)
-        }
-    }
-
-    fun onBookmark(post: FeedPost) {
-        viewModelScope.launch {
-            postInteractionService.toggleBookmark(post)
-        }
-    }
-}
