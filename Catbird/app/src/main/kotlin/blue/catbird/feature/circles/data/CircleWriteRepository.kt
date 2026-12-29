@@ -12,7 +12,12 @@ import blue.catbird.petrel.core.cbor.CidV1
 import blue.catbird.petrel.core.types.SpaceRef
 import blue.catbird.petrel.core.types.TID
 import blue.catbird.util.Tid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -55,6 +60,7 @@ class CircleWriteRepository
         )
 
         private val json = Json { ignoreUnknownKeys = true }
+        internal val caches = CircleEligibilityCaches(onClear = { runCatching { transport.clearPdsCache() } })
 
         suspend fun prepareAttachment(attachment: CirclePendingAttachment): PreparedCircleImage {
             val prep = checkNotNull(mediaPrep) { "Photo preparation is unavailable." }
@@ -80,6 +86,7 @@ class CircleWriteRepository
                             handle = actor.handle,
                             displayName = actor.displayName,
                             avatarUrl = actor.avatarUrl,
+                            eligibilityStatus = CircleEligibilityStatus.Checking,
                         )
                     }
             }
@@ -87,34 +94,44 @@ class CircleWriteRepository
         suspend fun checkPeerEligibility(
             accountDid: String,
             candidate: CircleMemberProfile,
+            verifyKeyWrap: Boolean = false,
         ): CircleMemberProfile =
             withContext(io) {
-                val pds = runCatching { transport.authorPds(candidate.did) }.getOrNull()
-                if (pds == null) {
+                currentCoroutineContext().ensureActive()
+                val canonicalAccount = MlsSdkManager.stripDidFragment(accountDid)
+                val canonicalCandidate = MlsSdkManager.stripDidFragment(candidate.did)
+                caches.ensureAccount(canonicalAccount)
+                val pdsResult = resolvePdsEligibility(transport, caches, candidate.did, canonicalCandidate)
+                if (pdsResult == null) {
                     return@withContext candidate.copy(
                         hasChatDevice = false,
                         hasLabyrinthKeys = false,
                         eligibilityNote = "Could not verify encrypted keys on their server.",
+                        eligibilityStatus = CircleEligibilityStatus.Ineligible,
                     )
                 }
-                val hasMailbox = runCatching { transport.mailboxRecord(candidate.did, pds, "self") != null }.getOrDefault(false)
-                val hasDevice =
-                    runCatching {
-                        transport.hasPublishedCollectionRecords(candidate.did, pds, "blue.catbird.chat.device")
-                    }.getOrDefault(false)
-                val checkNote = CircleWriteMediaHelper.recipientCheckReason(mls, accountDid, candidate.did, hasMailbox && hasDevice)
-                val note =
-                    when {
-                        !hasDevice && !hasMailbox -> "Encrypted chat & backup not enabled yet."
-                        !hasDevice -> "No active encrypted chat device published."
-                        !hasMailbox -> "Encrypted backup keys not set up yet."
-                        checkNote != null -> "Encrypted key check: $checkNote"
-                        else -> null
+                val baseNote = pdsEligibilityNote(pdsResult.hasDevice, pdsResult.hasMailbox)
+                val finalNote =
+                    if (baseNote != null || !verifyKeyWrap) {
+                        baseNote
+                    } else {
+                        val wrapReason =
+                            caches.wrapCheck.getOrLoad(canonicalAccount to canonicalCandidate) {
+                                currentCoroutineContext().ensureActive()
+                                CircleWriteMediaHelper.recipientCheckReason(mls, accountDid, candidate.did, hasRecords = true)
+                            }
+                        wrapReason?.let { "Encrypted key check: $it" }
                     }
                 candidate.copy(
-                    hasChatDevice = hasDevice,
-                    hasLabyrinthKeys = hasMailbox,
-                    eligibilityNote = note,
+                    hasChatDevice = pdsResult.hasDevice,
+                    hasLabyrinthKeys = pdsResult.hasMailbox,
+                    eligibilityNote = finalNote,
+                    eligibilityStatus =
+                        if (finalNote == null && pdsResult.hasDevice && pdsResult.hasMailbox) {
+                            CircleEligibilityStatus.Eligible
+                        } else {
+                            CircleEligibilityStatus.Ineligible
+                        },
                 )
             }
 
@@ -440,6 +457,87 @@ class CircleWriteRepository
 
 private fun canonicalDids(dids: List<String>): List<String> =
     dids.map { MlsSdkManager.stripDidFragment(it) }.filter { it.isNotBlank() }.distinct()
+
+internal data class PeerPdsEligibility(
+    val hasMailbox: Boolean,
+    val hasDevice: Boolean,
+)
+
+internal class CircleEligibilityCaches(
+    nowMs: () -> Long = { System.currentTimeMillis() },
+    private val onClear: () -> Unit = {},
+) {
+    private val accountLock = Any()
+    private var lastAccountDid: String? = null
+    val pdsEligibility = CircleTtlCache<String, PeerPdsEligibility>(nowMs = nowMs)
+    val wrapCheck = CircleTtlCache<Pair<String, String>, String?>(nowMs = nowMs)
+
+    fun ensureAccount(canonicalAccountDid: String) {
+        val switched =
+            synchronized(accountLock) {
+                val changed = lastAccountDid != null && lastAccountDid != canonicalAccountDid
+                lastAccountDid = canonicalAccountDid
+                changed
+            }
+        if (switched) clear()
+    }
+
+    fun clear() {
+        pdsEligibility.clear()
+        wrapCheck.clear()
+        onClear()
+    }
+}
+
+private class PdsUnavailableException : Exception()
+
+private suspend fun resolvePdsEligibility(
+    transport: CircleReadTransport,
+    caches: CircleEligibilityCaches,
+    candidateDid: String,
+    canonicalCandidate: String,
+): PeerPdsEligibility? =
+    try {
+        caches.pdsEligibility.getOrLoad(canonicalCandidate) {
+            val pds =
+                runCatching { transport.authorPds(candidateDid) }
+                    .onFailure { if (it is CancellationException) throw it }
+                    .getOrNull()
+                    ?: throw PdsUnavailableException()
+            coroutineScope {
+                val mailboxDeferred =
+                    async {
+                        runCatching { transport.mailboxRecord(candidateDid, pds, "self") != null }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrDefault(false)
+                    }
+                val deviceDeferred =
+                    async {
+                        runCatching {
+                            transport.hasPublishedCollectionRecords(candidateDid, pds, "blue.catbird.chat.device")
+                        }.onFailure { if (it is CancellationException) throw it }
+                            .getOrDefault(false)
+                    }
+                PeerPdsEligibility(
+                    hasMailbox = mailboxDeferred.await(),
+                    hasDevice = deviceDeferred.await(),
+                )
+            }
+        }
+    } catch (_: PdsUnavailableException) {
+        null
+    }
+
+private fun pdsEligibilityNote(
+    hasDevice: Boolean,
+    hasMailbox: Boolean,
+): String? =
+    when {
+        !hasDevice && !hasMailbox -> "Encrypted chat & backup not enabled yet."
+        !hasDevice -> "No active encrypted chat device published."
+        !hasMailbox -> "Encrypted backup keys not set up yet."
+        else -> null
+    }
 
 private fun collectRewrapVersions(
     approvals: List<CircleApproval>,

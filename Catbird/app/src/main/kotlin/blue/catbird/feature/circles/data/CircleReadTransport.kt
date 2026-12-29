@@ -3,6 +3,7 @@ package blue.catbird.feature.circles.data
 import blue.catbird.BuildConfig
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.mls.AndroidPlatformTransport
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.identity.DidDocument
@@ -98,8 +99,21 @@ internal class CircleReadTransport
                 .followSslRedirects(false)
                 .build()
         private val publicHttp = privateHttp.newBuilder().dns(AndroidPlatformTransport.PublicIpOnlyDns(http.dns)).build()
+        private val pdsCache = CircleTtlCache<String, HttpUrl>()
+        private val accountLock = Any()
+        private var lastBoundDid: String? = null
+
+        fun clearPdsCache() {
+            pdsCache.clear()
+        }
 
         fun bind(did: String): CircleBoundSession {
+            synchronized(accountLock) {
+                if (lastBoundDid != null && lastBoundDid != did) {
+                    pdsCache.clear()
+                }
+                lastBoundDid = did
+            }
             if (client.getAuthMode() == AuthMode.OAuth) return bindDirect(did)
             val initial = sessions.getGatewaySession()
             val sessionId = initial?.gatewaySessionId
@@ -230,10 +244,13 @@ internal class CircleReadTransport
             ).requireObject()
 
         suspend fun authorPds(did: String): HttpUrl {
-            val url = checkNotNull(AndroidPlatformTransport.buildPeerDidDocumentUrl(did))
-            val doc = DidDocument.parseBytes(publicGet(url).requireObject().raw().encodeToByteArray())
-            check(doc.id.value == did)
-            return checkNotNull(AndroidPlatformTransport.validatePeerPdsEndpointUrl(doc.pdsEndpointOrNull()))
+            val canonicalDid = MlsSdkManager.stripDidFragment(did)
+            return pdsCache.getOrLoad(canonicalDid) {
+                val url = checkNotNull(AndroidPlatformTransport.buildPeerDidDocumentUrl(canonicalDid))
+                val doc = DidDocument.parseBytes(publicGet(url).requireObject().raw().encodeToByteArray())
+                check(doc.id.value == canonicalDid)
+                checkNotNull(AndroidPlatformTransport.validatePeerPdsEndpointUrl(doc.pdsEndpointOrNull()))
+            }
         }
 
         suspend fun mailboxRecord(

@@ -57,6 +57,7 @@
     <string name="misc_removing_a_member_rotates_the_circle">Eliminar a un miembro rota la clave de cifrado del círculo para que las nuevas publicaciones sigan siendo privadas.</string>
     <string name="misc_manage_members_who_can_read_and">Gestiona los miembros que pueden leer y publicar en este círculo.</string>
     <string name="misc_encrypted_keys_verified">Claves cifradas verificadas</string>
+    <string name="misc_checking_encrypted_keys">Comprobando claves cifradas…</string>
     <string name="misc_block_2">¿Bloquear a @%1$s?</string>
     <string name="misc_their_posts_will_be_hidden_and">Sus publicaciones se ocultarán y saldrás automáticamente de cualquier chat cifrado compartido.</string>
     <string name="misc_sign_in_with_qr_code">Iniciar sesión con código QR</string>

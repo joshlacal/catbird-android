@@ -57,6 +57,7 @@
     <string name="misc_removing_a_member_rotates_the_circle">メンバーを削除するとサークルの暗号鍵がローテーションされ、新しい投稿のプライバシーが保たれます。</string>
     <string name="misc_manage_members_who_can_read_and">このサークルで閲覧・投稿できるメンバーを管理します。</string>
     <string name="misc_encrypted_keys_verified">暗号鍵を確認済み</string>
+    <string name="misc_checking_encrypted_keys">暗号鍵を確認中…</string>
     <string name="misc_block_2">@%1$s をブロックしますか？</string>
     <string name="misc_their_posts_will_be_hidden_and">相手の投稿は非表示になり、共有している暗号化チャットから自動的に退出します。</string>
     <string name="misc_sign_in_with_qr_code">QR コードでサインイン</string>
