@@ -44,6 +44,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -307,7 +308,6 @@ fun NotificationSettingsScreen(
             onDismiss = { selectedCategoryForEdit = null },
             onSave = { updated ->
                 viewModel.updatePref(category, updated)
-                selectedCategoryForEdit = null
             },
         )
     }
@@ -326,7 +326,7 @@ internal fun PrefEditBottomSheet(
     var listEnabled by remember(pref) { mutableStateOf(pref.list) }
     var include by remember(pref) { mutableStateOf(pref.include ?: PrefInclude.ALL) }
 
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -498,7 +498,19 @@ internal fun PrefEditBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            FilledTonalButton(
+                onClick = onDismiss,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.common_done))
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }

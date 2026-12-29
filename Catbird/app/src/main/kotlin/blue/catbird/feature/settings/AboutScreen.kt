@@ -43,7 +43,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -79,6 +78,7 @@ import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.components.CatbirdLockup
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.LockupOrientation
 import blue.catbird.ui.components.WordmarkVariant
 import blue.catbird.util.LocalCrashLogStore
@@ -193,7 +193,7 @@ fun AboutScreen(
         showBackButton = showBackButton,
         titleStyle = topBarInlineTitleStyle(),
     ) { paddingValues ->
-        PullToRefreshBox(
+        CatbirdPullToRefreshBox(
             isRefreshing = tipUiState.isRefreshing,
             onRefresh = { resolvedTipStore?.refreshProducts() },
             modifier =

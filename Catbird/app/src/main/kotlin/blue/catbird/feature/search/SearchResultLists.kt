@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,6 +56,7 @@ import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.CatbirdInlineErrorBanner
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.ProfileRow
 import blue.catbird.ui.components.StarterPackCard
@@ -134,8 +134,9 @@ fun PostResultsList(
 ) {
     SearchPageEffect(listState, page, onLoadMore)
 
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = isRefreshing,
+        isInitialLoading = page.isLoading && page.items.isEmpty(),
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
     ) {
@@ -210,8 +211,9 @@ fun PeopleResultsList(
 
     SearchPageEffect(listState, page, onLoadMore)
 
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = isRefreshing,
+        isInitialLoading = page.isLoading && page.items.isEmpty(),
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
     ) {
@@ -266,8 +268,9 @@ fun FeedResultsList(
 
     SearchPageEffect(listState, page, onLoadMore)
 
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = isRefreshing,
+        isInitialLoading = page.isLoading && page.items.isEmpty(),
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
     ) {
@@ -422,8 +425,9 @@ fun StarterPackResultsList(
 
     SearchPageEffect(listState, page, onLoadMore)
 
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = isRefreshing,
+        isInitialLoading = page.isLoading && page.items.isEmpty(),
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
     ) {
