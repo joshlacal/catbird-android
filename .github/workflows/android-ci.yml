@@ -60,6 +60,10 @@ jobs:
         working-directory: Catbird/scripts
         run: python3 -m unittest -v test_derive_release_version
 
+      - name: Test release signature verification
+        working-directory: Catbird/scripts
+        run: python3 -m unittest -v test_verify_release_signatures
+
       - name: Validate sibling lockfile schema
         working-directory: Catbird
         run: python3 scripts/verify-ci-dependencies.py manifest > /dev/null
