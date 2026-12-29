@@ -27,11 +27,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import timber.log.Timber
-import java.text.SimpleDateFormat
-import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.Date
-import java.util.Locale
-import java.util.TimeZone
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -801,15 +798,9 @@ private fun BlueskyEmbedInput.toDmEmbedInput(): ChatBskyConvoDefsMessageInputEmb
 @Suppress("TooGenericExceptionCaught")
 internal fun parseDmIsoDate(value: String): Date =
     try {
-        Date.from(Instant.parse(value))
+        Date.from(OffsetDateTime.parse(value).toInstant())
     } catch (_: Exception) {
-        try {
-            SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
-                .apply { timeZone = TimeZone.getTimeZone("UTC") }
-                .parse(value) ?: Date()
-        } catch (_: Exception) {
-            Date()
-        }
+        Date()
     }
 
 internal fun mapDmEmbedUnionToDomain(embedUnion: ChatBskyConvoDefsMessageViewEmbedUnion): BlueskyMessageEmbed =
