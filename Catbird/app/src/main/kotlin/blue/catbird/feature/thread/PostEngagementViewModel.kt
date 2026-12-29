@@ -35,6 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.net.URLDecoder
+import java.util.Locale
 import javax.inject.Inject
 
 enum class EngagementKind(
@@ -53,6 +54,11 @@ data class EngagementUiState<T>(
     val isLoading: Boolean = true,
     val isLoadingMore: Boolean = false,
     val error: String? = null,
+)
+
+private data class EngagementPage<T>(
+    val items: List<T>,
+    val cursor: String?,
 )
 
 @HiltViewModel
@@ -135,21 +141,17 @@ class PostEngagementViewModel
             load(kind = kind, reset = true)
         }
 
+        private val stateFlows: Map<EngagementKind, MutableStateFlow<out EngagementUiState<*>>> =
+            mapOf(
+                EngagementKind.LIKES to _likedBy,
+                EngagementKind.REPOSTS to _repostedBy,
+                EngagementKind.QUOTES to _quotes,
+            )
+
         fun loadMore(kind: EngagementKind) {
-            when (kind) {
-                EngagementKind.LIKES -> {
-                    if (_likedBy.value.isLoadingMore || _likedBy.value.isLoading || _likedBy.value.cursor == null) return
-                    load(kind = kind, reset = false)
-                }
-                EngagementKind.REPOSTS -> {
-                    if (_repostedBy.value.isLoadingMore || _repostedBy.value.isLoading || _repostedBy.value.cursor == null) return
-                    load(kind = kind, reset = false)
-                }
-                EngagementKind.QUOTES -> {
-                    if (_quotes.value.isLoadingMore || _quotes.value.isLoading || _quotes.value.cursor == null) return
-                    load(kind = kind, reset = false)
-                }
-            }
+            val state = stateFlows.getValue(kind).value
+            if (state.isLoadingMore || state.isLoading || state.cursor == null) return
+            load(kind = kind, reset = false)
         }
 
         private fun load(
@@ -159,113 +161,86 @@ class PostEngagementViewModel
             if (postUri.isBlank()) return
             viewModelScope.launch {
                 when (kind) {
-                    EngagementKind.LIKES -> {
-                        val cursor = if (reset) null else _likedBy.value.cursor
-                        _likedBy.update {
-                            if (reset) {
-                                it.copy(isLoading = true, error = null)
-                            } else {
-                                it.copy(isLoadingMore = true, error = null)
-                            }
+                    EngagementKind.LIKES ->
+                        loadPage(
+                            kind = kind,
+                            flow = _likedBy,
+                            reset = reset,
+                            itemKey = LikeUser::did,
+                        ) { cursor ->
+                            threadRepository
+                                .getPostLikes(postUri, cursor = cursor, limit = 50)
+                                .map { EngagementPage(it.users, it.cursor) }
                         }
-                        threadRepository
-                            .getPostLikes(postUri, cursor = cursor, limit = 50)
-                            .onSuccess { res ->
-                                val next = nextCursor(kind, reset, cursor, res.cursor)
-                                _likedBy.update { current ->
-                                    val newItems = (if (reset) res.users else current.items + res.users).distinctBy { it.did }
-                                    current.copy(
-                                        items = newItems,
-                                        cursor = next,
-                                        isLoading = false,
-                                        isLoadingMore = false,
-                                        error = null,
-                                    )
-                                }
-                            }.onFailure { e ->
-                                Timber.e(e, "Failed to load likes")
-                                _likedBy.update {
-                                    it.copy(
-                                        isLoading = false,
-                                        isLoadingMore = false,
-                                        error = UiErrorMapper.map(e).message,
-                                    )
-                                }
-                            }
-                    }
-                    EngagementKind.REPOSTS -> {
-                        val cursor = if (reset) null else _repostedBy.value.cursor
-                        _repostedBy.update {
-                            if (reset) {
-                                it.copy(isLoading = true, error = null)
-                            } else {
-                                it.copy(isLoadingMore = true, error = null)
-                            }
+                    EngagementKind.REPOSTS ->
+                        loadPage(
+                            kind = kind,
+                            flow = _repostedBy,
+                            reset = reset,
+                            itemKey = RepostUser::did,
+                        ) { cursor ->
+                            threadRepository
+                                .getPostReposts(postUri, cursor = cursor, limit = 50)
+                                .map { EngagementPage(it.users, it.cursor) }
                         }
-                        threadRepository
-                            .getPostReposts(postUri, cursor = cursor, limit = 50)
-                            .onSuccess { res ->
-                                val next = nextCursor(kind, reset, cursor, res.cursor)
-                                _repostedBy.update { current ->
-                                    val newItems = (if (reset) res.users else current.items + res.users).distinctBy { it.did }
-                                    current.copy(
-                                        items = newItems,
-                                        cursor = next,
-                                        isLoading = false,
-                                        isLoadingMore = false,
-                                        error = null,
-                                    )
+                    EngagementKind.QUOTES ->
+                        loadPage(
+                            kind = kind,
+                            flow = _quotes,
+                            reset = reset,
+                            itemKey = FeedPost::uri,
+                        ) { cursor ->
+                            threadRepository
+                                .getPostQuotes(postUri, cursor = cursor, limit = 50)
+                                .map { res ->
+                                    val mapped =
+                                        withContext(defaultDispatcher) {
+                                            res.posts.mapNotNull { it.toFeedPost(includeAuthorModeration = true) }
+                                        }
+                                    EngagementPage(mapped, res.cursor)
                                 }
-                            }.onFailure { e ->
-                                Timber.e(e, "Failed to load reposts")
-                                _repostedBy.update {
-                                    it.copy(
-                                        isLoading = false,
-                                        isLoadingMore = false,
-                                        error = UiErrorMapper.map(e).message,
-                                    )
-                                }
-                            }
-                    }
-                    EngagementKind.QUOTES -> {
-                        val cursor = if (reset) null else _quotes.value.cursor
-                        _quotes.update {
-                            if (reset) {
-                                it.copy(isLoading = true, error = null)
-                            } else {
-                                it.copy(isLoadingMore = true, error = null)
-                            }
                         }
-                        threadRepository
-                            .getPostQuotes(postUri, cursor = cursor, limit = 50)
-                            .onSuccess { res ->
-                                val mapped =
-                                    withContext(defaultDispatcher) {
-                                        res.posts.mapNotNull { it.toFeedPost(includeAuthorModeration = true) }
-                                    }
-                                val next = nextCursor(kind, reset, cursor, res.cursor)
-                                _quotes.update { current ->
-                                    val newItems = (if (reset) mapped else current.items + mapped).distinctBy { it.uri }
-                                    current.copy(
-                                        items = newItems,
-                                        cursor = next,
-                                        isLoading = false,
-                                        isLoadingMore = false,
-                                        error = null,
-                                    )
-                                }
-                            }.onFailure { e ->
-                                Timber.e(e, "Failed to load quotes")
-                                _quotes.update {
-                                    it.copy(
-                                        isLoading = false,
-                                        isLoadingMore = false,
-                                        error = UiErrorMapper.map(e).message,
-                                    )
-                                }
-                            }
-                    }
                 }
             }
+        }
+
+        private suspend fun <T> loadPage(
+            kind: EngagementKind,
+            flow: MutableStateFlow<EngagementUiState<T>>,
+            reset: Boolean,
+            itemKey: (T) -> String,
+            fetchPage: suspend (cursor: String?) -> Result<EngagementPage<T>>,
+        ) {
+            val cursor = if (reset) null else flow.value.cursor
+            flow.update {
+                if (reset) {
+                    it.copy(isLoading = true, error = null)
+                } else {
+                    it.copy(isLoadingMore = true, error = null)
+                }
+            }
+            fetchPage(cursor)
+                .onSuccess { page ->
+                    val next = nextCursor(kind, reset, cursor, page.cursor)
+                    flow.update { current ->
+                        val newItems = (if (reset) page.items else current.items + page.items).distinctBy(itemKey)
+                        current.copy(
+                            items = newItems,
+                            cursor = next,
+                            isLoading = false,
+                            isLoadingMore = false,
+                            error = null,
+                        )
+                    }
+                }.onFailure { e ->
+                    Timber.e(e, "Failed to load %s", kind.name.lowercase(Locale.ROOT))
+                    flow.update {
+                        it.copy(
+                            isLoading = false,
+                            isLoadingMore = false,
+                            error = UiErrorMapper.map(e).message,
+                        )
+                    }
+                }
         }
     }
