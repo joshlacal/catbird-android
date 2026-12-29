@@ -12,6 +12,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 CATBIRD_MLS_DIR="${CATBIRD_MLS_DIR:-$REPO_ROOT/catbird-mls}"
 export CATBIRD_MLS_DIR
 if [[ -f "$CATBIRD_MLS_DIR/scripts/rust-env.sh" ]]; then
+  # shellcheck source=/dev/null
   source "$CATBIRD_MLS_DIR/scripts/rust-env.sh"
 fi
 # This wrapper packages a complete tracked bundle. Partial ABI builds belong in
