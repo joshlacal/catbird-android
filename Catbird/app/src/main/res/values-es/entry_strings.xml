@@ -15,6 +15,7 @@
     <string name="entry_privacy_policy">Política de privacidad</string>
     <string name="entry_dismiss_notice">Cerrar</string>
     <string name="entry_step_progress">Paso %1$d de %2$d</string>
+    <string name="onboarding_step_jump">Ir a %1$s</string>
     <string name="onboarding_interests">¿Cuáles son tus intereses?</string>
     <string name="onboarding_choose_interests">Selecciona temas que te interesen para personalizar tu feed y tus recomendaciones.</string>
     <string name="onboarding_accounts">Encuentra personas a las que seguir</string>
