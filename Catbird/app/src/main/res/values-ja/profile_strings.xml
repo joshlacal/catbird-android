@@ -17,9 +17,7 @@
     <string name="profile_followers">フォロワー</string>
     <string name="profile_following">フォロー中</string>
     <string name="profile_posts">投稿</string>
-    <string name="profile_note_about_sharing">共有に関する注意</string>
     <string name="profile_this_profile_is_only_visible_to">このプロフィールはサインイン済みのユーザーにのみ表示されます。サインインしていない人には表示されません。</string>
-    <string name="profile_share_anyway">このまま共有</string>
     <string name="profile_share_profile">プロフィールを共有</string>
     <string name="profile_search_posts">投稿を検索</string>
     <string name="profile_edit_activity_notifications">アクティビティ通知を編集</string>

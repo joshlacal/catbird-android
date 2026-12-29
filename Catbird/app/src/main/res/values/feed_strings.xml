@@ -51,6 +51,14 @@
     <string name="feed_reposted_by">Reposted by %1$s</string>
     <string name="feed_open_on_appmosphe_re">Open on appmosphe.re</string>
     <string name="feed_share_post">Share Post</string>
+    <string name="share_sheet_title_profile">Share Profile</string>
+    <string name="share_sheet_title_feed">Share Feed</string>
+    <string name="share_choose_conversation">Choose a conversation…</string>
+    <string name="share_copy_link_post">Copy link to post</string>
+    <string name="share_copy_link_profile">Copy link to profile</string>
+    <string name="share_copy_link_feed">Copy link to feed</string>
+    <string name="share_copy_link_list">Copy link to list</string>
+    <string name="share_copied_link_toast">Copied link to clipboard</string>
     <string name="feed_this_post_is_only_visible_to">This post is only visible to logged-in users.</string>
     <string name="feed_send_via_chat">Send via chat</string>
     <string name="feed_follows_you">Follows you</string>

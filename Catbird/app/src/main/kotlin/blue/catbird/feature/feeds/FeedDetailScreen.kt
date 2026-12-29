@@ -1,6 +1,5 @@
 package blue.catbird.feature.feeds
 
-import android.content.Intent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,16 +64,19 @@ import blue.catbird.R
 import blue.catbird.data.feed.toFeedSourceInfo
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.domain.model.ShareSubject
 import blue.catbird.feature.home.FeedPageViewModel
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.feed.FeedFeedbackSnackbarHost
 import blue.catbird.ui.feed.FeedPageList
 import blue.catbird.ui.feed.LoadLatestPill
 import blue.catbird.ui.feed.interstitial.FeedInterstitialHost
+import blue.catbird.util.ShareUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -97,6 +99,7 @@ fun FeedDetailScreen(
     val feedbackEnabled by pageViewModel.feedbackEnabled.collectAsStateWithLifecycle()
     val listState = rememberSaveable(feedUri, saver = LazyListState.Saver) { LazyListState() }
     val context = LocalContext.current
+    val postActionController = LocalPostActionController.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     var showMenu by rememberSaveable { mutableStateOf(false) }
@@ -172,12 +175,16 @@ fun FeedDetailScreen(
                                     showMenu = false
                                     val shareUrl = viewModel.getShareUrl()
                                     if (shareUrl.isNotBlank()) {
-                                        val intent =
-                                            Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, shareUrl)
-                                            }
-                                        context.startActivity(Intent.createChooser(intent, "Share feed"))
+                                        if (postActionController != null) {
+                                            postActionController.openShare(
+                                                ShareSubject.Feed(
+                                                    shareUrl = shareUrl,
+                                                    displayName = uiState.generator?.displayName,
+                                                ),
+                                            )
+                                        } else {
+                                            ShareUtils.shareText(context, shareUrl, "Share feed")
+                                        }
                                     }
                                 },
                             )

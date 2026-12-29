@@ -135,6 +135,7 @@ import kotlinx.coroutines.launch
 fun BskyConversationScreen(
     convoId: String = "",
     pendingEmbedUri: String? = null,
+    pendingText: String? = null,
     showBackButton: Boolean = true,
     onBack: () -> Unit,
     onNavigateToProfile: ((String) -> Unit)? = null,
@@ -148,6 +149,7 @@ fun BskyConversationScreen(
             conversationId = convoId,
             "convoId" to convoId,
             "pendingEmbedUri" to pendingEmbedUri,
+            "pendingText" to pendingText,
         ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
