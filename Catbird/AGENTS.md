@@ -33,7 +33,7 @@ python3 mlsffi/mls_jni_bundle.py fetch
 
 # CI-equivalent verification gates (.github/workflows/android-ci.yml)
 bash scripts/lint-infra.sh                                                 # infra-lint job (actionlint, shellcheck, ruff)
-(cd mlsffi && python3 -m pytest -v && python3 manifest_paths.py check)
+(cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check)
 ./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-ozone-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin
 ./gradlew :mlsffi:verifyMlsJniBundle :app:verifyLocalizedComposeStrings :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin :mlsffi:lintDebug :app:lintDebug
 ./gradlew :app:testDebugUnitTest

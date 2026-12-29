@@ -66,6 +66,9 @@
     <string name="thread_mod_no">いいえ</string>
     <string name="thread_mod_choose_moderation_service">モデレーションサービスを選択</string>
     <string name="thread_mod_select_which_moderation_service_should_review">この通報を確認するモデレーションサービスを選択してください。</string>
+    <string name="thread_mod_loading_moderation_services">モデレーションサービスを読み込み中…</string>
+    <string name="thread_mod_labelers_load_error">購読中のモデレーションサービスを読み込めませんでした。再試行するか、この通報を Bluesky Moderation Service に送信できます。</string>
+    <string name="thread_mod_ncii_open_browser_error">このデバイスでブラウザを開けませんでした。合意のない親密な画像を通報するには、ブラウザで forms.bsky.app/f/ncii を開いてください。</string>
     <string name="thread_mod_reason">理由: %1$s</string>
     <string name="thread_mod_additional_details_optional">追加の詳細（任意）</string>
     <string name="thread_mod_provide_any_extra_context">補足情報を入力…</string>
