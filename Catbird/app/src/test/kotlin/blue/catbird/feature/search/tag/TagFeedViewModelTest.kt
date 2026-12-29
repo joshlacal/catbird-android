@@ -17,12 +17,16 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -356,5 +360,62 @@ class TagFeedViewModelTest {
             )
             assertTrue(vm.uiState.value.page.isFetched)
             assertFalse(vm.uiState.value.page.isLoading)
+        }
+
+    @Test
+    fun `loadMore deduplicates overlapping posts and stops when server repeats cursor`() =
+        runTest {
+            coEvery { searchRepository.searchPosts(any(), any(), "top", "cur1") } returns
+                Result.success(
+                    PostSearchPage(
+                        posts = listOf(makePost("at://post/1"), makePost("at://post/2")),
+                        cursor = "cur1",
+                        hasMore = true,
+                        detectedQueryLanguages = emptyList(),
+                    ),
+                )
+            val vm = tagFeed()
+            advanceUntilIdle()
+
+            vm.loadMore()
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+
+            val page = vm.uiState.value.page
+            assertEquals(listOf("at://post/1", "at://post/2"), page.items.map { it.uri })
+            assertFalse(page.hasMore)
+            assertFalse(page.isLoadingMore)
+            coVerify(exactly = 1) { searchRepository.searchPosts(any(), any(), "top", "cur1") }
+        }
+
+    @Test
+    fun `canceled loadMore cannot publish failure over refresh results`() =
+        runTest {
+            val releaseOldLoadMore = CompletableDeferred<Unit>()
+            coEvery { searchRepository.searchPosts(any(), any(), "top", "cur1") } coAnswers {
+                runCatching { awaitCancellation() }.onFailure {
+                    withContext(NonCancellable) { releaseOldLoadMore.await() }
+                }
+            }
+            val vm = tagFeed()
+            advanceUntilIdle()
+
+            vm.loadMore()
+            runCurrent()
+            assertTrue(vm.uiState.value.page.isLoadingMore)
+
+            coEvery { searchRepository.searchPosts(any(), any(), "top", null) } returns page("at://post/refreshed", "cur2")
+            vm.refresh()
+            advanceUntilIdle()
+            releaseOldLoadMore.complete(Unit)
+            advanceUntilIdle()
+
+            val page = vm.uiState.value.page
+            assertEquals(listOf("at://post/refreshed"), page.items.map { it.uri })
+            assertNull(page.error)
+            assertNull(page.failedCursor)
+            assertFalse(page.isLoadingMore)
+            assertFalse(page.isLoading)
         }
 }
