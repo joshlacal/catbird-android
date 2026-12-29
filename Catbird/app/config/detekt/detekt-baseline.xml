@@ -76,7 +76,6 @@
     <ID>CyclomaticComplexMethod:CatbirdScaffold.kt:@Composable fun CatbirdScaffold</ID>
     <ID>CyclomaticComplexMethod:CatbirdScaffold.kt:@Composable internal fun CatbirdDestinationScaffold</ID>
     <ID>CyclomaticComplexMethod:CatbirdTheme.kt:@Composable fun CatbirdTheme</ID>
-    <ID>CyclomaticComplexMethod:CatbirdVideoPlayer.kt:@OptIn(UnstableApi::class) @Composable fun CatbirdVideoPlayer</ID>
     <ID>CyclomaticComplexMethod:ChangeHandleDialog.kt:@Composable fun ChangeHandleDialog</ID>
     <ID>CyclomaticComplexMethod:ChangeHandleViewModel.kt:ChangeHandleViewModel$fun saveProvidedHandle</ID>
     <ID>CyclomaticComplexMethod:ChangePasswordDialog.kt:@Composable fun ChangePasswordDialog</ID>
@@ -86,7 +85,6 @@
     <ID>CyclomaticComplexMethod:ComposerReducer.kt:fun composerReduce: ComposerThreadState</ID>
     <ID>CyclomaticComplexMethod:ConversationDetailScreen.kt:@Composable private fun MessageBubble</ID>
     <ID>CyclomaticComplexMethod:ConversationDetailScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ConversationDetailScreen</ID>
-    <ID>CyclomaticComplexMethod:ConversationDetailViewModel.kt:ConversationDetailViewModel$fun sendImageMessage</ID>
     <ID>CyclomaticComplexMethod:ConversationEntity.kt:ConversationEntity$override fun equals: Boolean</ID>
     <ID>CyclomaticComplexMethod:ConversationListScreen.kt:@OptIn(ExperimentalFoundationApi::class) @Composable private fun ConversationRow</ID>
     <ID>CyclomaticComplexMethod:ConversationListScreen.kt:@OptIn(ExperimentalMaterial3Api::class) @Composable fun ConversationListScreen</ID>
@@ -271,7 +269,6 @@
     <ID>LongMethod:CleanSlateMlsAndroidInstrumentedTest.kt:CleanSlateMlsAndroidInstrumentedTest$@Test fun nativeJniSqlCipherKeystoreAndPostQuantumLabyrinthRoundTripOnDevice</ID>
     <ID>LongMethod:ComposerAndVideoFeedInsetsAdversarialTest.kt:ComposerAndVideoFeedInsetsAdversarialTest$@Test fun composerFooter_composeLayout_dynamicKeyboardAnimation_monotonicTransition</ID>
     <ID>LongMethod:ComposerReducer.kt:fun composerReduce: ComposerThreadState</ID>
-    <ID>LongMethod:ConversationDetailViewModel.kt:ConversationDetailViewModel$fun sendImageMessage</ID>
     <ID>LongMethod:ConversationDetailViewModel.kt:ConversationDetailViewModel$fun sendMessage</ID>
     <ID>LongMethod:DeepLinkHandler.kt:DeepLinkHandler$private fun parseBskyUrl: DeepLinkResult</ID>
     <ID>LongMethod:DeepLinkHandlerNotificationTest.kt:DeepLinkHandlerNotificationTest$@Test fun `MainActivity allows logged-out starter pack landing routes while blocking all other unauthenticated routes`</ID>
@@ -454,7 +451,6 @@
     <ID>MaxLineLength:CatbirdThemeContrastTest.kt:CatbirdThemeContrastTest$assertTrue("Palette ${accent.name} light accent.text on LightSurfaceContainerLow ($containerLowRatio) must be &gt;= 4.5:1", containerLowRatio &gt;= 4.5)</ID>
     <ID>MaxLineLength:CatbirdThemeContrastTest.kt:CatbirdThemeContrastTest$assertTrue("Text accent on LightSurfaceContainerHighest ($containerHighestRatio) must be &gt;= 3.0:1 (AA-Large)", containerHighestRatio &gt;= 3.0)</ID>
     <ID>MaxLineLength:CatbirdThemeContrastTest.kt:CatbirdThemeContrastTest$assertTrue("TrueBlack onSurfaceVariant on TrueBlackSurface ($onSurfaceVariantRatio) must be &gt;= 4.5:1 (AA-Normal)", onSurfaceVariantRatio &gt;= 4.5)</ID>
-    <ID>MaxLineLength:CatbirdVideoPlayer.kt:val timeLabel = String.format(java.util.Locale.US, "%d:%02d / %d:%02d", posSec / 60, posSec % 60, durSec / 60, durSec % 60)</ID>
     <ID>MaxLineLength:Challenger2AdversarialThemeTest.kt:Challenger2AdversarialThemeTest$assertTrue("TrueBlack onPrimaryContainer on primaryContainer ($onPrimaryContainerRatio) &gt;= 4.5:1 (AA)", onPrimaryContainerRatio &gt;= 4.5)</ID>
     <ID>MaxLineLength:ChangeHandleDialog.kt:clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("DNS TXT Value", "did=$did")))</ID>
     <ID>MaxLineLength:ChangePasswordViewModel.kt:ChangePasswordViewModel$error = if (result.error == AccountError.NETWORK) "Network error. Please check your connection." else "Failed to send reset code. Try again later."</ID>
@@ -852,7 +848,6 @@
     <ID>ThrowsCount:AndroidPlatformTransport.kt:AndroidPlatformTransport$override fun fetchMissingEntries: PushFetchBundle</ID>
     <ID>ThrowsCount:AuthRepository.kt:AuthRepository$private suspend fun activateSession</ID>
     <ID>ThrowsCount:AuthRepositoryTest.kt:AuthStateContractTest$@Test fun `non-fatal MLS error allows valid Bluesky session when revision is unchanged`</ID>
-    <ID>ThrowsCount:ConversationDetailViewModel.kt:ConversationDetailViewModel$fun sendImageMessage</ID>
     <ID>ThrowsCount:FileSaver.kt:FileSaver$fun saveToDownloads: Uri</ID>
     <ID>ThrowsCount:LabyrinthPasskeyManager.kt:LabyrinthPasskeyManager$fun parsePasskeyPrfResponseJson: PasskeyPrfMaterial</ID>
     <ID>ThrowsCount:MediaTransferSecurity.kt:MediaTransferSecurity$fun validateHttpsMediaUrl: HttpUrl</ID>

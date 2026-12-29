@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Tests for derive_release_version.py (monotonic Android versionCode)."""
 
-from pathlib import Path
 import contextlib
 import io
 import sys
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from derive_release_version import (  # noqa: E402
+from derive_release_version import (
     PLAY_MAX_VERSION_CODE,
     VersionError,
     from_inputs,
@@ -72,9 +72,8 @@ class DeriveReleaseVersionTest(unittest.TestCase):
             "v1.2.3-beta.1.2", "v1.2.3-RC.1", "v1.2.3+build.5", "v1.2.3-rc.100",
             "v1.100.0", "v1.0.100", "v210.0.0", "v0.0.0", "v0.0.0-rc.1", "v1.2.3-beta.01", "",
         ):
-            with self.subTest(tag=tag):
-                with self.assertRaises(VersionError):
-                    from_tag(tag)
+            with self.subTest(tag=tag), self.assertRaises(VersionError):
+                from_tag(tag)
 
     def test_manual_inputs_validate_range(self):
         self.assertEqual(from_inputs("1.2.0", "10200"), ("1.2.0", 10200, False))
@@ -84,9 +83,8 @@ class DeriveReleaseVersionTest(unittest.TestCase):
             ("1.2", "1"), ("1.2.0", "0"), ("1.2.0", "-1"), ("1.2.0", "abc"),
             ("1.2.0", str(PLAY_MAX_VERSION_CODE + 1)), ("1.2.0", "2147483648"), ("1.2.0", " "),
         ):
-            with self.subTest(name=name, code=code):
-                with self.assertRaises(VersionError):
-                    from_inputs(name, code)
+            with self.subTest(name=name, code=code), self.assertRaises(VersionError):
+                from_inputs(name, code)
 
     def run_main(self, *argv):
         out, err = io.StringIO(), io.StringIO()
