@@ -185,4 +185,5 @@
     <string name="chat_safety_number_copied">Copiado</string>
     <string name="chat_e2e_summary_body">Los mensajes de esta conversación están cifrados de extremo a extremo. Solo los dispositivos aprobados de los participantes pueden leerlos.</string>
     <string name="chat_loading_safety_number">Cargando número de seguridad…</string>
+    <string name="chat_more_reactions">Más reacciones</string>
 </resources>

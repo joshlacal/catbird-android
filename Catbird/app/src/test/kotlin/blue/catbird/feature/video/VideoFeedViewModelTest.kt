@@ -2,6 +2,8 @@ package blue.catbird.feature.video
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
+import blue.catbird.data.auth.SessionData
+import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.feed.FeedConstants
 import blue.catbird.data.feed.FeedFeedbackManager
 import blue.catbird.data.feed.FeedFeedbackSession
@@ -11,13 +13,16 @@ import blue.catbird.data.feed.FeedPager
 import blue.catbird.data.feed.FeedPagerFactory
 import blue.catbird.data.feed.FeedSourceInfo
 import blue.catbird.data.feed.SavedFeedsHydrator
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.feed.FeedDescriptor
 import blue.catbird.domain.feed.FeedSlice
+import blue.catbird.domain.model.AuthorModerationState
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.explore.preview
 import blue.catbird.services.feed.ProfileShadowManager
+import blue.catbird.services.feed.ShadowUri
 import blue.catbird.services.interactions.PostInteractionService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.util.MainDispatcherRule
@@ -49,6 +54,8 @@ class VideoFeedViewModelTest {
     private val savedFeedsHydrator = mockk<SavedFeedsHydrator>()
     private val postInteractionService = mockk<PostInteractionService>()
     private val profileShadowManager = ProfileShadowManager()
+    private val profileRepository = mockk<ProfileRepository>()
+    private val sessionManager = mockk<SessionManager>()
 
     @Before
     fun setUp() {
@@ -56,6 +63,14 @@ class VideoFeedViewModelTest {
         coEvery { postInteractionService.toggleLike(any(), any()) } returns Result.success(Unit)
         coEvery { postInteractionService.toggleRepost(any(), any()) } returns Result.success(Unit)
         coEvery { postInteractionService.toggleBookmark(any()) } returns Result.success(Unit)
+        coEvery { profileRepository.followUser(any()) } returns Result.success("at://did:me/app.bsky.graph.follow/1")
+        coEvery { profileRepository.unfollowUser(any()) } returns Result.success(Unit)
+        every { sessionManager.getSession() } returns
+            SessionData(
+                did = "did:me",
+                email = null,
+                handle = "me.bsky.social",
+            )
     }
 
     private fun post(
@@ -66,10 +81,13 @@ class VideoFeedViewModelTest {
         isBookmarked: Boolean = false,
         feedContext: String? = null,
         reqId: String? = null,
+        authorDid: String = "did:alice",
+        authorHandle: String = "alice",
+        followingUri: String? = null,
     ) = FeedPost(
         uri = uri,
         cid = "cid-$uri",
-        author = FeedAuthor("did:alice", "alice", "Alice", null),
+        author = FeedAuthor(authorDid, authorHandle, "Alice", null),
         text = "Post $uri",
         indexedAt = "2026-08-24T12:00:00Z",
         replyCount = 0,
@@ -87,6 +105,7 @@ class VideoFeedViewModelTest {
         reply = null,
         feedContext = feedContext,
         reqId = reqId,
+        authorModeration = AuthorModerationState(followingUri = followingUri),
     )
 
     private fun slice(p: FeedPost) =
@@ -130,6 +149,8 @@ class VideoFeedViewModelTest {
                     savedFeedsHydrator,
                     postInteractionService,
                     profileShadowManager,
+                    profileRepository,
+                    sessionManager,
                 )
             advanceUntilIdle()
             assertTrue(vm.selectPreview(second.uri))
@@ -147,6 +168,8 @@ class VideoFeedViewModelTest {
                     savedFeedsHydrator,
                     postInteractionService,
                     profileShadowManager,
+                    profileRepository,
+                    sessionManager,
                 )
             advanceUntilIdle()
             assertEquals(1, restored.uiState.value.currentIndex)
@@ -210,6 +233,8 @@ class VideoFeedViewModelTest {
                     savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
+                    profileRepository = profileRepository,
+                    sessionManager = sessionManager,
                 )
             advanceUntilIdle()
 
@@ -241,6 +266,8 @@ class VideoFeedViewModelTest {
                     savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
+                    profileRepository = profileRepository,
+                    sessionManager = sessionManager,
                 )
             val targetPost = post("at://v/1", isVideo = true)
 
@@ -265,6 +292,8 @@ class VideoFeedViewModelTest {
                     savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
+                    profileRepository = profileRepository,
+                    sessionManager = sessionManager,
                 )
             val targetPost = post("at://v/2", isVideo = true)
 
@@ -298,6 +327,8 @@ class VideoFeedViewModelTest {
                     savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
+                    profileRepository = profileRepository,
+                    sessionManager = sessionManager,
                 )
             advanceUntilIdle()
             // Page 0 viewed before hydration completes; once hydrated, seen must be replayed.
@@ -366,6 +397,8 @@ class VideoFeedViewModelTest {
                     savedFeedsHydrator = savedFeedsHydrator,
                     postInteractionService = postInteractionService,
                     profileShadowManager = profileShadowManager,
+                    profileRepository = profileRepository,
+                    sessionManager = sessionManager,
                 )
             val errors = mutableListOf<VideoInteractionError>()
             val collector = launch { vm.interactionErrors.collect { errors.add(it) } }
@@ -390,5 +423,184 @@ class VideoFeedViewModelTest {
             verify(exactly = 1) { session.send(FeedInteractionEvent.LIKE, "at://v/1", "ctx-1", "req-1") }
 
             collector.cancel()
+        }
+
+    @Test
+    fun `follow state hydrates from authorModeration and syncs live from ProfileShadowManager`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val followedPost =
+                post(
+                    uri = "at://v/1",
+                    isVideo = true,
+                    authorDid = "did:alice",
+                    followingUri = "at://did:me/app.bsky.graph.follow/alice",
+                )
+            val selfPost = post("at://v/2", isVideo = true, authorDid = "did:me", authorHandle = "me.bsky.social")
+            every { pager.state } returns
+                MutableStateFlow(FeedPageState(slices = listOf(slice(followedPost), slice(selfPost)), isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+
+            val vm = createVideoFeedViewModel()
+            advanceUntilIdle()
+
+            val initialAlice = vm.uiState.value.items[0]
+            assertTrue(initialAlice.isFollowingAuthor)
+            assertEquals("at://did:me/app.bsky.graph.follow/alice", initialAlice.followingUri)
+            assertTrue(initialAlice.canFollowAuthor)
+            assertFalse(initialAlice.isFollowPending)
+            val initialSelf = vm.uiState.value.items[1]
+            assertFalse(initialSelf.canFollowAuthor)
+
+            profileShadowManager.update("did:alice") { it.copy(followingUri = ShadowUri.Cleared) }
+            advanceUntilIdle()
+            val cleared = vm.uiState.value.items[0]
+            assertFalse(cleared.isFollowingAuthor)
+            assertNull(cleared.followingUri)
+
+            profileShadowManager.update("did:alice") {
+                it.copy(followingUri = ShadowUri.Set("at://did:me/app.bsky.graph.follow/new"))
+            }
+            advanceUntilIdle()
+            val refollowed = vm.uiState.value.items[0]
+            assertTrue(refollowed.isFollowingAuthor)
+            assertEquals("at://did:me/app.bsky.graph.follow/new", refollowed.followingUri)
+        }
+
+    @Test
+    fun `toggleFollow handles optimistic follow, pending guard, rollback, and retry`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val videoPost = post("at://v/1", isVideo = true, authorDid = "did:alice", authorHandle = "alice.bsky.social")
+            every { pager.state } returns MutableStateFlow(FeedPageState(slices = listOf(slice(videoPost)), isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+
+            val followGate = CompletableDeferred<Result<String>>()
+            coEvery { profileRepository.followUser("did:alice") } coAnswers { followGate.await() }
+
+            val vm = createVideoFeedViewModel()
+            val errors = mutableListOf<VideoInteractionError>()
+            val collector = launch { vm.interactionErrors.collect { errors.add(it) } }
+            advanceUntilIdle()
+
+            vm.toggleFollow(videoPost)
+            advanceUntilIdle()
+            val pending = vm.uiState.value.items[0]
+            assertTrue(pending.isFollowingAuthor)
+            assertTrue(pending.isFollowPending)
+
+            vm.toggleFollow(videoPost)
+            advanceUntilIdle()
+            coVerify(exactly = 1) { profileRepository.followUser("did:alice") }
+            coVerify(exactly = 0) { profileRepository.unfollowUser(any()) }
+
+            followGate.complete(Result.failure(IOException("offline")))
+            advanceUntilIdle()
+            val rolledBack = vm.uiState.value.items[0]
+            assertFalse(rolledBack.isFollowingAuthor)
+            assertFalse(rolledBack.isFollowPending)
+            assertEquals("Couldn't follow @alice.bsky.social", errors.single().message)
+
+            val committedUri = "at://did:me/app.bsky.graph.follow/99"
+            coEvery { profileRepository.followUser("did:alice") } returns Result.success(committedUri)
+            errors.single().retry()
+            advanceUntilIdle()
+            val committed = vm.uiState.value.items[0]
+            assertTrue(committed.isFollowingAuthor)
+            assertFalse(committed.isFollowPending)
+            assertEquals(committedUri, committed.followingUri)
+            collector.cancel()
+        }
+
+    @Test
+    fun `toggleFollow handles optimistic unfollow, rollback on failure, and retry`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val followUri = "at://did:me/app.bsky.graph.follow/99"
+            val videoPost =
+                post(
+                    uri = "at://v/1",
+                    isVideo = true,
+                    authorDid = "did:alice",
+                    authorHandle = "alice.bsky.social",
+                    followingUri = followUri,
+                )
+            every { pager.state } returns MutableStateFlow(FeedPageState(slices = listOf(slice(videoPost)), isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+
+            val vm = createVideoFeedViewModel()
+            val errors = mutableListOf<VideoInteractionError>()
+            val collector = launch { vm.interactionErrors.collect { errors.add(it) } }
+            advanceUntilIdle()
+
+            coEvery { profileRepository.unfollowUser(followUri) } returns Result.failure(IOException("offline"))
+            vm.toggleFollow(videoPost)
+            advanceUntilIdle()
+            val rolledBack = vm.uiState.value.items[0]
+            assertTrue(rolledBack.isFollowingAuthor)
+            assertEquals(followUri, rolledBack.followingUri)
+            assertEquals("Couldn't unfollow @alice.bsky.social", errors.single().message)
+
+            coEvery { profileRepository.unfollowUser(followUri) } returns Result.success(Unit)
+            errors.single().retry()
+            advanceUntilIdle()
+            val unfollowed = vm.uiState.value.items[0]
+            assertFalse(unfollowed.isFollowingAuthor)
+            assertNull(unfollowed.followingUri)
+            collector.cancel()
+        }
+
+    private fun createVideoFeedViewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()): VideoFeedViewModel =
+        VideoFeedViewModel(
+            savedStateHandle = savedStateHandle,
+            pagerFactory = pagerFactory,
+            feedbackManager = feedbackManager,
+            savedFeedsHydrator = savedFeedsHydrator,
+            postInteractionService = postInteractionService,
+            profileShadowManager = profileShadowManager,
+            profileRepository = profileRepository,
+            sessionManager = sessionManager,
+        )
+
+    @Test
+    fun `toggleFollow ignores self-authored videos and external pending shadow`() =
+        runTest {
+            val pager = mockk<FeedPager>(relaxed = true)
+            val selfPost = post("at://v/self", isVideo = true, authorDid = "did:me", authorHandle = "me.bsky.social")
+            val otherPost = post("at://v/other", isVideo = true, authorDid = "did:bob", authorHandle = "bob.bsky.social")
+            every { pager.state } returns
+                MutableStateFlow(FeedPageState(slices = listOf(slice(selfPost), slice(otherPost)), isLoading = false))
+            every { pagerFactory.create(any(), any(), any(), any()) } returns pager
+
+            val vm =
+                VideoFeedViewModel(
+                    savedStateHandle = SavedStateHandle(),
+                    pagerFactory = pagerFactory,
+                    feedbackManager = feedbackManager,
+                    savedFeedsHydrator = savedFeedsHydrator,
+                    postInteractionService = postInteractionService,
+                    profileShadowManager = profileShadowManager,
+                    profileRepository = profileRepository,
+                    sessionManager = sessionManager,
+                )
+            advanceUntilIdle()
+
+            // Self-follow is ignored.
+            vm.toggleFollow(selfPost)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { profileRepository.followUser("did:me") }
+            coVerify(exactly = 0) { profileRepository.unfollowUser(any()) }
+
+            // External ShadowUri.Pending blocks toggleFollow and never calls unfollowUser("pending").
+            profileShadowManager.update("did:bob") { it.copy(followingUri = ShadowUri.Pending) }
+            advanceUntilIdle()
+            assertTrue(
+                vm.uiState.value.items[1]
+                    .isFollowPending,
+            )
+            vm.toggleFollow(otherPost)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { profileRepository.followUser("did:bob") }
+            coVerify(exactly = 0) { profileRepository.unfollowUser(any()) }
         }
 }

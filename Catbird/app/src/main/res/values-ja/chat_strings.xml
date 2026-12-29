@@ -181,4 +181,5 @@
     <string name="chat_safety_number_copied">コピーしました</string>
     <string name="chat_e2e_summary_body">この会話のメッセージはエンドツーエンドで暗号化されています。参加者の承認済みデバイスのみが閲覧できます。</string>
     <string name="chat_loading_safety_number">安全番号を読み込み中…</string>
+    <string name="chat_more_reactions">その他のリアクション</string>
 </resources>

@@ -183,4 +183,5 @@
     <string name="chat_safety_number_copied">Copied</string>
     <string name="chat_e2e_summary_body">Messages in this conversation are end-to-end encrypted. Only participants\' approved devices can read them.</string>
     <string name="chat_loading_safety_number">Loading safety number…</string>
+    <string name="chat_more_reactions">More reactions</string>
 </resources>

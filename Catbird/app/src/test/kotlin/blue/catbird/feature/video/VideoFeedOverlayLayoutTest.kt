@@ -22,6 +22,8 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -51,12 +53,21 @@ class VideoFeedOverlayLayoutTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private fun sampleItem(isBookmarked: Boolean = false): VideoFeedItem {
+    private fun sampleItem(
+        isBookmarked: Boolean = false,
+        isReposted: Boolean = false,
+        viewerEmbeddingDisabled: Boolean = false,
+        displayName: String = "Alice",
+        handle: String = "alice.bsky.social",
+        isFollowingAuthor: Boolean = false,
+        isFollowPending: Boolean = false,
+        canFollowAuthor: Boolean = true,
+    ): VideoFeedItem {
         val post =
             FeedPost(
                 uri = "at://did:alice/app.bsky.feed.post/1",
                 cid = "cid-1",
-                author = FeedAuthor("did:alice", "alice.bsky.social", "Alice", null),
+                author = FeedAuthor("did:alice", handle, displayName, null),
                 text = "Sunset timelapse",
                 indexedAt = "2026-08-24T12:00:00Z",
                 replyCount = 46,
@@ -64,14 +75,15 @@ class VideoFeedOverlayLayoutTest {
                 likeCount = 1400,
                 quoteCount = 0,
                 isLiked = true,
-                isReposted = false,
+                isReposted = isReposted,
                 isBookmarked = isBookmarked,
                 likeUri = "at://did:me/app.bsky.feed.like/1",
-                repostUri = null,
+                repostUri = if (isReposted) "at://did:me/app.bsky.feed.repost/1" else null,
                 embed = FeedEmbed.Video(playlist = "https://video/1/playlist.m3u8", thumbnail = null, alt = "Coastal sunset"),
                 labels = emptyList(),
                 reason = null,
                 reply = null,
+                viewerEmbeddingDisabled = viewerEmbeddingDisabled,
             )
         return VideoFeedItem(
             post = post,
@@ -81,6 +93,10 @@ class VideoFeedOverlayLayoutTest {
             aspectRatio = 9 to 16,
             feedContext = "ctx-1",
             reqId = "req-1",
+            followingUri = if (isFollowingAuthor) "at://did:me/app.bsky.graph.follow/1" else null,
+            isFollowingAuthor = isFollowingAuthor,
+            isFollowPending = isFollowPending,
+            canFollowAuthor = canFollowAuthor,
         )
     }
 
@@ -226,5 +242,199 @@ class VideoFeedOverlayLayoutTest {
         composeTestRule.onNodeWithText("Retry").performClick()
         composeTestRule.waitForIdle()
         assertTrue(retried)
+    }
+
+    @Test
+    fun repostButton_opensRepostAndQuoteMenu_andRoutesCallbacks() {
+        var repostCount = 0
+        var quoteCount = 0
+        var isReposted by mutableStateOf(false)
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VideoFeedActionRail(
+                        item = sampleItem(isReposted = isReposted, viewerEmbeddingDisabled = false),
+                        onLikeClick = {},
+                        onRepostClick = {
+                            repostCount++
+                            isReposted = !isReposted
+                        },
+                        onQuoteClick = { quoteCount++ },
+                        onReplyClick = {},
+                        onBookmarkClick = {},
+                        onShareClick = {},
+                        onMoreClick = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
+        }
+
+        // Tapping Repost opens the menu rather than toggling directly.
+        composeTestRule.onNodeWithContentDescription("Repost").performClick()
+        assertEquals(0, repostCount)
+        composeTestRule.onNodeWithText("Repost").assertIsDisplayed().assertIsEnabled()
+        composeTestRule.onNodeWithText("Quote").assertIsDisplayed().assertIsEnabled()
+
+        // Selecting Quote triggers onQuoteClick.
+        composeTestRule.onNodeWithText("Quote").performClick()
+        assertEquals(1, quoteCount)
+        assertEquals(0, repostCount)
+
+        // Selecting Repost toggles repost and flips menu label to Undo repost.
+        composeTestRule.onNodeWithContentDescription("Repost").performClick()
+        composeTestRule.onNodeWithText("Repost").performClick()
+        assertEquals(1, repostCount)
+
+        composeTestRule.onNodeWithContentDescription("Repost").performClick()
+        composeTestRule.onNodeWithText("Undo repost").assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test
+    fun repostMenu_disablesQuoteWhenEmbeddingDisabled_whileKeepingRepostEnabled() {
+        var repostClicks = 0
+        var quoteClicks = 0
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    VideoFeedActionRail(
+                        item = sampleItem(viewerEmbeddingDisabled = true),
+                        onLikeClick = {},
+                        onRepostClick = { repostClicks++ },
+                        onQuoteClick = { quoteClicks++ },
+                        onReplyClick = {},
+                        onBookmarkClick = {},
+                        onShareClick = {},
+                        onMoreClick = {},
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("Repost").performClick()
+        composeTestRule.onNodeWithText("Quote").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule
+            .onNodeWithText("Repost")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, repostClicks)
+        assertEquals(0, quoteClicks)
+    }
+
+    @Test
+    fun authorOverlay_rendersFollowToggleWith48dpTarget_disablesWhenPending_andHidesForSelf() {
+        var followClicks = 0
+        var isFollowing by mutableStateOf(false)
+        var canFollow by mutableStateOf(true)
+        var isPending by mutableStateOf(false)
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 640.dp).background(Color.Black)) {
+                    VideoFeedAuthorOverlay(
+                        item =
+                            sampleItem(
+                                isFollowingAuthor = isFollowing,
+                                isFollowPending = isPending,
+                                canFollowAuthor = canFollow,
+                            ),
+                        onAuthorClick = {},
+                        onFollowClick = {
+                            followClicks++
+                            isFollowing = !isFollowing
+                        },
+                        onPostClick = {},
+                        modifier = Modifier.align(Alignment.BottomStart),
+                    )
+                }
+            }
+        }
+
+        composeTestRule
+            .onNodeWithText("Follow")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+
+        assertEquals(1, followClicks)
+        composeTestRule
+            .onNodeWithText("Following")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+
+        isPending = true
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Following").assertIsNotEnabled()
+
+        isPending = false
+        canFollow = false
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Follow").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Following").assertDoesNotExist()
+    }
+
+    @Test
+    fun authorOverlay_ellipsizesLongIdentityAndDoesNotOverlapActionRailOn360dp() {
+        var authorOverlayRight = 0f
+        var actionRailLeft = 0f
+        val item =
+            sampleItem(
+                displayName = "Extremely Long Creator Display Name For Compact Screen Testing",
+                handle = "very-long-creator-handle-name.bsky.social",
+                isFollowingAuthor = false,
+                canFollowAuthor = true,
+            )
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 640.dp).background(Color.Black)) {
+                    VideoFeedAuthorOverlay(
+                        item = item,
+                        onAuthorClick = {},
+                        onFollowClick = {},
+                        onPostClick = {},
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE)
+                                .onGloballyPositioned { authorOverlayRight = it.boundsInRoot().right },
+                    )
+
+                    VideoFeedActionRail(
+                        item = item,
+                        onLikeClick = {},
+                        onRepostClick = {},
+                        onQuoteClick = {},
+                        onReplyClick = {},
+                        onBookmarkClick = {},
+                        onShareClick = {},
+                        onMoreClick = {},
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(top = 64.dp, end = 16.dp, bottom = SCRUB_BAR_CLEARANCE)
+                                .onGloballyPositioned { actionRailLeft = it.boundsInRoot().left },
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        assertTrue(
+            "Author overlay (right=$authorOverlayRight) must not overlap right action rail (left=$actionRailLeft)",
+            authorOverlayRight <= actionRailLeft,
+        )
+        composeTestRule
+            .onNodeWithText("Follow")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
 }

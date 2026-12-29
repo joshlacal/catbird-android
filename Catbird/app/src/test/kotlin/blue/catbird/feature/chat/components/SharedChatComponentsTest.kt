@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -19,8 +20,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.theme.AccessibilityPreferences
+import blue.catbird.theme.CatbirdGradients
+import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.LocalAccessibilityPreferences
+import blue.catbird.theme.SentBubble
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -193,5 +198,157 @@ class SharedChatComponentsTest {
 
         composeTestRule.onNodeWithTag("delivery_pending_static_indicator").assertIsDisplayed()
         composeTestRule.onNodeWithTag("delivery_pending_spinner").assertDoesNotExist()
+    }
+
+    @Test
+    fun `ChatRequestActionRow dismisses reject menu before invoking callbacks and disables null report`() {
+        val events = mutableListOf<String>()
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatRequestActionRow(
+                    onAccept = { events.add("accept") },
+                    onReject = { events.add("reject") },
+                    onBlock = { events.add("block") },
+                    onReport = { events.add("report") },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Accept").performClick()
+        assertEquals(listOf("accept"), events)
+
+        composeTestRule.onNodeWithText("Reject").performClick()
+        composeTestRule.onNodeWithText("Delete for me").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Delete for me").assertDoesNotExist()
+        assertEquals(listOf("accept", "reject"), events)
+
+        composeTestRule.onNodeWithText("Reject").performClick()
+        composeTestRule.onNodeWithText("Block account").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Block account").assertDoesNotExist()
+        assertEquals(listOf("accept", "reject", "block"), events)
+
+        composeTestRule.onNodeWithText("Reject").performClick()
+        composeTestRule.onNodeWithText("Report").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Report").assertDoesNotExist()
+        assertEquals(listOf("accept", "reject", "block", "report"), events)
+    }
+
+    @Test
+    fun `ChatRequestActionRow disables Report menu item when onReport is null`() {
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatRequestActionRow(
+                    onAccept = {},
+                    onReject = {},
+                    onBlock = {},
+                    onReport = null,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Reject").performClick()
+        composeTestRule.onNodeWithText("Report").assertIsDisplayed().assertIsNotEnabled()
+    }
+
+    @Test
+    fun `LeaveConversationDialog invokes onDismiss before onConfirmLeave and renders group title`() {
+        val events = mutableListOf<String>()
+        composeTestRule.setContent {
+            MaterialTheme {
+                LeaveConversationDialog(
+                    isGroup = true,
+                    bodyText = "Custom group leave body",
+                    onDismiss = { events.add("dismiss") },
+                    onConfirmLeave = { events.add("confirm") },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Leave Group?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Custom group leave body").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Leave").performClick()
+        assertEquals(listOf("dismiss", "confirm"), events)
+    }
+
+    @Test
+    fun `LeaveConversationDialog renders DM title and Cancel invokes only onDismiss`() {
+        val events = mutableListOf<String>()
+        composeTestRule.setContent {
+            MaterialTheme {
+                LeaveConversationDialog(
+                    isGroup = false,
+                    bodyText = "Custom DM leave body",
+                    onDismiss = { events.add("dismiss") },
+                    onConfirmLeave = { events.add("confirm") },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Leave Conversation?").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Custom DM leave body").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Cancel").performClick()
+        assertEquals(listOf("dismiss"), events)
+    }
+
+    @Test
+    fun `rememberChatBubbleStyle resolves explicit SentBubble fallback, default gradient fallback, failed, and received colors`() {
+        var mlsOwnStyle: ChatBubbleStyle? = null
+        var bskyOwnStyle: ChatBubbleStyle? = null
+        var failedStyle: ChatBubbleStyle? = null
+        var receivedStyle: ChatBubbleStyle? = null
+        var expectedGradientFirst: Color? = null
+        var expectedFailedBg: Color? = null
+        var expectedReceivedBg: Color? = null
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                val accent = LocalAccentColor.current
+                val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+                expectedGradientFirst = CatbirdGradients.sentBubbleColors(accentColor = accent, darkTheme = isDark).first()
+                expectedFailedBg = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
+                expectedReceivedBg = MaterialTheme.colorScheme.surfaceContainerHigh
+
+                mlsOwnStyle =
+                    rememberChatBubbleStyle(
+                        senderDid = "did:plc:alice",
+                        isOwn = true,
+                        isFailed = false,
+                        ownFallbackColor = SentBubble,
+                    )
+                bskyOwnStyle =
+                    rememberChatBubbleStyle(
+                        senderDid = "did:plc:alice",
+                        isOwn = true,
+                        isFailed = false,
+                    )
+                failedStyle =
+                    rememberChatBubbleStyle(
+                        senderDid = "did:plc:alice",
+                        isOwn = true,
+                        isFailed = true,
+                        ownFallbackColor = SentBubble,
+                    )
+                receivedStyle =
+                    rememberChatBubbleStyle(
+                        senderDid = "did:plc:bob",
+                        isOwn = false,
+                        isFailed = false,
+                        ownFallbackColor = SentBubble,
+                    )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        assertNotNull(mlsOwnStyle)
+        assertNotNull(bskyOwnStyle)
+        assertEquals(SentBubble, mlsOwnStyle!!.normalBackgroundColor)
+        assertEquals(expectedGradientFirst, bskyOwnStyle!!.normalBackgroundColor)
+        assertEquals(expectedFailedBg, failedStyle!!.normalBackgroundColor)
+        assertEquals(expectedReceivedBg, receivedStyle!!.normalBackgroundColor)
+        assertEquals(senderColorForDid("did:plc:alice"), mlsOwnStyle!!.senderColor)
+        assertEquals(senderColorForDid("did:plc:bob"), receivedStyle!!.senderColor)
     }
 }

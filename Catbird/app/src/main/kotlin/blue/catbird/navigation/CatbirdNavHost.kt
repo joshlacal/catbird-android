@@ -1014,6 +1014,7 @@ fun CatbirdNavHost(
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                             onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                             onReplyClick = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                            onQuoteClick = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
                         )
                     }
                     composable(Routes.EDIT_PROFILE) {

@@ -957,9 +957,10 @@ class ConversationDetailViewModel
 
         fun seekVoicePlayback(
             messageId: String,
+            embed: MLSAudioEmbedData,
             progress: Float,
         ) {
-            voicePlayer.seekTo(messageId, progress)
+            voicePlayer.seekTo(messageId, progress, embed)
         }
 
         /**
