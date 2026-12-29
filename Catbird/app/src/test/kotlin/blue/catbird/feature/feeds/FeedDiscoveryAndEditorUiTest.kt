@@ -197,6 +197,78 @@ class FeedDiscoveryAndEditorUiTest {
     }
 
     @Test
+    fun `FeedDiscoveryScreen hides popular-empty and renders More button when popularFeeds is empty but cursor exists`() {
+        val uiState =
+            MutableStateFlow(
+                FeedDiscoveryUiState(
+                    popularFeeds = emptyList(),
+                    cursor = "cursor-2",
+                    isLoading = false,
+                    isRefreshing = false,
+                    isLoadingMore = false,
+                    loadMoreError = null,
+                ),
+            )
+        val viewModel = mockk<FeedDiscoveryViewModel>(relaxed = true)
+        every { viewModel.uiState } returns uiState
+        every { viewModel.events } returns MutableSharedFlow()
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                FeedDiscoveryScreen(
+                    onBack = {},
+                    onOpenCommunities = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("No feeds available").assertDoesNotExist()
+        composeTestRule.onNodeWithText("More").assertIsDisplayed().performClick()
+
+        verify(atLeast = 1) { viewModel.loadMorePopular() }
+    }
+
+    @Test
+    fun `FeedDiscoveryScreen shows load-more-error even when popularFeeds is empty`() {
+        val uiState =
+            MutableStateFlow(
+                FeedDiscoveryUiState(
+                    popularFeeds = emptyList(),
+                    cursor = "cursor-2",
+                    isLoading = false,
+                    isRefreshing = false,
+                    isLoadingMore = false,
+                    loadMoreError =
+                        UiErrorMapper.map(
+                            throwable = IOException("Network offline"),
+                            fallbackTitle = "Couldn't load more feeds",
+                            fallbackMessage = "Couldn't load more feeds",
+                        ),
+                ),
+            )
+        val viewModel = mockk<FeedDiscoveryViewModel>(relaxed = true)
+        every { viewModel.uiState } returns uiState
+        every { viewModel.events } returns MutableSharedFlow()
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                FeedDiscoveryScreen(
+                    onBack = {},
+                    onOpenCommunities = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("No feeds available").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Couldn't load more feeds").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Retry").assertIsDisplayed().performClick()
+
+        verify(exactly = 1) { viewModel.loadMorePopular() }
+    }
+
+    @Test
     fun `SavedFeedsEditorScreen prompts before discarding unsaved edits on Back`() {
         val feedUri = "at://did:plc:creator/app.bsky.feed.generator/art"
         val sampleFeed =

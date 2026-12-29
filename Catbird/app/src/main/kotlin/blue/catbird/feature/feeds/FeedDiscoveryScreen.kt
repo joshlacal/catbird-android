@@ -121,7 +121,7 @@ fun FeedDiscoveryScreen(
         }
     }
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, uiState.popularFeeds.size, uiState.searchQuery) {
         snapshotFlow {
             val totalItems = listState.layoutInfo.totalItemsCount
             val lastVisible =
@@ -131,7 +131,11 @@ fun FeedDiscoveryScreen(
             totalItems > 0 && lastVisible >= totalItems - 3
         }.collect { shouldLoadMore ->
             val hasMorePopular = uiState.cursor != null && uiState.searchQuery.isBlank()
-            val canLoadMore = !uiState.isLoadingMore && uiState.loadMoreError == null
+            val canLoadMore =
+                !uiState.isLoading &&
+                    !uiState.isRefreshing &&
+                    !uiState.isLoadingMore &&
+                    uiState.loadMoreError == null
             if (shouldLoadMore && hasMorePopular && canLoadMore) {
                 viewModel.loadMorePopular()
             }
@@ -351,6 +355,7 @@ fun FeedDiscoveryScreen(
                             }
                         }
 
+                        val isPopularIdle = !uiState.isLoading && !uiState.isRefreshing
                         if (uiState.isLoading && uiState.popularFeeds.isEmpty()) {
                             item(key = "popular-loading") {
                                 Box(
@@ -363,7 +368,7 @@ fun FeedDiscoveryScreen(
                                     CircularProgressIndicator()
                                 }
                             }
-                        } else if (!uiState.isLoading && !uiState.isRefreshing && uiState.popularFeeds.isEmpty()) {
+                        } else if (isPopularIdle && uiState.popularFeeds.isEmpty() && uiState.cursor == null) {
                             item(key = "popular-empty") {
                                 CatbirdEmptyState(
                                     title = "No feeds available",
@@ -408,7 +413,7 @@ fun FeedDiscoveryScreen(
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp))
                             }
                         }
-                    } else if (uiState.loadMoreError != null && uiState.popularFeeds.isNotEmpty()) {
+                    } else if (uiState.loadMoreError != null) {
                         item(key = "load-more-error") {
                             Row(
                                 modifier =
@@ -430,6 +435,26 @@ fun FeedDiscoveryScreen(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.common_retry),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (uiState.cursor != null && !uiState.isLoading && !uiState.isRefreshing) {
+                        item(key = "load-more-button") {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                TextButton(
+                                    onClick = { viewModel.loadMorePopular() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.common_more),
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                 }

@@ -315,4 +315,102 @@ class FeedDiscoveryViewModelTest {
             assertEquals(3, vm.uiState.value.popularFeeds.size)
             assertEquals("cursor-2", vm.uiState.value.cursor)
         }
+
+    @Test
+    fun `popular pagination deduplicates rows, terminates repeated cursors, and prevents back-to-back double-fetches`() =
+        runTest {
+            val page1 = listOf(generator(feedUriA, "Art"), generator(feedUriA, "Art Dup"), generator(feedUriB, "Indie"))
+            val page2 = listOf(generator(feedUriB, "Indie Dup"), generator(feedUriC, "Android"))
+            val page2Deferred = CompletableDeferred<ATProtoResponse<AppBskyUnspeccedGetPopularFeedGeneratorsOutput>>()
+            val unspecced = client.app.bsky.unspecced
+
+            coEvery {
+                unspecced.getPopularFeedGenerators(match { it.cursor == null && it.query == null })
+            } returns ATProtoResponse(200, AppBskyUnspeccedGetPopularFeedGeneratorsOutput(feeds = page1, cursor = "c1"))
+            coEvery {
+                unspecced.getPopularFeedGenerators(match { it.cursor == "c1" })
+            } coAnswers { page2Deferred.await() }
+            coEvery {
+                unspecced.getPopularFeedGenerators(match { it.cursor == "c2" })
+            } returns
+                ATProtoResponse(
+                    200,
+                    AppBskyUnspeccedGetPopularFeedGeneratorsOutput(feeds = listOf(generator(feedUriC, "Again")), cursor = "c1"),
+                )
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+            assertEquals(
+                listOf(feedUriA, feedUriB),
+                vm.uiState.value.popularFeeds
+                    .map { it.uri.value },
+            )
+
+            // Back-to-back loadMorePopular() and non-refresh loadPopularFeeds() do not double-fetch
+            vm.loadMorePopular()
+            assertTrue(vm.uiState.value.isLoadingMore)
+            vm.loadMorePopular()
+            vm.loadPopularFeeds()
+
+            page2Deferred.complete(
+                ATProtoResponse(200, AppBskyUnspeccedGetPopularFeedGeneratorsOutput(feeds = page2, cursor = "c2")),
+            )
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { unspecced.getPopularFeedGenerators(match { it.cursor == "c1" }) }
+            coVerify(exactly = 1) { unspecced.getPopularFeedGenerators(match { it.cursor == null && it.query == null }) }
+            val page2Uris =
+                vm.uiState.value.popularFeeds
+                    .map { it.uri.value }
+            assertEquals(listOf(feedUriA, feedUriB, feedUriC), page2Uris)
+            assertEquals("c2", vm.uiState.value.cursor)
+
+            // Repeated cursor c1 terminates pagination cleanly
+            vm.loadMorePopular()
+            advanceUntilIdle()
+            assertNull(vm.uiState.value.cursor)
+            val page3Uris =
+                vm.uiState.value.popularFeeds
+                    .map { it.uri.value }
+            assertEquals(listOf(feedUriA, feedUriB, feedUriC), page3Uris)
+        }
+
+    @Test
+    fun `searchResults deduplicates duplicate generator URIs`() =
+        runTest {
+            coEvery {
+                client.app.bsky.unspecced.getPopularFeedGenerators(
+                    match<AppBskyUnspeccedGetPopularFeedGeneratorsParameters> { it.query == null },
+                )
+            } returns ATProtoResponse(200, AppBskyUnspeccedGetPopularFeedGeneratorsOutput(feeds = emptyList()))
+
+            coEvery {
+                client.app.bsky.unspecced.getPopularFeedGenerators(
+                    match<AppBskyUnspeccedGetPopularFeedGeneratorsParameters> { it.query == "art" },
+                )
+            } returns
+                ATProtoResponse(
+                    200,
+                    AppBskyUnspeccedGetPopularFeedGeneratorsOutput(
+                        feeds =
+                            listOf(
+                                generator(feedUriA, "Art"),
+                                generator(feedUriA, "Art Duplicate"),
+                                generator(feedUriB, "Art Indie"),
+                            ),
+                    ),
+                )
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.onSearchQueryChanged("art")
+            advanceTimeBy(600L)
+            advanceUntilIdle()
+
+            val searchUris =
+                vm.uiState.value.searchResults
+                    .map { it.uri.value }
+            assertEquals(listOf(feedUriA, feedUriB), searchUris)
+        }
 }
