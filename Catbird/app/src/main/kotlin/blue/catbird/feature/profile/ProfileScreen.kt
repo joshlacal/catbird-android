@@ -254,6 +254,7 @@ fun ProfileScreen(
                             labelerLikeCount = uiState.labelerLikeCount,
                             isLabelerSubscribed = uiState.isLabelerSubscribed,
                             isStartingChat = uiState.isStartingChat,
+                            canSubscribeToActivity = uiState.canSubscribeToActivity,
                             onFollow = {
                                 feedback.play(FeedbackMoment.FOLLOW, view = view)
                                 viewModel.toggleFollow()
@@ -265,6 +266,7 @@ fun ProfileScreen(
                             onMessage = {
                                 viewModel.openDirectMessage()
                             },
+                            onActivitySubscription = { showActivitySubscriptionSheet = true },
                             onFollowersClick = { onFollowersClick(profile.did) },
                             onFollowingClick = { onFollowingClick(profile.did) },
                             onKnownFollowersClick = { onKnownFollowersClick(profile.did) },
