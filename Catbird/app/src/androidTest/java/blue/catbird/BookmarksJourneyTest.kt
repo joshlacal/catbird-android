@@ -29,6 +29,7 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.ExternalLink
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedEmbed
@@ -243,7 +244,18 @@ class BookmarksJourneyTest {
     @Test
     fun leavingSavedClearsUndoAndTransientErrors() {
         var showing by mutableStateOf(true)
-        var state by mutableStateOf(BookmarksUiState(posts = posts.drop(1), recentlyRemoved = posts.first(), error = "failed"))
+        val failure =
+            UiError(
+                title = "Couldn't remove bookmark",
+                message = label(R.string.bookmarks_action_failure),
+            )
+        var state by mutableStateOf(
+            BookmarksUiState(
+                posts = posts.drop(1),
+                recentlyRemoved = posts.first(),
+                error = failure,
+            ),
+        )
         ui.setContent {
             CatbirdTheme(dynamicColor = false) {
                 if (showing) {
@@ -268,13 +280,19 @@ class BookmarksJourneyTest {
 
     @Test
     fun rejectedSwipeLeavesThePostVisibleAndInteractive() {
-        var rejection by mutableStateOf<String?>(null)
+        var rejection by mutableStateOf<UiError?>(null)
         var opened: String? = null
         ui.setContent {
             CatbirdTheme(dynamicColor = false) {
                 BookmarksContent(
                     BookmarksUiState(posts = posts.take(1), error = rejection),
-                    removeBookmark = { rejection = "failed" },
+                    removeBookmark = {
+                        rejection =
+                            UiError(
+                                title = "Couldn't remove bookmark",
+                                message = label(R.string.bookmarks_action_failure),
+                            )
+                    },
                     onPostClick = { opened = it },
                 )
             }

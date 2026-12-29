@@ -20,6 +20,7 @@ import blue.catbird.data.local.db.AppDatabase
 import blue.catbird.data.local.entities.SavedSearchEntity
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.data.repository.PrefCategory
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationItem
@@ -186,7 +187,14 @@ class DiscoveryParityTest {
                         calls++
                         page.value =
                             if (calls == 1) {
-                                page.value.copy(error = "Couldn't load more people", failedCursor = "next")
+                                page.value.copy(
+                                    error =
+                                        UiError(
+                                            title = "Couldn't load people",
+                                            message = "Couldn't load more people",
+                                        ),
+                                    failedCursor = "next",
+                                )
                             } else {
                                 page.value.copy(cursor = null, hasMore = false, error = null, failedCursor = null)
                             }
@@ -201,7 +209,7 @@ class DiscoveryParityTest {
         }
         compose.onNodeWithText("Couldn't load more people").assertIsDisplayed()
         captureExpressiveScreen("search-people-retry", compose.onRoot())
-        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText("Try again").performClick()
         compose.onNodeWithText("Jo Evans").assertIsDisplayed()
         compose.runOnIdle { assertEquals(2, calls) }
     }
