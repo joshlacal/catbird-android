@@ -21,6 +21,61 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  infra-lint:
+    name: Infrastructure Lint (YAML, Bash, Python)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout catbird-android
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned ruff, actionlint, and shellcheck
+        env:
+          RUFF_VERSION: "0.17.6"
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          SHELLCHECK_VERSION: "0.12.0"
+          SHELLCHECK_SHA256: "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754"
+        run: |
+          set -euo pipefail
+          python3 -m pip install --no-cache-dir "ruff==${RUFF_VERSION}"
+
+          BIN_DIR="$RUNNER_TEMP/infra-lint-bin"
+          mkdir -p "$BIN_DIR"
+
+          ACTIONLINT_ARCHIVE="$RUNNER_TEMP/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            -o "$ACTIONLINT_ARCHIVE"
+          echo "${ACTIONLINT_SHA256}  ${ACTIONLINT_ARCHIVE}" | sha256sum -c -
+          tar -xzf "$ACTIONLINT_ARCHIVE" -C "$BIN_DIR" actionlint
+
+          SHELLCHECK_ARCHIVE="$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl -fsSL \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" \
+            -o "$SHELLCHECK_ARCHIVE"
+          echo "${SHELLCHECK_SHA256}  ${SHELLCHECK_ARCHIVE}" | sha256sum -c -
+          tar -xJf "$SHELLCHECK_ARCHIVE" -C "$RUNNER_TEMP"
+          install -m 0755 "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" "$BIN_DIR/shellcheck"
+
+          echo "$BIN_DIR" >> "$GITHUB_PATH"
+
+      - name: Run infrastructure linters
+        run: bash Catbird/scripts/lint-infra.sh
+
   mlsffi-python-checks:
     name: mlsffi Python & Receipt Checks
     if: github.event_name != 'schedule'
