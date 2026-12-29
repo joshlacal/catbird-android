@@ -1386,29 +1386,7 @@ internal fun ComposerPostCard(
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }
-                                IconButton(
-                                    onClick = { onRemoveImage(img.id) },
-                                    modifier = Modifier.size(48.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.Close,
-                                        contentDescription = "Remove",
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(20.dp),
-                                    )
-                                }
-                            }
-                            if (onPhotoSticker != null) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = 48.dp)
-                                            .padding(horizontal = 2.dp),
-                                    horizontalArrangement = Arrangement.Start,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
+                                if (onPhotoSticker != null) {
                                     IconButton(
                                         onClick = { onPhotoSticker(CropTarget(post.id, img.id, img.uri)) },
                                         modifier = Modifier.size(48.dp),
@@ -1420,6 +1398,17 @@ internal fun ComposerPostCard(
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
+                                }
+                                IconButton(
+                                    onClick = { onRemoveImage(img.id) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Close,
+                                        contentDescription = "Remove",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
                                 }
                             }
                         },

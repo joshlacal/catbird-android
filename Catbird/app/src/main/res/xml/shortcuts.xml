@@ -19,11 +19,11 @@
         android:shortcutId="shortcut_new_post"
         android:enabled="true"
         android:icon="@mipmap/ic_launcher"
-        android:shortcutShortLabel="@string/app_name"
-        android:shortcutLongLabel="@string/app_name">
+        android:shortcutShortLabel="@string/home_new_post"
+        android:shortcutLongLabel="@string/home_new_post">
         <intent
             android:action="android.intent.action.VIEW"
-            android:targetPackage="blue.catbird"
+            android:targetPackage="@string/shortcut_target_package"
             android:targetClass="blue.catbird.MainActivity"
             android:data="blue.catbird://composer" />
         <categories android:name="blue.catbird.category.SHARE_TARGET" />

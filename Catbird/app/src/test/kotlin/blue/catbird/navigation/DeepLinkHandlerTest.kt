@@ -25,8 +25,8 @@ class DeepLinkHandlerTest {
 
     private fun mockUri(
         scheme: String = "https",
-        host: String = "bsky.app",
-        pathSegments: List<String>,
+        host: String? = "bsky.app",
+        pathSegments: List<String> = emptyList(),
         queryParams: Map<String, String?> = emptyMap(),
     ): Uri {
         val uri = mockk<Uri>(relaxed = true)
@@ -95,5 +95,82 @@ class DeepLinkHandlerTest {
         )
         val result = DeepLinkHandler.parseUri(uri)
         assertEquals(Routes.starterPack("at://alice.bsky.social/app.bsky.graph.starterpack/3l456"), result.route)
+    }
+
+    @Test
+    fun `compose and verify-email deep links parse across catbird, https, and custom schemes`() {
+        val composeCases =
+            listOf(
+                mockUri(scheme = "blue.catbird", host = "composer") to Routes.composer(),
+                mockUri(scheme = "blue.catbird", host = "composer", queryParams = mapOf("text" to "hello world")) to
+                    Routes.composer(initialText = "hello world"),
+                mockUri(scheme = "blue.catbird", host = "composer", queryParams = mapOf("initialText" to "draft")) to
+                    Routes.composer(initialText = "draft"),
+                mockUri(pathSegments = listOf("intent", "compose"), queryParams = mapOf("text" to "from web")) to
+                    Routes.composer(initialText = "from web"),
+                mockUri(
+                    scheme = "bluesky",
+                    host = "intent",
+                    pathSegments = listOf("compose"),
+                    queryParams = mapOf("text" to "from bluesky"),
+                ) to Routes.composer(initialText = "from bluesky"),
+                mockUri(
+                    scheme = "bsky",
+                    host = "intent",
+                    pathSegments = listOf("compose"),
+                    queryParams = mapOf("initialText" to "from bsky"),
+                ) to Routes.composer(initialText = "from bsky"),
+                mockUri(
+                    scheme = "bluesky",
+                    host = "Intent",
+                    pathSegments = listOf("compose"),
+                    queryParams = mapOf("text" to "mixed"),
+                ) to Routes.composer(initialText = "mixed"),
+                mockUri(
+                    scheme = "bluesky",
+                    host = "",
+                    pathSegments = listOf("intent", "compose"),
+                    queryParams = mapOf("text" to "triple"),
+                ) to Routes.composer(initialText = "triple"),
+                mockUri(
+                    scheme = "bluesky",
+                    host = null,
+                    pathSegments = listOf("intent", "compose"),
+                    queryParams = mapOf("text" to "triple-null"),
+                ) to Routes.composer(initialText = "triple-null"),
+                mockUri(scheme = "bluesky", host = "intent", pathSegments = listOf("verify-email")) to
+                    Routes.SETTINGS_ACCOUNT,
+            )
+        for ((uri, expectedRoute) in composeCases) {
+            assertEquals(expectedRoute, DeepLinkHandler.parseUri(uri).route)
+        }
+    }
+
+    @Test
+    fun `custom scheme multi-segment and catbird scheme deep links route consistently`() {
+        val routeCases =
+            listOf(
+                mockUri(
+                    scheme = "bluesky",
+                    host = "profile",
+                    pathSegments = listOf("Alice.Bsky.Social", "post", "3kAbC"),
+                ) to Routes.thread("at://Alice.Bsky.Social/app.bsky.feed.post/3kAbC"),
+                mockUri(scheme = "bsky", host = "messages", pathSegments = listOf("Convo123")) to
+                    Routes.bskyConversation("Convo123"),
+                mockUri(scheme = "bluesky", host = "notifications", pathSegments = listOf("activity")) to
+                    Routes.NOTIFICATIONS_ACTIVITY,
+                mockUri(scheme = "bluesky", host = "feeds") to Routes.FEED_DISCOVERY,
+                mockUri(scheme = "blue.catbird", host = "conversation", pathSegments = listOf("mls-123")) to
+                    Routes.conversationDetail("mls-123"),
+                mockUri(scheme = "blue.catbird", host = "bsky_conversation", pathSegments = listOf("bsky-456")) to
+                    Routes.bskyConversation("bsky-456"),
+                mockUri(scheme = "blue.catbird", host = "profile", pathSegments = listOf("did:plc:alice123")) to
+                    Routes.profile("did:plc:alice123"),
+                mockUri(scheme = "blue.catbird", host = "unknown") to null,
+                mockUri(scheme = "bluesky", host = "") to null,
+            )
+        for ((uri, expectedRoute) in routeCases) {
+            assertEquals(expectedRoute, DeepLinkHandler.parseUri(uri).route)
+        }
     }
 }

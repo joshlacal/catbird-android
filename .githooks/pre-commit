@@ -10,20 +10,34 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 # 1. Secret and keystore hygiene guardrail (strict fail-closed).
 (cd "$REPO_ROOT" && bash "$REPO_ROOT/Catbird/scripts/check-secret-hygiene.sh" --staged)
 
-# 2. Kotlin formatting (ktlint) and static analysis (Detekt) on staged Catbird/ Kotlin/Gradle files.
+# 2. Infrastructure lint (actionlint, shellcheck, ruff) on staged YAML, Bash, and Python files.
+HAS_STAGED_INFRA=0
+# 3. Kotlin formatting (ktlint) and static analysis (Detekt) on staged Catbird/ Kotlin/Gradle files.
 # Strictly ignores compose-samples/, generated UniFFI bindings, and generated brand sources.
 HAS_STAGED_KOTLIN=0
 while IFS= read -r -d '' path; do
   case "$path" in
+    compose-samples/*)
+      continue
+      ;;
+    .github/*.yml|.github/*.yaml|.githooks/*|*.sh|Catbird/*.py|ruff.toml)
+      HAS_STAGED_INFRA=1
+      ;;
+  esac
+  case "$path" in
     compose-samples/*|Catbird/mlsffi/src/*|Catbird/app/src/generated/*)
       continue
       ;;
-    Catbird/*.kt|Catbird/*.kts|Catbird/*/*.kt|Catbird/*/*.kts)
+    Catbird/*.kt|Catbird/*.kts)
       HAS_STAGED_KOTLIN=1
-      break
       ;;
   esac
 done < <(git -C "$REPO_ROOT" diff --cached --name-only --diff-filter=ACMR -z)
+
+if [[ "$HAS_STAGED_INFRA" -eq 1 ]]; then
+  echo "pre-commit: running lint-infra.sh --staged..."
+  (cd "$REPO_ROOT" && bash "$REPO_ROOT/Catbird/scripts/lint-infra.sh" --staged)
+fi
 
 if [[ "$HAS_STAGED_KOTLIN" -eq 1 ]]; then
   GRADLE_ARGS=()

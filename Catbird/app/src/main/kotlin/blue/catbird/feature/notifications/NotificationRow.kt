@@ -204,7 +204,8 @@ fun NotificationFeedRow(
                         )
                     }
                     PostCard(
-                        post = cardData,
+                        post = post,
+                        precomputedCardData = cardData,
                         onPostClick = { onPostClick(post.uri) },
                         onAuthorClick = { onAuthorClick(post.author.did) },
                         onReplyClick = { onReplyClick(post.uri) },
@@ -212,7 +213,7 @@ fun NotificationFeedRow(
                         onQuoteClick = { onQuoteClick(post.uri) },
                         onQuotePostClick = onPostClick,
                         onLikeClick = { onLikeToggle(post) },
-                        onBookmarkClick = { onBookmarkToggle(post) },
+                        onBookmark = { onBookmarkToggle(post) },
                         showDivider = false,
                     )
                 }

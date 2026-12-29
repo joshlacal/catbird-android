@@ -31,6 +31,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.ui.components.CatbirdTopAppBar
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,6 +135,9 @@ private fun describe(event: MembershipEventItem): String =
         else -> "${event.memberDisplay}: ${event.eventType}"
     }
 
+private val MEMBER_HISTORY_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d, yyyy")
+
 private fun formatRelative(epochMs: Long): String {
     val diff = System.currentTimeMillis() - epochMs
     return when {
@@ -139,8 +146,10 @@ private fun formatRelative(epochMs: Long): String {
         diff < 86_400_000 -> "${diff / 3_600_000}h ago"
         diff < 604_800_000 -> "${diff / 86_400_000}d ago"
         else -> {
-            val fmt = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.getDefault())
-            fmt.format(java.util.Date(epochMs))
+            MEMBER_HISTORY_DATE_FORMATTER
+                .withLocale(Locale.getDefault())
+                .withZone(ZoneId.systemDefault())
+                .format(Instant.ofEpochMilli(epochMs))
         }
     }
 }

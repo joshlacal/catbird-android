@@ -50,7 +50,7 @@
     <string name="voice_pause">Pausar mensaje de voz</string>
     <string name="voice_retry">Reintentar mensaje de voz</string>
     <string name="voice_playback_error">No se pudo reproducir</string>
-    <string name="voice_waveform_seek_label">Progreso de reproducción del mensaje de voz</string>
+    <string name="voice_waveform_seek_label">Progreso de reproducción del mensaje de voz, %1$s de %2$s</string>
     <string name="voice_waveform_recording_label">Forma de onda de la grabación</string>
     <string name="voice_permission_denied">Se necesita permiso del micrófono para grabar mensajes de voz.</string>
     <string name="voice_recording_too_short">La grabación es demasiado corta. Graba un momento más.</string>
@@ -213,4 +213,7 @@
     <string name="starter_packs_wizard_suggested_feeds">Feeds sugeridos</string>
     <string name="starter_packs_wizard_no_feeds_for_query">No se encontraron feeds para \"%1$s\"</string>
     <string name="starter_packs_wizard_no_suggested_feeds">No hay feeds sugeridos disponibles.</string>
+
+    <!-- Notification channels -->
+    <string name="notification_channel_system_description">Sincronización en segundo plano y mantenimiento de seguridad</string>
 </resources>
