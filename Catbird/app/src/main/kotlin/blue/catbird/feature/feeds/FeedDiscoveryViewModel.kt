@@ -23,11 +23,15 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import timber.log.Timber
 import javax.inject.Inject
@@ -36,14 +40,28 @@ data class FeedDiscoveryUiState(
     val myFeeds: List<FeedSourceInfo> = emptyList(),
     val popularFeeds: List<AppBskyFeedDefsGeneratorView> = emptyList(),
     val searchResults: List<AppBskyFeedDefsGeneratorView> = emptyList(),
+    val savedFeedUris: Set<String> = emptySet(),
+    val savingFeedUris: Set<String> = emptySet(),
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val isLoading: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: UiError? = null,
     val searchError: UiError? = null,
+    val loadMoreError: UiError? = null,
     val cursor: String? = null,
 )
+
+sealed interface FeedDiscoveryEvent {
+    data class Saved(
+        val feedUri: String,
+    ) : FeedDiscoveryEvent
+
+    data class SaveFailed(
+        val feedUri: String,
+        val error: UiError,
+    ) : FeedDiscoveryEvent
+}
 
 @HiltViewModel
 class FeedDiscoveryViewModel
@@ -58,11 +76,24 @@ class FeedDiscoveryViewModel
         private val _uiState = MutableStateFlow(FeedDiscoveryUiState())
         val uiState: StateFlow<FeedDiscoveryUiState> = _uiState.asStateFlow()
 
+        private val _events = MutableSharedFlow<FeedDiscoveryEvent>(extraBufferCapacity = 8)
+        val events: SharedFlow<FeedDiscoveryEvent> = _events.asSharedFlow()
+
         private var searchJob: Job? = null
 
         init {
+            observeSavedFeedUris()
             observeMyFeeds()
             loadPopularFeeds()
+        }
+
+        private fun observeSavedFeedUris() {
+            viewModelScope.launch {
+                preferencesRepository.preferences.collectLatest { prefs ->
+                    val savedUris = prefs.savedFeeds.map { it.value }.toSet()
+                    _uiState.update { it.copy(savedFeedUris = savedUris) }
+                }
+            }
         }
 
         private fun observeMyFeeds() {
@@ -75,24 +106,32 @@ class FeedDiscoveryViewModel
                     val saved = savedRes.getOrDefault(emptyList())
                     pinned + saved
                 }.collectLatest { allMyFeeds ->
-                    _uiState.value = _uiState.value.copy(myFeeds = allMyFeeds)
+                    _uiState.update { it.copy(myFeeds = allMyFeeds) }
                 }
             }
         }
 
         fun onSearchQueryChanged(query: String) {
-            _uiState.value = _uiState.value.copy(searchQuery = query, searchError = null)
             searchJob?.cancel()
             if (query.trim().length <= 1) {
-                _uiState.value =
-                    _uiState.value.copy(
+                _uiState.update {
+                    it.copy(
+                        searchQuery = query,
                         isSearching = false,
                         searchResults = emptyList(),
                         searchError = null,
                     )
+                }
                 return
             }
 
+            _uiState.update {
+                it.copy(
+                    searchQuery = query,
+                    isSearching = true,
+                    searchError = null,
+                )
+            }
             launchFeedSearch(query = query, debounceMs = 500L)
         }
 
@@ -100,6 +139,7 @@ class FeedDiscoveryViewModel
             val query = _uiState.value.searchQuery
             if (query.trim().length <= 1) return
             searchJob?.cancel()
+            _uiState.update { it.copy(isSearching = true, searchError = null) }
             launchFeedSearch(query = query, debounceMs = 0L)
         }
 
@@ -112,7 +152,7 @@ class FeedDiscoveryViewModel
                     if (debounceMs > 0L) {
                         delay(debounceMs)
                     }
-                    _uiState.value = _uiState.value.copy(isSearching = true, searchError = null)
+                    _uiState.update { it.copy(isSearching = true, searchError = null) }
                     try {
                         val response =
                             client.app.bsky.unspecced.getPopularFeedGenerators(
@@ -126,18 +166,19 @@ class FeedDiscoveryViewModel
                             results.filter { gen ->
                                 !isFeedFiltered(gen)
                             }
-                        _uiState.value =
-                            _uiState.value.copy(
+                        _uiState.update {
+                            it.copy(
                                 searchResults = filtered,
                                 isSearching = false,
                                 searchError = null,
                             )
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
                         Timber.w(e, "Search feeds failed for query $query")
-                        _uiState.value =
-                            _uiState.value.copy(
+                        _uiState.update {
+                            it.copy(
                                 searchResults = emptyList(),
                                 isSearching = false,
                                 searchError =
@@ -147,13 +188,14 @@ class FeedDiscoveryViewModel
                                         fallbackMessage = "We couldn't search feeds right now. Please try again.",
                                     ),
                             )
+                        }
                     }
                 }
         }
 
         fun loadPopularFeeds() {
             viewModelScope.launch {
-                _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+                _uiState.update { it.copy(isLoading = true, error = null, loadMoreError = null) }
                 try {
                     val response =
                         client.app.bsky.unspecced.getPopularFeedGenerators(
@@ -168,19 +210,21 @@ class FeedDiscoveryViewModel
                         feeds.filter { gen ->
                             gen.uri.value !in savedUris && !isFeedFiltered(gen)
                         }
-                    _uiState.value =
-                        _uiState.value.copy(
+                    _uiState.update {
+                        it.copy(
                             popularFeeds = filtered,
                             cursor = response.data?.cursor,
                             isLoading = false,
                             error = null,
+                            loadMoreError = null,
                         )
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Timber.w(e, "loadPopularFeeds failed")
-                    _uiState.value =
-                        _uiState.value.copy(
+                    _uiState.update {
+                        it.copy(
                             isLoading = false,
                             error =
                                 UiErrorMapper.map(
@@ -189,6 +233,7 @@ class FeedDiscoveryViewModel
                                     fallbackMessage = "We couldn't load popular feeds right now. Please try again.",
                                 ),
                         )
+                    }
                 }
             }
         }
@@ -199,7 +244,7 @@ class FeedDiscoveryViewModel
             if (current.isLoadingMore || current.searchQuery.isNotBlank()) return
 
             viewModelScope.launch {
-                _uiState.value = current.copy(isLoadingMore = true)
+                _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
                 try {
                     val response =
                         client.app.bsky.unspecced.getPopularFeedGenerators(
@@ -217,31 +262,92 @@ class FeedDiscoveryViewModel
                         newFeeds.filter { gen ->
                             gen.uri.value !in savedUris && !isFeedFiltered(gen)
                         }
-                    _uiState.value =
-                        _uiState.value.copy(
-                            popularFeeds = _uiState.value.popularFeeds + filtered,
+                    _uiState.update {
+                        it.copy(
+                            popularFeeds = it.popularFeeds + filtered,
                             cursor = response.data?.cursor,
                             isLoadingMore = false,
+                            loadMoreError = null,
                         )
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Timber.w(e, "loadMorePopular failed")
-                    _uiState.value = _uiState.value.copy(isLoadingMore = false)
+                    _uiState.update {
+                        it.copy(
+                            isLoadingMore = false,
+                            loadMoreError =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't load more feeds",
+                                    fallbackMessage = "Couldn't load more feeds",
+                                ),
+                        )
+                    }
                 }
             }
         }
 
         fun pinOrSaveFeed(feedUri: String) {
+            val current = _uiState.value
+            if (feedUri in current.savingFeedUris || feedUri in current.savedFeedUris) return
+            _uiState.update { it.copy(savingFeedUris = it.savingFeedUris + feedUri) }
+
             viewModelScope.launch {
-                val newSaved =
-                    SavedFeed(
-                        id = Tid.next(),
-                        type = SavedFeedType.FEED,
-                        value = feedUri,
-                        pinned = true,
+                try {
+                    val newSaved =
+                        SavedFeed(
+                            id = Tid.next(),
+                            type = SavedFeedType.FEED,
+                            value = feedUri,
+                            pinned = true,
+                        )
+                    val result = preferencesRepository.addSavedFeeds(listOf(newSaved))
+                    result.fold(
+                        onSuccess = {
+                            _uiState.update {
+                                it.copy(
+                                    savedFeedUris = it.savedFeedUris + feedUri,
+                                    savingFeedUris = it.savingFeedUris - feedUri,
+                                )
+                            }
+                            _events.emit(FeedDiscoveryEvent.Saved(feedUri))
+                        },
+                        onFailure = { throwable ->
+                            Timber.w(throwable, "pinOrSaveFeed failed for $feedUri")
+                            _uiState.update { it.copy(savingFeedUris = it.savingFeedUris - feedUri) }
+                            _events.emit(
+                                FeedDiscoveryEvent.SaveFailed(
+                                    feedUri = feedUri,
+                                    error =
+                                        UiErrorMapper.map(
+                                            throwable = throwable,
+                                            fallbackTitle = "Couldn't save feed",
+                                            fallbackMessage = "Couldn't save feed. Please try again.",
+                                        ),
+                                ),
+                            )
+                        },
                     )
-                preferencesRepository.addSavedFeeds(listOf(newSaved))
+                } catch (e: CancellationException) {
+                    _uiState.update { it.copy(savingFeedUris = it.savingFeedUris - feedUri) }
+                    throw e
+                } catch (e: Exception) {
+                    Timber.w(e, "pinOrSaveFeed failed for $feedUri")
+                    _uiState.update { it.copy(savingFeedUris = it.savingFeedUris - feedUri) }
+                    _events.emit(
+                        FeedDiscoveryEvent.SaveFailed(
+                            feedUri = feedUri,
+                            error =
+                                UiErrorMapper.map(
+                                    throwable = e,
+                                    fallbackTitle = "Couldn't save feed",
+                                    fallbackMessage = "Couldn't save feed. Please try again.",
+                                ),
+                        ),
+                    )
+                }
             }
         }
 
