@@ -22,6 +22,7 @@ import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
 import blue.catbird.feature.chat.voice.VoiceMessagePlayer
 import blue.catbird.feature.chat.voice.VoicePlaybackState
+import blue.catbird.feature.chat.voice.VoiceSendOutcome
 import blue.catbird.feature.chat.voice.sendVoiceMessageResult
 import blue.catbird.mls.ConversationSecurityNotice
 import blue.catbird.mls.EncryptedChatCopy
@@ -897,7 +898,7 @@ class ConversationDetailViewModel
         fun sendVoiceMessage(
             pcmFile: File,
             sampleRate: Int,
-            onComplete: (Boolean) -> Unit = {},
+            onComplete: (VoiceSendOutcome) -> Unit = {},
         ) {
             val s = _uiState.value
             val blocked =
@@ -909,7 +910,7 @@ class ConversationDetailViewModel
             if (blocked != null) {
                 runCatching { pcmFile.delete() }
                 _uiState.update { it.copy(error = blocked) }
-                onComplete(false)
+                onComplete(VoiceSendOutcome.Blocked)
                 return
             }
             val reply = s.replyTarget
@@ -928,18 +929,18 @@ class ConversationDetailViewModel
                 res
                     .onSuccess {
                         _uiState.update { it.copy(isSending = false) }
-                        onComplete(true)
+                        onComplete(VoiceSendOutcome.Sent)
                     }.onFailure { e ->
                         val pa = MlsSdkManager.isPendingDeviceAccessError(e)
+                        val errorMessage = userFriendlySendError(e)
                         _uiState.update {
                             it.copy(
                                 isSending = false,
-                                error = userFriendlySendError(e),
                                 replyTarget = it.replyTarget ?: reply,
                                 isPendingDeviceAccess = pa || it.isPendingDeviceAccess,
                             )
                         }
-                        onComplete(false)
+                        onComplete(VoiceSendOutcome.Failed(errorMessage))
                     }
             }
         }

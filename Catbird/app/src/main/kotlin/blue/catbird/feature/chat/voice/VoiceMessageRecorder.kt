@@ -31,14 +31,15 @@ data class RecordedVoiceClip(
 
 /**
  * Captures 16-bit LE mono PCM audio using Android [AudioRecord] directly to a temporary
- * cache file suitable for `MlsSdkManager.prepareVoiceMessage`. Guarantees temp-file cleanup
- * on cancel, failure, or [release].
+ * cache file suitable for `MlsSdkManager.prepareVoiceMessage`. Retains clip ownership across
+ * pre-send review and transient send failures, deleting the temp file only on [markSendComplete],
+ * [discard]/[cancel], new recording start, or capture failure.
  */
+@Suppress("TooManyFunctions")
 class VoiceMessageRecorder(
     context: Context,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val onMaxDurationReached: ((RecordedVoiceClip) -> Unit)? = null,
 ) {
     private val cacheDir = File(context.applicationContext.cacheDir, RECORDINGS_DIR_NAME)
     private val stateMachine = VoiceRecorderStateMachine()
@@ -48,33 +49,73 @@ class VoiceMessageRecorder(
     private val isRecordingFlag = AtomicBoolean(false)
     private var recordingJob: Job? = null
     private var activeTempFile: File? = null
+    private var retainedClip: RecordedVoiceClip? = null
     private var activeSampleRate: Int = VOICE_SAMPLE_RATE_HZ
     private var startedAtMs: Long = 0L
 
+    /** Returns the currently retained clip during `Reviewing`, `Processing`, or `SendFailed`. */
+    fun retainedClip(): RecordedVoiceClip? = retainedClip
+
     /**
      * Begins capturing microphone audio. Caller must hold `Manifest.permission.RECORD_AUDIO`.
+     * Cleans up any previously retained clip before starting a new capture.
      * Returns `true` if capture started successfully.
      */
     @SuppressLint("MissingPermission")
     fun start(locked: Boolean = true): Boolean {
-        val created = if (isRecordingFlag.get()) null else createAudioRecord()
-        return when {
-            isRecordingFlag.get() -> true
-            created == null -> {
-                _state.value = stateMachine.onError(VoiceRecorderErrorReason.RECORDER_UNAVAILABLE)
-                false
-            }
-            else -> {
-                launchCapture(created.first, created.second, created.third, locked)
-                true
-            }
+        if (isRecordingFlag.get()) return true
+        clearRetainedClip()
+        val created = createAudioRecord()
+        return if (created == null) {
+            _state.value = stateMachine.onError(VoiceRecorderErrorReason.RECORDER_UNAVAILABLE)
+            false
+        } else {
+            launchCapture(created.first, created.second, created.third, locked)
+            true
         }
     }
 
     /**
-     * Stops recording and returns a [RecordedVoiceClip] if it meets the minimum duration.
-     * Ownership of [RecordedVoiceClip.pcmFile] transfers to the caller, which must delete it
-     * after processing.
+     * Stops active recording and transitions to [VoiceRecordingState.Reviewing] without uploading,
+     * retaining ownership of the temporary PCM file for local preview and later send or discard.
+     */
+    suspend fun stopForReview(): RecordedVoiceClip? {
+        if (!isRecordingFlag.compareAndSet(true, false)) {
+            return null
+        }
+        val job = recordingJob
+        recordingJob = null
+        job?.join()
+
+        val file = activeTempFile
+        activeTempFile = null
+        val elapsedMs = (System.currentTimeMillis() - startedAtMs).coerceIn(0L, MAX_VOICE_DURATION_MS)
+        val hasAudio = file != null && file.exists() && file.length() > 0L
+        val canReview = hasAudio && stateMachine.stopForReview(isMaxDurationReached = false, durationMs = elapsedMs)
+        return if (canReview && file != null) {
+            val clip =
+                RecordedVoiceClip(
+                    pcmFile = file,
+                    sampleRate = activeSampleRate,
+                    durationMs = elapsedMs,
+                )
+            retainedClip = clip
+            _state.value = stateMachine.state
+            clip
+        } else {
+            file?.let(::cleanupTempVoiceFile)
+            if (stateMachine.state is VoiceRecordingState.Recording) {
+                stateMachine.onError(VoiceRecorderErrorReason.RECORDING_TOO_SHORT)
+            }
+            _state.value = stateMachine.state
+            null
+        }
+    }
+
+    /**
+     * Stops active recording and immediately transitions to [VoiceRecordingState.Processing].
+     * The recorder retains ownership of [RecordedVoiceClip.pcmFile] until [markSendComplete]
+     * or [discard]/[cancel] is called so failed sends can be retried inline.
      */
     suspend fun stopForSend(): RecordedVoiceClip? {
         if (!isRecordingFlag.compareAndSet(true, false)) {
@@ -86,44 +127,107 @@ class VoiceMessageRecorder(
 
         val file = activeTempFile
         activeTempFile = null
-        val elapsedMs = System.currentTimeMillis() - startedAtMs
-        val valid = file != null && stateMachine.requestSend() && file.exists() && file.length() > 0L
-        if (!valid) {
-            file?.let(::cleanupTempVoiceFile)
-        }
-        _state.value = stateMachine.state
-        return if (valid && file != null) {
-            RecordedVoiceClip(
-                pcmFile = file,
-                sampleRate = activeSampleRate,
-                durationMs = elapsedMs.coerceAtMost(MAX_VOICE_DURATION_MS),
-            )
+        val elapsedMs = (System.currentTimeMillis() - startedAtMs).coerceIn(0L, MAX_VOICE_DURATION_MS)
+        val hasAudio = file != null && file.exists() && file.length() > 0L
+        val canSend = hasAudio && stateMachine.requestSend(durationMs = elapsedMs)
+        return if (canSend && file != null) {
+            val clip =
+                RecordedVoiceClip(
+                    pcmFile = file,
+                    sampleRate = activeSampleRate,
+                    durationMs = elapsedMs,
+                )
+            retainedClip = clip
+            _state.value = stateMachine.state
+            clip
         } else {
+            file?.let(::cleanupTempVoiceFile)
+            if (stateMachine.state is VoiceRecordingState.Recording) {
+                stateMachine.onError(VoiceRecorderErrorReason.RECORDING_TOO_SHORT)
+            }
+            _state.value = stateMachine.state
             null
         }
     }
 
-    fun cancel() {
+    /**
+     * Transitions from [VoiceRecordingState.Reviewing] to [VoiceRecordingState.Processing]
+     * and returns the retained clip for upload.
+     */
+    fun beginSendFromReview(): RecordedVoiceClip? = transitionRetainedClipToProcessing(stateMachine::sendFromReview)
+
+    /**
+     * Transitions from [VoiceRecordingState.SendFailed] to [VoiceRecordingState.Processing]
+     * and returns the retained clip for retry.
+     */
+    fun beginRetrySend(): RecordedVoiceClip? = transitionRetainedClipToProcessing(stateMachine::retrySend)
+
+    private fun transitionRetainedClipToProcessing(transition: () -> Boolean): RecordedVoiceClip? {
+        val clip = retainedClip
+        val result =
+            when {
+                clip == null -> null
+                !clip.pcmFile.exists() || clip.pcmFile.length() <= 0L -> {
+                    discard()
+                    null
+                }
+                !transition() -> null
+                else -> {
+                    _state.value = stateMachine.state
+                    clip
+                }
+            }
+        return result
+    }
+
+    fun discard() {
         isRecordingFlag.set(false)
         recordingJob?.cancel()
         recordingJob = null
         activeTempFile?.let(::cleanupTempVoiceFile)
         activeTempFile = null
-        _state.value = stateMachine.cancel()
+        clearRetainedClip()
+        _state.value = stateMachine.discard()
+    }
+
+    fun cancel() {
+        discard()
     }
 
     fun markSendComplete() {
+        clearRetainedClip()
         _state.value = stateMachine.onSendComplete()
     }
 
-    fun markSendFailed() {
-        _state.value = stateMachine.onError(VoiceRecorderErrorReason.SEND_FAILED)
+    fun markSendFailed(errorMessage: String) {
+        _state.value = stateMachine.onSendFailed(errorMessage)
     }
 
     fun clearError() {
         if (_state.value is VoiceRecordingState.Error) {
             _state.value = stateMachine.reset()
         }
+    }
+
+    internal fun adoptClipForReviewForTest(
+        clip: RecordedVoiceClip,
+        waveformSamples: List<Float> = listOf(0.4f, 0.7f),
+        isMaxDurationReached: Boolean = false,
+    ) {
+        clearRetainedClip()
+        stateMachine.startRecording(locked = true)
+        waveformSamples.forEachIndexed { index, sample ->
+            stateMachine.appendSample(sample, ((index + 1) * 100L).coerceAtMost(clip.durationMs))
+        }
+        if (stateMachine.stopForReview(isMaxDurationReached = isMaxDurationReached, durationMs = clip.durationMs)) {
+            retainedClip = clip
+        }
+        _state.value = stateMachine.state
+    }
+
+    private fun clearRetainedClip() {
+        retainedClip?.pcmFile?.let(::cleanupTempVoiceFile)
+        retainedClip = null
     }
 
     private fun launchCapture(
@@ -176,16 +280,21 @@ class VoiceMessageRecorder(
 
         if (failureReason != null) {
             cleanupTempVoiceFile(outputFile)
+            activeTempFile = null
             isRecordingFlag.set(false)
             _state.value = stateMachine.onError(failureReason)
         } else if (reachedMaxDuration && isRecordingFlag.compareAndSet(true, false)) {
-            val elapsedMs = System.currentTimeMillis() - startedAtMs
-            if (stateMachine.requestSend()) {
+            val elapsedMs = (System.currentTimeMillis() - startedAtMs).coerceIn(0L, MAX_VOICE_DURATION_MS)
+            activeTempFile = null
+            val hasAudio = outputFile.exists() && outputFile.length() > 0L
+            if (hasAudio && stateMachine.stopForReview(isMaxDurationReached = true, durationMs = elapsedMs)) {
+                retainedClip = RecordedVoiceClip(outputFile, sampleRate, elapsedMs)
                 _state.value = stateMachine.state
-                activeTempFile = null
-                onMaxDurationReached?.invoke(RecordedVoiceClip(outputFile, sampleRate, elapsedMs))
             } else {
                 cleanupTempVoiceFile(outputFile)
+                if (stateMachine.state is VoiceRecordingState.Recording) {
+                    stateMachine.onError(VoiceRecorderErrorReason.RECORDING_TOO_SHORT)
+                }
                 _state.value = stateMachine.state
             }
         }
