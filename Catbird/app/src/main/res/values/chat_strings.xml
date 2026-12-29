@@ -177,4 +177,5 @@
     <string name="chat_recovery_not_set_up">Not set up</string>
     <string name="chat_block_user_confirm_title">Block %1$s?</string>
     <string name="chat_block_user_confirm_body">Blocked accounts cannot message you, reply to your posts, or view your profile.</string>
+    <string name="chat_more_reactions">More reactions</string>
 </resources>

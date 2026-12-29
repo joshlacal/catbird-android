@@ -23,11 +23,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,6 +46,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -73,14 +76,19 @@ fun ReportWizardSheet(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val context = LocalContext.current
+    val sessionKey = remember { Any() }
+    val nciiOpenError = stringResource(R.string.thread_mod_ncii_open_browser_error)
+    val dismissSheet: () -> Unit = {
+        viewModel.reset()
+        onDismiss()
+    }
 
-    LaunchedEffect(subject) {
-        viewModel.setSubject(subject)
-        viewModel.setVideoTimestamp(videoTimestampSeconds)
+    LaunchedEffect(sessionKey, subject, videoTimestampSeconds) {
+        viewModel.resetForSession(subject, videoTimestampSeconds)
     }
 
     CatbirdModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismissSheet,
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
@@ -121,7 +129,7 @@ fun ReportWizardSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                IconButton(onClick = onDismiss) {
+                IconButton(onClick = dismissSheet) {
                     Icon(Icons.Default.Close, contentDescription = "Close")
                 }
             }
@@ -152,7 +160,7 @@ fun ReportWizardSheet(
                         )
                         Spacer(modifier = Modifier.height(24.dp))
                         Button(
-                            onClick = onDismiss,
+                            onClick = dismissSheet,
                             shape = CircleShape,
                         ) {
                             Text(stringResource(R.string.common_done))
@@ -213,8 +221,13 @@ fun ReportWizardSheet(
                                     onClick = {
                                         viewModel.setNciiIsDepicted(true)
                                         val intent = Intent(Intent.ACTION_VIEW, NCII_FORM_URL.toUri())
-                                        context.startActivity(intent)
-                                        onDismiss()
+                                        runCatching {
+                                            context.startActivity(intent)
+                                        }.onSuccess {
+                                            dismissSheet()
+                                        }.onFailure {
+                                            viewModel.setError(nciiOpenError)
+                                        }
                                     },
                                     shape = CircleShape,
                                     modifier = Modifier.weight(1f),
@@ -230,6 +243,15 @@ fun ReportWizardSheet(
                                 ) {
                                     Text(stringResource(R.string.thread_mod_no))
                                 }
+                            }
+
+                            if (state.error != null) {
+                                Spacer(modifier = Modifier.height(12.dp))
+                                Text(
+                                    text = state.error.orEmpty(),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
                             }
                         } else {
                             Text(
@@ -268,16 +290,74 @@ fun ReportWizardSheet(
                         modifier = Modifier.padding(top = 2.dp, bottom = 12.dp),
                     )
 
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        state.eligibleLabelers.forEach { labeler ->
-                            LabelerChoiceCard(
-                                labeler = labeler,
-                                isSelected = state.labeler?.did == labeler.did,
-                                onClick = { viewModel.selectLabeler(labeler) },
+                    if (state.isLoadingLabelers) {
+                        Column(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(32.dp),
                             )
+                            Text(
+                                text = stringResource(R.string.thread_mod_loading_moderation_services),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            if (state.labelerLoadError != null) {
+                                Card(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(18.dp),
+                                    colors =
+                                        CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        ),
+                                ) {
+                                    Column(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.thread_mod_labelers_load_error),
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        OutlinedButton(
+                                            onClick = { viewModel.retryLoadLabelers() },
+                                            shape = CircleShape,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.Refresh,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(stringResource(R.string.common_retry))
+                                        }
+                                    }
+                                }
+                            }
+
+                            state.eligibleLabelers.forEach { labeler ->
+                                LabelerChoiceCard(
+                                    labeler = labeler,
+                                    isSelected = state.labeler?.did == labeler.did,
+                                    onClick = { viewModel.selectLabeler(labeler) },
+                                )
+                            }
                         }
                     }
                 }
@@ -543,6 +623,12 @@ private fun LabelerChoiceCard(
                     imageVector = Icons.Default.Check,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         }

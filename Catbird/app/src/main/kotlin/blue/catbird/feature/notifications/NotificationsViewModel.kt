@@ -18,6 +18,7 @@ import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -32,6 +33,7 @@ data class NotificationsUiState(
     val isPriorityOnly: Boolean = false,
     val items: List<NotificationItem> = emptyList(),
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val cursor: String? = null,
     val hasMore: Boolean = false,
@@ -95,6 +97,7 @@ class NotificationsViewModel
         private data class TabState(
             val items: List<NotificationItem> = emptyList(),
             val isLoading: Boolean = true,
+            val isRefreshing: Boolean = false,
             val isLoadingMore: Boolean = false,
             val cursor: String? = null,
             val hasMore: Boolean = false,
@@ -117,7 +120,7 @@ class NotificationsViewModel
         private val _uiState = MutableStateFlow(NotificationsUiState(filter = lastActiveTab))
         val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
 
-        private var loadMoreJob: Job? = null
+        private val loadMoreJobs = mutableMapOf<NotificationFilter, Job>()
 
         init {
             // Combine tab state with unread indicator, mentions warning, and priority filter
@@ -156,6 +159,7 @@ class NotificationsViewModel
                         isPriorityOnly = isPriorityOnly,
                         items = activeVisible,
                         isLoading = tab.isLoading,
+                        isRefreshing = tab.isRefreshing,
                         isLoadingMore = tab.isLoadingMore,
                         cursor = tab.cursor,
                         hasMore = tab.hasMore,
@@ -261,16 +265,33 @@ class NotificationsViewModel
             }
         }
 
+        private fun beginTabLoad(
+            filter: NotificationFilter,
+            isRefresh: Boolean,
+        ) {
+            loadMoreJobs.remove(filter)?.cancel()
+            tabStates.update { current ->
+                val tab = current[filter] ?: TabState()
+                current + (
+                    filter to
+                        tab.copy(
+                            isLoading = !isRefresh,
+                            isRefreshing = isRefresh,
+                            isLoadingMore = false,
+                            error = null,
+                            errorTitle = null,
+                        )
+                )
+            }
+        }
+
         private fun refreshTab(
             filter: NotificationFilter,
             priority: Boolean? = if (notificationPrefsRepository.isPriorityEnabled.value) true else null,
         ) {
-            viewModelScope.launch {
-                tabStates.update { current ->
-                    val tab = current[filter] ?: TabState()
-                    current + (filter to tab.copy(isLoading = true, error = null, errorTitle = null))
-                }
+            beginTabLoad(filter = filter, isRefresh = true)
 
+            viewModelScope.launch {
                 val result =
                     repository.getFeedPage(
                         filter = filter,
@@ -313,6 +334,7 @@ class NotificationsViewModel
                                 filter to
                                     tab.copy(
                                         isLoading = false,
+                                        isRefreshing = false,
                                         error = mapped.message,
                                         errorTitle = mapped.title,
                                     )
@@ -326,12 +348,9 @@ class NotificationsViewModel
             filter: NotificationFilter,
             priority: Boolean? = if (notificationPrefsRepository.isPriorityEnabled.value) true else null,
         ) {
-            viewModelScope.launch {
-                tabStates.update { current ->
-                    val tab = current[filter] ?: TabState()
-                    current + (filter to tab.copy(isLoading = true, error = null, errorTitle = null))
-                }
+            beginTabLoad(filter = filter, isRefresh = false)
 
+            viewModelScope.launch {
                 val result =
                     repository.getFeedPage(
                         filter = filter,
@@ -385,18 +404,19 @@ class NotificationsViewModel
         fun loadMore() {
             val filter = currentFilter.value
             val state = tabStates.value[filter] ?: return
-            if (state.isLoading || state.isLoadingMore || !state.hasMore || state.cursor == null) {
+            val isBusy = state.isLoading || state.isRefreshing || state.isLoadingMore
+            if (isBusy || !state.hasMore || state.cursor == null) {
                 return
             }
 
-            loadMoreJob?.cancel()
-            loadMoreJob =
-                viewModelScope.launch {
-                    tabStates.update { current ->
-                        val tab = current[filter] ?: TabState()
-                        current + (filter to tab.copy(isLoadingMore = true))
-                    }
+            loadMoreJobs.remove(filter)?.cancel()
+            tabStates.update { current ->
+                val tab = current[filter] ?: TabState()
+                current + (filter to tab.copy(isLoadingMore = true))
+            }
 
+            val job =
+                viewModelScope.launch {
                     val isPriority = notificationPrefsRepository.isPriorityEnabled.value
                     var currentCursor = state.cursor
                     var currentItems = state.items
@@ -405,6 +425,7 @@ class NotificationsViewModel
                     val targetCount = currentItems.size + 30
 
                     while (attempts < MAX_LOAD_MORE_PAGES && hasMore && currentCursor != null && currentItems.size < targetCount) {
+                        ensureActive()
                         attempts++
                         val result =
                             repository.getFeedPage(
@@ -414,6 +435,7 @@ class NotificationsViewModel
                                 hydrateSubjects = true,
                                 priority = if (isPriority) true else null,
                             )
+                        ensureActive()
 
                         if (result.isSuccess) {
                             val page = result.getOrThrow()
@@ -460,6 +482,7 @@ class NotificationsViewModel
                         }
                     }
 
+                    ensureActive()
                     tabStates.update { current ->
                         current + (
                             filter to
@@ -475,6 +498,12 @@ class NotificationsViewModel
                         )
                     }
                 }
+            loadMoreJobs[filter] = job
+            job.invokeOnCompletion {
+                if (loadMoreJobs[filter] === job) {
+                    loadMoreJobs.remove(filter)
+                }
+            }
         }
 
         fun toggleLike(post: FeedPost) {

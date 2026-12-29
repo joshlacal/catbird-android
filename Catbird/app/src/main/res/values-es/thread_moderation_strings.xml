@@ -66,6 +66,9 @@
     <string name="thread_mod_no">No</string>
     <string name="thread_mod_choose_moderation_service">Elegir servicio de moderación</string>
     <string name="thread_mod_select_which_moderation_service_should_review">Selecciona qué servicio de moderación debe revisar esta denuncia.</string>
+    <string name="thread_mod_loading_moderation_services">Cargando servicios de moderación…</string>
+    <string name="thread_mod_labelers_load_error">No se pudieron cargar tus servicios de moderación suscritos. Puedes volver a intentarlo o enviar esta denuncia a Bluesky Moderation Service.</string>
+    <string name="thread_mod_ncii_open_browser_error">No se pudo abrir un navegador en este dispositivo. Abre forms.bsky.app/f/ncii en tu navegador para enviar una denuncia de imágenes íntimas no consensuadas.</string>
     <string name="thread_mod_reason">Motivo: %1$s</string>
     <string name="thread_mod_additional_details_optional">Detalles adicionales (opcional)</string>
     <string name="thread_mod_provide_any_extra_context">Proporciona contexto adicional…</string>
