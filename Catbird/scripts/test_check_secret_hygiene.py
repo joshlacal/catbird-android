@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tests for check-secret-hygiene.sh and root .gitignore parity."""
 
-from pathlib import Path
 import subprocess
 import unittest
+from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 REPO_ROOT = SCRIPT_DIR.parents[1]
