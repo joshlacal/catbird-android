@@ -32,6 +32,7 @@ Run from `android/Catbird/` (inside `ctl run --slot gradle -- ...` on shared mac
 python3 mlsffi/mls_jni_bundle.py fetch
 
 # CI-equivalent verification gates (.github/workflows/android-ci.yml)
+bash scripts/lint-infra.sh                                                 # infra-lint job (actionlint, shellcheck, ruff)
 (cd mlsffi && python3 -m pytest -v && python3 manifest_paths.py check)
 ./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin
 ./gradlew :mlsffi:verifyMlsJniBundle :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :mlsffi:lintDebug :app:lintDebug
