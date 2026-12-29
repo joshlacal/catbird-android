@@ -29,11 +29,11 @@
     <string name="chat_directory_integrity_warning">ディレクトリ整合性の警告</string>
     <string name="chat_a_mismatch_was_detected_between_the">アカウントディレクトリと観測されたデバイス記録の間に不一致が検出されました。機密情報を共有する前に参加者のデバイスを確認してください。</string>
     <string name="chat_verify_new_safety_number">新しい安全番号を確認</string>
-    <string name="chat_compare_this_safety_number_out_of">新しい暗号化 ID を承認する前に、別の手段で相手とこの安全番号を照合してください。</string>
+    <string name="chat_compare_this_safety_number_out_of">新しい暗号化 ID を承認する前に、直接会うか別の信頼できる方法で相手とこの安全番号を照合してください。</string>
     <string name="chat_previous_safety_number">以前の安全番号</string>
     <string name="chat_new_safety_number">新しい安全番号</string>
-    <string name="chat_safety_hold_active_re_pinning_unlocks">安全保護待機中: サイレントリセットを防ぐため、約 %1$s 時間後に再固定が解除されます。</string>
-    <string name="chat_verify_re_pin">確認して再固定</string>
+    <string name="chat_safety_hold_active_re_pinning_unlocks">安全保護待機中: サイレントリセットを防ぐため、この変更の確認は約 %1$s 時間後に可能になります。</string>
+    <string name="chat_verify_re_pin">確認して承認</string>
     <string name="chat_conversation_invitation">会話への招待</string>
     <string name="chat_accept_this_invitation_to_join_the">この招待を承認して会話に参加し、メッセージを送信しましょう。</string>
     <string name="chat_decline">辞退</string>
@@ -85,7 +85,7 @@
     <string name="chat_remove_from_group">グループから削除</string>
     <string name="chat_report">通報</string>
     <string name="chat_encrypted_invite_links">暗号化招待リンク</string>
-    <string name="chat_links_carry_the_group_preview_secret">リンクは URL フラグメントにグループプレビューの秘密情報を保持するため、サーバーがグループ名を知ることはありません。</string>
+    <string name="chat_links_carry_the_group_preview_secret">招待リンクはグループ名を非公開に保つため、サーバーからは確認できません。</string>
     <string name="chat_open_join">✓ 自由参加</string>
     <string name="chat_open_join_2">自由参加</string>
     <string name="chat_admin_approval">✓ 管理者承認制</string>
@@ -175,6 +175,7 @@
     <string name="chat_recovery_not_set_up">未設定</string>
     <string name="chat_block_user_confirm_title">%1$sさんをブロックしますか？</string>
     <string name="chat_block_user_confirm_body">ブロックしたアカウントは、あなたへのメッセージ送信、投稿への返信、プロフィールの閲覧ができなくなります。</string>
+    <string name="chat_more_reactions">その他のリアクション</string>
     <string name="chat_reject_request_title">%1$s からのリクエストを拒否</string>
     <string name="chat_block_requires_confirmation">ブロックする前に確認が必要です</string>
     <string name="chat_request_detail_placeholder_title">チャットリクエストを選択</string>

@@ -35,7 +35,7 @@ python3 mlsffi/mls_jni_bundle.py fetch
 bash scripts/lint-infra.sh                                                 # infra-lint job (actionlint, shellcheck, ruff)
 (cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check)
 ./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-ozone-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin
-./gradlew :mlsffi:verifyMlsJniBundle :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :mlsffi:lintDebug :app:lintDebug
+./gradlew :mlsffi:verifyMlsJniBundle :app:verifyLocalizedComposeStrings :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin :mlsffi:lintDebug :app:lintDebug
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true   # host JNA + MlsffiArtifactCoherenceTest (+ Golden50 when CATBIRD_GOLDEN_50_DIR set)
 ./gradlew :app:connectedAndroidTest                                      # emulator/device UI tests

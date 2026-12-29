@@ -57,7 +57,7 @@
     <string name="profile_watch_now">今すぐ視聴</string>
     <string name="profile_trusted_verifier">信頼済み認証者</string>
     <string name="profile_verified_account">認証済みアカウント</string>
-    <string name="profile_this_account_is_a_trusted_verifier">このアカウントは AT Protocol ネットワーク上の信頼済み認証者であり、他のユーザーに認証を発行できます。</string>
+    <string name="profile_this_account_is_a_trusted_verifier">このアカウントは Bluesky の信頼済み認証者であり、他のユーザーに認証を発行できます。</string>
     <string name="profile_verified_by">認証元:</string>
     <string name="profile_status_invalid">ステータス: 無効</string>
     <string name="profile_this_account_has_a_valid_verification">このアカウントの認証ステータスは有効です。</string>

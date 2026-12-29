@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +32,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.ui.delight.CatbirdFeedback
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import blue.catbird.ui.insets.nestedScaffoldImePadding as applyNestedScaffoldImePadding
 
 /**
@@ -189,6 +193,66 @@ internal fun ReverseListPaginationEffect(
                 }
             }
     }
+}
+
+/**
+ * Tracks a transiently highlighted message (e.g. after tapping a quoted reply parent) and scrolls
+ * the conversation list to it before auto-clearing after a delay.
+ */
+@Stable
+internal class MessageHighlightState(
+    initialHighlightedMessageId: String? = null,
+) {
+    var highlightedMessageId by mutableStateOf(initialHighlightedMessageId)
+        internal set
+
+    internal var highlightToken by mutableLongStateOf(0L)
+        private set
+
+    fun highlight(messageId: String) {
+        if (messageId.isNotEmpty()) {
+            highlightedMessageId = messageId
+            highlightToken++
+        }
+    }
+
+    fun clear() {
+        highlightedMessageId = null
+    }
+
+    fun <T> highlightAndScrollTo(
+        targetId: String?,
+        messages: List<T>,
+        messageId: (T) -> String,
+        listState: LazyListState,
+        coroutineScope: CoroutineScope,
+    ) {
+        val resolvedId = targetId?.takeIf { it.isNotEmpty() } ?: return
+        val targetIndex = messages.indexOfFirst { messageId(it) == resolvedId }
+        if (targetIndex >= 0) {
+            highlightedMessageId = resolvedId
+            highlightToken++
+            coroutineScope.launch {
+                listState.animateScrollToItem(targetIndex)
+            }
+        }
+    }
+}
+
+/**
+ * Remembers a [MessageHighlightState] and automatically clears [MessageHighlightState.highlightedMessageId]
+ * after [clearDelayMs] milliseconds, restarting the timer whenever a new highlight is triggered.
+ */
+@Composable
+internal fun rememberMessageHighlightState(clearDelayMs: Long = 1500L): MessageHighlightState {
+    val state = remember { MessageHighlightState() }
+    LaunchedEffect(state.highlightedMessageId, state.highlightToken, clearDelayMs) {
+        if (state.highlightedMessageId != null) {
+            delay(clearDelayMs)
+            state.clear()
+        }
+    }
+    return state
 }
 
 /**
