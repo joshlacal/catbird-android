@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
@@ -30,12 +29,10 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,30 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.ui.components.CatbirdSurfaceCard
-import blue.catbird.ui.components.CatbirdTopAppBar
-import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.AppLocales
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LanguageSettingsTopBar(
-    showBackButton: Boolean,
-    onBack: () -> Unit,
-) {
-    CatbirdTopAppBar(
-        title = stringResource(R.string.languages_title),
-        navigationIcon = {
-            if (showBackButton) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.settings_back),
-                    )
-                }
-            }
-        },
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,14 +65,12 @@ fun LanguageSettingsScreen(
     var appLangExpanded by remember { mutableStateOf(false) }
     var primaryLangExpanded by remember { mutableStateOf(false) }
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            LanguageSettingsTopBar(
-                showBackButton = showBackButton,
-                onBack = onBack,
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.languages_title),
+        onBack = onBack,
+        showBackButton = showBackButton,
+        titleStyle = null,
+        backContentDescription = stringResource(R.string.settings_back),
     ) { paddingValues ->
         LazyColumn(
             modifier =

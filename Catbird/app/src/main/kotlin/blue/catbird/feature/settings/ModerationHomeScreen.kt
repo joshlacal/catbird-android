@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -32,14 +31,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -63,9 +59,7 @@ import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.services.moderation.LabelerView
 import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.theme.expressiveSectionHeaderStyle
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdSurfaceCard
-import blue.catbird.ui.insets.CatbirdWindowInsets
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -88,21 +82,10 @@ fun ModerationHomeScreen(
 
     RefreshModerationCountsOnResume(onResume = viewModel::refreshAsyncCounts)
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text(stringResource(R.string.settings_row_moderation), style = expressiveTopAppBarTitleStyle()) },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onNavigateBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_row_moderation),
+        onBack = onNavigateBack,
+        showBackButton = showBackButton,
     ) { padding ->
         if (uiState.isLoading) {
             Box(
@@ -115,7 +98,7 @@ fun ModerationHomeScreen(
             ) {
                 CircularProgressIndicator()
             }
-            return@Scaffold
+            return@SettingsScreenScaffold
         }
 
         LazyColumn(
