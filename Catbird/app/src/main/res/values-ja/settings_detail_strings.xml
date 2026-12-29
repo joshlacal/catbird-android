@@ -188,6 +188,8 @@
     <string name="settings_detail_exclude_users_you_follow">フォロー中のユーザーを除外</string>
     <string name="settings_detail_you_haven_t_muted_any_words">まだ単語やタグをミュートしていません</string>
     <string name="settings_detail_unmute_word">ワードのミュートを解除</string>
+    <string name="settings_detail_edit_muted_word">ミュートワードを編集</string>
+    <string name="settings_detail_keep_current_duration">現在のままにする</string>
     <string name="settings_detail_this_will_delete_from_your_muted">ミュートワードから「%1$s」を削除します。これを含む投稿は通常どおり表示されます。</string>
     <string name="settings_detail_renew">· 更新 ▾</string>
     <string name="settings_detail_notification_settings">通知設定</string>

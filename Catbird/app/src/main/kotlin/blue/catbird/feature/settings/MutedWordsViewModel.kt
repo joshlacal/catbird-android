@@ -157,6 +157,51 @@ class MutedWordsViewModel @Inject constructor(
         }
     }
 
+    fun update(
+        word: MutedWord,
+        tagsOnly: Boolean,
+        excludeFollowing: Boolean,
+        duration: MuteDuration? = null,
+    ) {
+        val targets =
+            if (tagsOnly) {
+                setOf(MutedWordTarget.TAG)
+            } else {
+                setOf(MutedWordTarget.CONTENT, MutedWordTarget.TAG)
+            }
+        val actorTarget = if (excludeFollowing) "exclude-following" else "all"
+        val expiresAt =
+            if (duration == null) {
+                word.expiresAt
+            } else {
+                duration.duration?.let { Instant.now().plus(it) }
+            }
+        val updated =
+            word.copy(
+                targets = targets,
+                actorTarget = actorTarget,
+                expiresAt = expiresAt,
+            )
+        _uiState.update { it.copy(isSaving = true, error = null) }
+
+        viewModelScope.launch {
+            preferencesRepository
+                .updateMutedWord(updated)
+                .onSuccess {
+                    _uiState.update { it.copy(isSaving = false) }
+                }.onFailure { e ->
+                    Timber.e(e, "Failed to update muted word")
+                    val mapped =
+                        UiErrorMapper.map(
+                            throwable = e,
+                            fallbackTitle = "Couldn't update muted word",
+                            fallbackMessage = "We couldn't update that muted word right now. Please try again.",
+                        )
+                    _uiState.update { it.copy(isSaving = false, error = mapped.message) }
+                }
+        }
+    }
+
     fun clearError() {
         _uiState.update { it.copy(error = null) }
     }

@@ -389,9 +389,13 @@ class PreferencesRepository
 
         suspend fun upsertMutedWords(words: List<MutedWord>): Result<Unit> =
             mutate { current ->
+                val migratedExisting =
+                    current.moderationPrefs.mutedWords.map {
+                        if (it.id.isNullOrBlank()) it.copy(id = Tid.next()) else it
+                    }
                 val assigned = words.map { if (it.id.isNullOrBlank()) it.copy(id = Tid.next()) else it }
                 val map =
-                    current.moderationPrefs.mutedWords
+                    migratedExisting
                         .associateBy { it.id }
                         .toMutableMap()
                 for (w in assigned) {
@@ -402,17 +406,38 @@ class PreferencesRepository
 
         suspend fun updateMutedWord(word: MutedWord): Result<Unit> =
             mutate { current ->
-                val updated = current.moderationPrefs.mutedWords.map { if (it.id == word.id) word else it }
+                val existing = current.moderationPrefs.mutedWords
+                val targetId = word.id?.takeIf { it.isNotBlank() }
+                val targetIndex =
+                    if (targetId != null) {
+                        existing.indexOfFirst { it.id == targetId }
+                    } else {
+                        existing
+                            .indexOfFirst { item ->
+                                val sameValueAndTargets = item.value == word.value && item.targets == word.targets
+                                item.id.isNullOrBlank() && sameValueAndTargets && item.actorTarget == word.actorTarget
+                            }.takeIf { it >= 0 }
+                            ?: existing.indexOfFirst { it.id.isNullOrBlank() && it.value == word.value }
+                    }
+                val updated =
+                    existing.mapIndexed { index, item ->
+                        when {
+                            index == targetIndex -> if (word.id.isNullOrBlank()) word.copy(id = Tid.next()) else word
+                            item.id.isNullOrBlank() -> item.copy(id = Tid.next())
+                            else -> item
+                        }
+                    }
                 current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = updated))
             }
 
         suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> =
             mutate { current ->
-                val removeIds = words.mapNotNull { it.id }.toSet()
-                val removeValues = words.filter { it.id == null }.map { it.value }.toSet()
+                val removeIds = words.mapNotNull { it.id?.takeIf { id -> id.isNotBlank() } }.toSet()
+                val removeValues = words.filter { it.id.isNullOrBlank() }.map { it.value }.toSet()
                 val filtered =
                     current.moderationPrefs.mutedWords.filterNot {
-                        (it.id != null && it.id in removeIds) || (it.id == null && it.value in removeValues)
+                        val existingId = it.id?.takeIf { id -> id.isNotBlank() }
+                        (existingId != null && existingId in removeIds) || (existingId == null && it.value in removeValues)
                     }
                 current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = filtered))
             }
