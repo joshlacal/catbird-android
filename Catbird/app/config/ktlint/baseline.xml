@@ -8089,14 +8089,6 @@
         <error line="158" column="18" source="standard:trailing-comma-on-call-site" />
         <error line="170" column="10" source="standard:trailing-comma-on-call-site" />
     </file>
-    <file name="src/main/kotlin/blue/catbird/ui/components/ImageLightbox.kt">
-        <error line="42" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="49" column="22" source="standard:multiline-expression-wrapping" />
-        <error line="56" column="24" source="standard:multiline-expression-wrapping" />
-        <error line="66" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="74" column="21" source="standard:chain-method-continuation" />
-        <error line="80" column="28" source="standard:multiline-expression-wrapping" />
-    </file>
     <file name="src/main/kotlin/blue/catbird/ui/components/InlinePostTranslation.kt">
         <error line="60" column="28" source="standard:multiline-expression-wrapping" />
         <error line="98" column="28" source="standard:multiline-expression-wrapping" />

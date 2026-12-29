@@ -8,9 +8,19 @@ import blue.catbird.data.repository.ThreadRepository
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.LikeUser
 import blue.catbird.domain.model.LikesList
+import blue.catbird.domain.model.QuotesList
 import blue.catbird.domain.model.RepostUser
 import blue.catbird.domain.model.RepostsList
+import blue.catbird.petrel.core.types.ATProtocolDate
+import blue.catbird.petrel.core.types.ATProtocolURI
+import blue.catbird.petrel.core.types.CID
+import blue.catbird.petrel.core.types.DID
+import blue.catbird.petrel.core.types.Handle
+import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.services.feed.PostShadowManager
+import blue.catbird.services.moderation.ModerationDecision
+import blue.catbird.services.moderation.ModerationEngine
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -19,13 +29,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -38,6 +53,7 @@ class PostEngagementViewModelTest {
     private val postInteractionRepo = mockk<PostInteractionRepository>(relaxed = true)
 
     private val postUri = "at://did:plc:author/app.bsky.feed.post/123"
+    private val quoteBaseUri = "at://did:plc:ewvi7nxzyoun6zhxrhs64oiz/app.bsky.feed.post"
 
     @Before
     fun setUp() {
@@ -49,14 +65,51 @@ class PostEngagementViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun makeViewModel(): PostEngagementViewModel {
-        val handle = SavedStateHandle(mapOf("postUri" to URLEncoder.encode(postUri, "UTF-8")))
+    private fun makeViewModel(uri: String = postUri): PostEngagementViewModel {
+        val handle = SavedStateHandle(mapOf("postUri" to URLEncoder.encode(uri, "UTF-8")))
         val preferences =
             mockk<PreferencesRepository> {
                 every { this@mockk.preferences } returns MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
             }
-        return PostEngagementViewModel(handle, threadRepo, postInteractionRepo, PostShadowManager(), preferences, mockk(), testDispatcher)
+        val decision =
+            mockk<ModerationDecision> {
+                every { allCauses } returns emptyList()
+            }
+        val moderationEngine =
+            mockk<ModerationEngine> {
+                every { moderatePost(any()) } returns decision
+            }
+        return PostEngagementViewModel(
+            handle,
+            threadRepo,
+            postInteractionRepo,
+            PostShadowManager(),
+            preferences,
+            moderationEngine,
+            testDispatcher,
+        )
     }
+
+    private fun makeQuotePostView(
+        rkey: String,
+        text: String,
+    ): AppBskyFeedDefsPostView =
+        AppBskyFeedDefsPostView(
+            uri = ATProtocolURI("$quoteBaseUri/$rkey"),
+            cid = CID("bafyreig6tezt4cjl2od6b7l3bntyydf3amyjvkqkgzjv5bgwpj7i5uy7mi"),
+            author =
+                AppBskyActorDefsProfileViewBasic(
+                    did = DID.parse("did:plc:ewvi7nxzyoun6zhxrhs64oiz"),
+                    handle = Handle("alice.test"),
+                    displayName = "Alice",
+                ),
+            indexedAt = ATProtocolDate("2026-01-01T00:00:00Z"),
+            record =
+                buildJsonObject {
+                    put("text", text)
+                    put("createdAt", "2026-01-01T00:00:00Z")
+                },
+        )
 
     @Test
     fun loadInitial_likes_fetchesFirstPage() =
@@ -200,5 +253,89 @@ class PostEngagementViewModelTest {
             advanceUntilIdle()
             assertEquals(listOf(person), vm.repostedBy.value.items)
             assertNull(vm.repostedBy.value.cursor)
+        }
+
+    @Test
+    fun loadInitial_quotes_fetchesFirstPageAndDeduplicatesByUri() =
+        runTest {
+            val quote1 = makeQuotePostView("q1", "First quote")
+            val duplicateQuote1 = makeQuotePostView("q1", "First quote duplicate")
+            val quote2 = makeQuotePostView("q2", "Second quote")
+            coEvery { threadRepo.getPostQuotes(postUri, cursor = null, limit = 50) } returns
+                Result.success(
+                    QuotesList(posts = listOf(quote1, duplicateQuote1, quote2), cursor = "q-cursor-1"),
+                )
+
+            val vm = makeViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.quotes.collect {} }
+
+            vm.loadInitial(EngagementKind.QUOTES)
+            advanceUntilIdle()
+
+            val items = vm.quotes.value.items
+            assertEquals(listOf("$quoteBaseUri/q1", "$quoteBaseUri/q2"), items.map { it.uri })
+            assertEquals("q-cursor-1", vm.quotes.value.cursor)
+            assertFalse(vm.quotes.value.isLoading)
+            assertNull(vm.quotes.value.error)
+        }
+
+    @Test
+    fun loadMore_quotes_appendsAndDeduplicatesByUri() =
+        runTest {
+            val quote1 = makeQuotePostView("q1", "First quote")
+            val quote2 = makeQuotePostView("q2", "Second quote")
+            coEvery { threadRepo.getPostQuotes(postUri, cursor = null, limit = 50) } returns
+                Result.success(
+                    QuotesList(posts = listOf(quote1), cursor = "q-cursor-1"),
+                )
+            coEvery { threadRepo.getPostQuotes(postUri, cursor = "q-cursor-1", limit = 50) } returns
+                Result.success(
+                    QuotesList(posts = listOf(quote1, quote2), cursor = null),
+                )
+
+            val vm = makeViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.quotes.collect {} }
+
+            vm.loadInitial(EngagementKind.QUOTES)
+            advanceUntilIdle()
+            vm.loadMore(EngagementKind.QUOTES)
+            advanceUntilIdle()
+
+            val items = vm.quotes.value.items
+            assertEquals(listOf("$quoteBaseUri/q1", "$quoteBaseUri/q2"), items.map { it.uri })
+            assertNull(vm.quotes.value.cursor)
+            assertFalse(vm.quotes.value.isLoadingMore)
+            assertNull(vm.quotes.value.error)
+        }
+
+    @Test
+    fun loadInitial_quotes_errorSetsMappedErrorAndClearsLoading() =
+        runTest {
+            coEvery { threadRepo.getPostQuotes(postUri, cursor = null, limit = 50) } returns
+                Result.failure(IllegalStateException("quotes backend offline"))
+
+            val vm = makeViewModel()
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.quotes.collect {} }
+
+            vm.loadInitial(EngagementKind.QUOTES)
+            advanceUntilIdle()
+
+            assertFalse(vm.quotes.value.isLoading)
+            assertFalse(vm.quotes.value.isLoadingMore)
+            assertEquals("We couldn't complete this request. Please try again.", vm.quotes.value.error)
+        }
+
+    @Test
+    fun loadInitial_blankPostUri_skipsRepositoryCalls() =
+        runTest {
+            val vm = makeViewModel(uri = "   ")
+            vm.loadInitial(EngagementKind.LIKES)
+            vm.loadInitial(EngagementKind.REPOSTS)
+            vm.loadInitial(EngagementKind.QUOTES)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { threadRepo.getPostLikes(any(), any(), any()) }
+            coVerify(exactly = 0) { threadRepo.getPostReposts(any(), any(), any()) }
+            coVerify(exactly = 0) { threadRepo.getPostQuotes(any(), any(), any()) }
         }
 }

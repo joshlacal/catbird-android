@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,8 +45,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdInlineErrorBanner
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.PostCard
+import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.insets.nestedScaffoldImePadding
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,8 +76,8 @@ fun ProfileSearchScreen(
         }
     }
 
-    LaunchedEffect(shouldLoadMore) {
-        if (shouldLoadMore && state.hasMore && !state.isLoading) {
+    LaunchedEffect(shouldLoadMore, state.canLoadMore, state.cursor) {
+        if (shouldLoadMore && state.canLoadMore) {
             viewModel.loadMore()
         }
     }
@@ -125,136 +129,183 @@ fun ProfileSearchScreen(
             )
         },
     ) { padding ->
-        Box(
+        Column(
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .consumeWindowInsets(padding),
         ) {
-            when {
-                state.isInitial -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier =
-                                Modifier
-                                    .padding(horizontal = 32.dp)
-                                    .fillMaxWidth(),
+            if (!state.isInitial) {
+                val topLabel = stringResource(R.string.tag_feed_top)
+                val latestLabel = stringResource(R.string.tag_feed_latest)
+                SectionTabs(
+                    tabs = ProfileSearchSort.entries,
+                    selected = state.sort,
+                    label = { sort ->
+                        when (sort) {
+                            ProfileSearchSort.TOP -> topLabel
+                            ProfileSearchSort.LATEST -> latestLabel
+                        }
+                    },
+                    onSelect = viewModel::onSortChanged,
+                )
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+            }
+
+            Box(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+            ) {
+                val error = state.error
+                when {
+                    state.isInitial -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 32.dp)
+                                        .fillMaxWidth(),
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier.size(56.dp),
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Search,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.size(28.dp),
-                                        )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.size(56.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.Search,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(28.dp),
+                                            )
+                                        }
                                     }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Text(
+                                        text = placeholderText,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                    )
                                 }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Text(
-                                    text = placeholderText,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center,
-                                )
                             }
                         }
                     }
-                }
-                state.isLoading && state.results.isEmpty() -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
-                    }
-                }
-                state.results.isEmpty() && !state.isLoading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier =
-                                Modifier
-                                    .padding(horizontal = 32.dp)
-                                    .fillMaxWidth(),
+                    state.isLoading && state.results.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Column(
-                                modifier = Modifier.padding(24.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    modifier = Modifier.size(56.dp),
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Outlined.SearchOff,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier.size(28.dp),
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(14.dp))
-                                Text(
-                                    text = stringResource(R.string.profile_no_posts_found),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    textAlign = TextAlign.Center,
-                                )
-                            }
+                            CircularProgressIndicator()
                         }
                     }
-                }
-                else -> {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        items(state.results, key = { it.uri }) { post ->
-                            PostCard(
-                                post = post,
-                                onClick = { onPostClick(post.uri) },
-                                onAuthorClick = { onAuthorClick(post.author.did) },
-                                onLike = { viewModel.onLike(post) },
-                                onRepost = { viewModel.onRepost(post) },
-                                onBookmark = { viewModel.onBookmark(post) },
-                                onReply = { onReplyToPost(post.uri) },
-                                onQuote = { onQuotePost(post.uri) },
-                                onQuotePostClick = onPostClick,
+                    error != null && state.results.isEmpty() -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CatbirdErrorState(
+                                error = error,
+                                onRetry = viewModel::retry,
                             )
                         }
-                        if (state.isLoading && state.results.isNotEmpty()) {
-                            item {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(16.dp),
-                                    contentAlignment = Alignment.Center,
+                    }
+                    state.results.isEmpty() && !state.isLoading -> {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier =
+                                    Modifier
+                                        .padding(horizontal = 32.dp)
+                                        .fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
                                 ) {
-                                    CircularProgressIndicator()
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        modifier = Modifier.size(56.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.SearchOff,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                modifier = Modifier.size(28.dp),
+                                            )
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Text(
+                                        text = stringResource(R.string.profile_no_posts_found),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    else -> {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(state.results, key = { it.uri }) { post ->
+                                PostCard(
+                                    post = post,
+                                    onClick = { onPostClick(post.uri) },
+                                    onAuthorClick = { onAuthorClick(post.author.did) },
+                                    onLike = { viewModel.onLike(post) },
+                                    onRepost = { viewModel.onRepost(post) },
+                                    onBookmark = { viewModel.onBookmark(post) },
+                                    onReply = { onReplyToPost(post.uri) },
+                                    onQuote = { onQuotePost(post.uri) },
+                                    onQuotePostClick = onPostClick,
+                                )
+                            }
+                            if (state.isLoading && state.results.isNotEmpty()) {
+                                item(key = "profile-search-loading-more") {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        CircularProgressIndicator()
+                                    }
+                                }
+                            } else if (error != null && state.results.isNotEmpty()) {
+                                item(key = "profile-search-inline-error") {
+                                    CatbirdInlineErrorBanner(
+                                        error = error,
+                                        onRetry = viewModel::retry,
+                                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                    )
                                 }
                             }
                         }

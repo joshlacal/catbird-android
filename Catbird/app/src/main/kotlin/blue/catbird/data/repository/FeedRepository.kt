@@ -32,10 +32,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.*
 import timber.log.Timber
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 import blue.catbird.services.moderation.moderationAltTexts
 import blue.catbird.data.local.entities.toReadablePost
+import blue.catbird.data.mapper.toDomainLiveStatus
 
 /**
  * Repository providing access to AT Protocol feed data.
@@ -506,11 +511,7 @@ class FeedRepositoryImpl
             }
         }
 
-        private fun nowIso8601(): String {
-            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
-            sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            return sdf.format(java.util.Date())
-        }
+        private fun nowIso8601(): String = ISO_8601_UTC_FORMATTER.format(Instant.now())
 
         override suspend fun getFeedGenerator(feedUri: String): Result<AppBskyFeedDefsGeneratorView> =
             runCatching {
@@ -541,6 +542,9 @@ class FeedRepositoryImpl
 // ==========================================================================
 // Petrel → Domain mapping extensions
 // ==========================================================================
+
+private val ISO_8601_UTC_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US).withZone(ZoneOffset.UTC)
 
 internal fun AppBskyFeedDefsFeedViewPost.toDomainModel(): FeedPost? {
     return try {
@@ -688,6 +692,7 @@ internal fun AppBskyActorDefsProfileViewBasic.toDomainModel(): FeedAuthor =
         displayName = displayName,
         avatarUrl = avatar?.toString(),
         verification = verification?.toDomain(),
+        status = status?.toDomainLiveStatus(),
     )
 
 internal fun AppBskyActorDefsProfileViewBasic.toAuthorModerationState(): AuthorModerationState {

@@ -66,6 +66,7 @@ fun AddToListsSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             },
+            onLoadMore = viewModel::loadMore,
         ) { row ->
             val list = row.item
             MembershipPickerRowItem(
