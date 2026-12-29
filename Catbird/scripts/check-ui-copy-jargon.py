@@ -13,10 +13,11 @@ dependencies.
 from __future__ import annotations
 
 import argparse
-from dataclasses import dataclass
-from pathlib import Path
+import contextlib
 import re
 import sys
+from dataclasses import dataclass
+from pathlib import Path
 from xml.parsers import expat
 
 # Blocked internal codenames and raw crypto/protocol jargon patterns.
@@ -164,16 +165,20 @@ def scan_res_dir(
 def format_violation(violation: Violation, base_dir: Path | None = None) -> str:
     display_path = violation.path
     if base_dir is not None:
-        try:
+        with contextlib.suppress(ValueError):
             display_path = violation.path.relative_to(base_dir)
-        except ValueError:
-            pass
-    return f"{display_path}:{violation.line}: [{violation.key}] matched blocked term '{violation.term}'"
+    return (
+        f"{display_path}:{violation.line}: "
+        f"[{violation.key}] matched blocked term '{violation.term}'"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Check Android XML string resources for internal codenames and raw crypto jargon."
+        description=(
+            "Check Android XML string resources for internal codenames "
+            "and raw crypto jargon."
+        )
     )
     parser.add_argument(
         "--res-dir",
@@ -194,7 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         for violation in violations:
             print(format_violation(violation, base_dir=repo_root), file=sys.stderr)
         print(
-            f"FAILED: found {len(violations)} UI copy jargon violation(s) across {file_count} XML file(s).",
+            f"FAILED: found {len(violations)} UI copy jargon violation(s) "
+            f"across {file_count} XML file(s).",
             file=sys.stderr,
         )
         return 1

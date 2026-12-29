@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Unit tests for check-ui-copy-jargon.py."""
 
 from __future__ import annotations
@@ -6,11 +5,11 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 SCRIPT_PATH = Path(__file__).resolve().parent / "check-ui-copy-jargon.py"
 

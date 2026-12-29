@@ -25,9 +25,9 @@
     <string name="settings_detail_pds_host">PDS Host</string>
     <string name="settings_detail_unknown">Unknown</string>
     <string name="settings_detail_export_my_data">Export my data</string>
-    <string name="settings_detail_download_your_at_protocol_repository_archive">Download a full backup of your account data</string>
+    <string name="settings_detail_download_your_at_protocol_repository_archive">Download your public Bluesky records (.car file)</string>
     <string name="settings_detail_browse_a_repository_backup">Browse a repository backup</string>
-    <string name="settings_detail_open_a_local_car_archive_to">Open a saved backup file to inspect its records</string>
+    <string name="settings_detail_open_a_local_car_archive_to">Open a saved .car export file to inspect your public records</string>
     <string name="settings_detail_deactivate_account">Deactivate account</string>
     <string name="settings_detail_temporarily_hide_your_profile_and_posts">Temporarily hide your profile and posts</string>
     <string name="settings_detail_delete_account">Delete account</string>
@@ -275,7 +275,7 @@
     <string name="settings_detail_security_code_if_required">Security Code (if required)</string>
     <string name="settings_detail_your_email_has_been_updated_successfully">Your email has been updated successfully!</string>
     <string name="settings_detail_export_your_data">Export Your Data</string>
-    <string name="settings_detail_you_can_download_a_full_archive">You can download a full backup of your public Bluesky account data (posts, likes, follows, and profile data).</string>
+    <string name="settings_detail_you_can_download_a_full_archive">You can download an export of your public Bluesky records (posts, likes, follows, and profile details) as a .car file. This export does not include private chats or settings.</string>
     <string name="settings_detail_this_file_will_be_saved_to">This file will be saved to your device\'s Downloads folder.</string>
     <string name="settings_detail_downloading_archive">Downloading archive…</string>
     <string name="settings_detail_download_profile_data">Download Profile Data</string>
