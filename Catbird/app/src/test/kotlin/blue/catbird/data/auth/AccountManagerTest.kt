@@ -52,6 +52,51 @@ class AccountManagerTest {
         }
 
     @Test
+    fun `accounts load persisted displayName and fallback to null when absent`() =
+        runTest {
+            coEvery { gatewayStore.getAllDids() } returns listOf("did:plc:a", "did:plc:b")
+            coEvery { gatewayStore.getCurrentDid() } returns "did:plc:a"
+            every { sessionManager.getAccountsMetadata() } returns
+                mapOf(
+                    "did:plc:a" to ("alice.bsky.social" to "https://cdn/a.jpg"),
+                    "did:plc:b" to ("bob.bsky.social" to null),
+                )
+            every { sessionManager.getAccountDisplayNames() } returns
+                mapOf(
+                    "did:plc:a" to "Alice Lin",
+                )
+
+            val manager = AccountManager(gatewayStore, sessionManager)
+            manager.refresh()
+
+            assertEquals("Alice Lin", manager.accounts.value[0].displayName)
+            assertNull(manager.accounts.value[1].displayName)
+        }
+
+    @Test
+    fun `upsertAccount persists and preserves displayName across partial updates`() =
+        runTest {
+            coEvery { gatewayStore.getAllDids() } returns emptyList()
+            val manager = AccountManager(gatewayStore, sessionManager)
+            manager.refresh()
+
+            manager.upsertAccount(
+                did = "did:plc:a",
+                handle = "alice.bsky.social",
+                displayName = "Alice Lin",
+            )
+            assertEquals("Alice Lin", manager.accounts.value[0].displayName)
+
+            manager.upsertAccount(
+                did = "did:plc:a",
+                avatarUrl = "https://cdn/new.jpg",
+            )
+            assertEquals("Alice Lin", manager.accounts.value[0].displayName)
+            assertEquals("alice.bsky.social", manager.accounts.value[0].handle)
+            assertEquals("https://cdn/new.jpg", manager.accounts.value[0].avatarUrl)
+        }
+
+    @Test
     fun `removeAccount removes only target`() =
         runTest {
             coEvery { gatewayStore.getAllDids() } returns listOf("did:plc:a", "did:plc:b")

@@ -10,6 +10,7 @@ internal data class AccountMetadata(
     val did: String,
     val handle: String? = null,
     val avatarUrl: String? = null,
+    val displayName: String? = null,
 )
 
 /**
@@ -75,6 +76,9 @@ class SessionManager internal constructor(
     ) {
         val accountsMap: Map<String, Pair<String?, String?>> =
             accounts.associate { it.did to (it.handle to it.avatarUrl) }
+
+        val accountDisplayNames: Map<String, String?> =
+            accounts.associate { it.did to it.displayName }
 
         fun withoutSession(): Snapshot = Snapshot(null, null, null, null, null, null, accounts)
     }
@@ -241,12 +245,24 @@ class SessionManager internal constructor(
 
     fun getAccountsMetadata(): Map<String, Pair<String?, String?>> = current().accountsMap
 
+    fun getAccountDisplayNames(): Map<String, String?> = current().accountDisplayNames
+
     fun setAccountMetadata(
         did: String,
         handle: String?,
         avatarUrl: String?,
+        displayName: String? = null,
     ) {
-        updateAccounts { map -> map[did] = AccountMetadata(did = did, handle = handle, avatarUrl = avatarUrl) }
+        updateAccounts { map ->
+            val existing = map[did]
+            map[did] =
+                AccountMetadata(
+                    did = did,
+                    handle = handle,
+                    avatarUrl = avatarUrl,
+                    displayName = displayName ?: existing?.displayName,
+                )
+        }
     }
 
     fun removeAccountMetadata(did: String) {

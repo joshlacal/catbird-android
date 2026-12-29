@@ -827,7 +827,14 @@ class PostComposerViewModel
                                         userHandle = handle.ifBlank { it.userHandle },
                                     )
                                 }
-                                runCatching { sessionManager.setAccountMetadata(activeDid, handle, avatar) }
+                                runCatching {
+                                    sessionManager.setAccountMetadata(
+                                        did = activeDid,
+                                        handle = handle,
+                                        avatarUrl = avatar,
+                                        displayName = profile.displayName,
+                                    )
+                                }
                             }
                         }
                     }

@@ -17,6 +17,7 @@ data class Account(
     val handle: String? = null,
     val avatarUrl: String? = null,
     val hasSession: Boolean = true,
+    val displayName: String? = null,
 )
 
 /**
@@ -54,6 +55,7 @@ class AccountManager
                 val dids = gatewaySessionStore.getAllDids()
                 val current = gatewaySessionStore.getCurrentDid()
                 val metadata = sessionManager.getAccountsMetadata()
+                val displayNames = sessionManager.getAccountDisplayNames()
 
                 _accounts.value =
                     dids.map { did ->
@@ -62,6 +64,7 @@ class AccountManager
                             handle = metadata[did]?.first,
                             avatarUrl = metadata[did]?.second,
                             hasSession = true,
+                            displayName = displayNames[did],
                         )
                     }
                 _currentDid.value = current
@@ -80,11 +83,18 @@ class AccountManager
             did: String,
             handle: String? = null,
             avatarUrl: String? = null,
+            displayName: String? = null,
         ) = withContext(Dispatchers.IO) {
             registryLock.withLock {
                 val existing = _accounts.value.find { it.did == did }
-                val account = Account(did, handle ?: existing?.handle, avatarUrl ?: existing?.avatarUrl)
-                sessionManager.setAccountMetadata(did, account.handle, account.avatarUrl)
+                val account =
+                    Account(
+                        did = did,
+                        handle = handle ?: existing?.handle,
+                        avatarUrl = avatarUrl ?: existing?.avatarUrl,
+                        displayName = displayName ?: existing?.displayName,
+                    )
+                sessionManager.setAccountMetadata(did, account.handle, account.avatarUrl, account.displayName)
                 _accounts.value = _accounts.value.filterNot { it.did == did } + account
             }
         }
