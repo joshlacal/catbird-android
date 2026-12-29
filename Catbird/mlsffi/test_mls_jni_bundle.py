@@ -1,9 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the MLS JNI bundle provisioner (mls_jni_bundle.py)."""
 
-from email.message import Message
-from pathlib import Path
-from unittest import mock
 import hashlib
 import io
 import json
@@ -14,9 +11,12 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.request
+from email.message import Message
+from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
-import mls_jni_bundle as bundle  # noqa: E402
+import mls_jni_bundle as bundle
 
 ABIS = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
 BUILD_ID = "6e1440ef-aaa2-45f9-930d-43cdebd27db2"
@@ -136,7 +136,7 @@ class MlsJniBundleTest(unittest.TestCase):
         for extra in ("../evil.so", "/abs/libcatbird_mls.so", "x86/other.so", "README"):
             with self.subTest(extra=extra):
                 archive = self.tmp / "extra.tar.gz"
-                tar_with(archive, good + [(extra, b"x")])
+                tar_with(archive, [*good, (extra, b"x")])
                 self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 1)
                 self.assertFalse(self.target.exists())
 
@@ -305,9 +305,11 @@ class DownloadAuthAndRetryTest(unittest.TestCase):
         )
         sleeps = []
         stderr = io.StringIO()
-        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "super-secret-value"}, clear=True):
-            with mock.patch("sys.stderr", stderr):
-                bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_TOKEN": "super-secret-value"}, clear=True),
+            mock.patch("sys.stderr", stderr),
+        ):
+            bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
 
         self.assertEqual(self.dest.read_bytes(), b"bundle-bytes")
         self.assertEqual(len(opener.requests), 4)
@@ -359,10 +361,12 @@ class DownloadAuthAndRetryTest(unittest.TestCase):
         opener = _RecordingOpener([_http_error(url, 503) for _ in range(bundle.DOWNLOAD_MAX_ATTEMPTS)])
         sleeps = []
         stderr = io.StringIO()
-        with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "never-log-this-token"}, clear=True):
-            with mock.patch("sys.stderr", stderr):
-                with self.assertRaises(bundle.BundleError) as ctx:
-                    bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
+        with (
+            mock.patch.dict(os.environ, {"GITHUB_TOKEN": "never-log-this-token"}, clear=True),
+            mock.patch("sys.stderr", stderr),
+            self.assertRaises(bundle.BundleError) as ctx,
+        ):
+            bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
 
         self.assertIn("HTTP 503", str(ctx.exception))
         self.assertEqual(len(opener.requests), bundle.DOWNLOAD_MAX_ATTEMPTS)

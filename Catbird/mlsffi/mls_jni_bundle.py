@@ -26,6 +26,7 @@ Commands:
 """
 
 import argparse
+import contextlib
 import gzip
 import hashlib
 import io
@@ -253,10 +254,8 @@ def download(
             raise
         except urllib.error.HTTPError as exc:
             retry_after = exc.headers.get("Retry-After") if exc.headers is not None else None
-            try:
+            with contextlib.suppress(Exception):
                 exc.close()
-            except Exception:
-                pass
             if not _is_retryable_http_status(exc.code) or attempt == max_attempts:
                 Path(dest).unlink(missing_ok=True)
                 raise BundleError(f"HTTP {exc.code} fetching {url}") from exc

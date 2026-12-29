@@ -1,0 +1,20 @@
+target-version = "py312"
+
+[lint]
+select = [
+    "E",    # pycodestyle errors
+    "W",    # pycodestyle warnings
+    "F",    # Pyflakes
+    "I",    # isort
+    "B",    # flake8-bugbear
+    "UP",   # pyupgrade
+    "SIM",  # flake8-simplify
+    "PLW",  # Pylint warnings (includes PLW1510 subprocess-run-without-check)
+    "RUF",  # Ruff-specific rules
+    "EXE",  # flake8-executable
+    "FURB", # refurb
+]
+ignore = [
+    # Existing scripts contain long regexes, URLs, and Kotlin/XML templates.
+    "E501",
+]

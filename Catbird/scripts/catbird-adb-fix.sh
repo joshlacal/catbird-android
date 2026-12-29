@@ -4,7 +4,6 @@
 
 set -u
 
-PKG="${CATBIRD_PKG:-blue.catbird.debug}"
 HOST="${CATBIRD_ADB_HOST:-192.168.1.160}"
 
 echo "==> kill-server"
