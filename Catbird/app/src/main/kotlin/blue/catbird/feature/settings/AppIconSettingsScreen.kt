@@ -1,9 +1,8 @@
 package blue.catbird.feature.settings
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +23,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.theme.LocalCatbirdMaterials
+import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.AppIconVariant
@@ -101,36 +100,30 @@ fun AppIconSettingsScreen(
             ) {
                 items(uiState.variants, key = { it.id }) { variant ->
                     val isSelected = uiState.currentVariant == variant
+                    val material = LocalCatbirdMaterials.current.glassRegular
+                    val tileContainerColor =
+                        when {
+                            isSelected && material.isOpaqueFallback -> MaterialTheme.colorScheme.primaryContainer
+                            isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
+                            else -> material.containerColor
+                        }
+                    val tileBorder =
+                        when {
+                            isSelected -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                            material.isOpaqueFallback -> material.borderStroke()
+                            else -> null
+                        }
 
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(
-                                    width = if (isSelected) 2.dp else 0.dp,
-                                    color =
-                                        if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            androidx.compose.ui.graphics.Color.Transparent
-                                        },
-                                    shape = RoundedCornerShape(16.dp),
-                                ).clickable {
-                                    if (!isSelected) {
-                                        selectedToConfirm = variant
-                                    }
-                                },
+                    CatbirdSurfaceCard(
+                        onClick = {
+                            if (!isSelected) {
+                                selectedToConfirm = variant
+                            }
+                        },
                         shape = RoundedCornerShape(16.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor =
-                                    if (isSelected) {
-                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                            ),
+                        material = material,
+                        containerColor = tileContainerColor,
+                        border = tileBorder,
                     ) {
                         Column(
                             modifier =
