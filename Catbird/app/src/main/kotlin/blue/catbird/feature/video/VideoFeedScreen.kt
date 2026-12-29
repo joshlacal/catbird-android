@@ -845,12 +845,12 @@ internal fun VideoFeedActionRail(
     item: VideoFeedItem,
     onLikeClick: () -> Unit,
     onRepostClick: () -> Unit,
-    onQuoteClick: () -> Unit = {},
     onReplyClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     onShareClick: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onQuoteClick: () -> Unit = {},
 ) {
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
