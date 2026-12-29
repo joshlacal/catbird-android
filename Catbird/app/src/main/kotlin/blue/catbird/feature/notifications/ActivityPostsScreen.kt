@@ -152,7 +152,8 @@ fun ActivityPostsScreen(
                         items(uiState.posts, key = { it.uri }) { post ->
                             val cardData = remember(post) { post.toPostCardData() }
                             PostCard(
-                                post = cardData,
+                                post = post,
+                                precomputedCardData = cardData,
                                 onPostClick = { onPostClick(post.uri) },
                                 onAuthorClick = { onAuthorClick(post.author.did) },
                                 onReplyClick = { onReplyClick(post.uri) },
@@ -160,7 +161,7 @@ fun ActivityPostsScreen(
                                 onQuoteClick = { onQuoteClick(post.uri) },
                                 onQuotePostClick = onPostClick,
                                 onLikeClick = { viewModel.toggleLike(post) },
-                                onBookmarkClick = { viewModel.toggleBookmark(post) },
+                                onBookmark = { viewModel.toggleBookmark(post) },
                             )
                         }
                     }
