@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.IoDispatcher
+import blue.catbird.mls.ChannelHistoryVisibilityDto
 import blue.catbird.mls.ChannelNotificationMode
 import blue.catbird.mls.ChannelRecordDto
 import blue.catbird.mls.EnableChannelsInput
 import blue.catbird.mls.JoinChannelInput
 import blue.catbird.mls.JoinedGroupWithoutChannels
 import blue.catbird.mls.MLSClient
+import blue.catbird.mls.MlsChannelArchiveBridge
+import blue.catbird.mls.MlsOd1cBridge
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsWorkspaceBridge
 import blue.catbird.mls.UpdateChannelCategoryInput
@@ -37,7 +40,7 @@ import javax.inject.Inject
  * this ViewModel keeps the left rail hidden and performs ZERO `group-host`, Spaces, or `mls-ds`
  * workspace calls.
  */
-@Suppress("TooManyFunctions")
+@Suppress("TooManyFunctions", "LargeClass")
 @HiltViewModel
 class WorkspaceViewModel private constructor(
     private val mlsClient: MLSClient,
@@ -83,6 +86,13 @@ class WorkspaceViewModel private constructor(
             launchIo = ::launchWorkspaceIo,
         )
 
+    private val archiveAndOd1cActions =
+        ChannelArchiveAndOd1cActions(
+            mlsClient = mlsClient,
+            uiState = _uiState,
+            launchIo = ::launchWorkspaceIo,
+        )
+
     init {
         if (autoStartObservers) {
             bootstrapState()
@@ -117,12 +127,23 @@ class WorkspaceViewModel private constructor(
                 _uiState.update { it.copy(unreadCountByConversationId = unreadMap, joinedConversationIds = joinedIds) }
             }
         }
+        viewModelScope.launch {
+            mlsSdkManager.od1cEnforcementEnabledFlow.collect { enabled ->
+                _uiState.update { it.copy(archiveAndOd1c = it.archiveAndOd1c.copy(od1cEnforcementEnabled = enabled)) }
+            }
+        }
+        viewModelScope.launch {
+            mlsSdkManager.channelAuthOutageByConversationFlow.collect { outages ->
+                _uiState.update { it.copy(archiveAndOd1c = it.archiveAndOd1c.copy(authOutageByConversationId = outages)) }
+            }
+        }
         refreshSessionIdentity()
         // `ctl #2`: zero workspace network calls when not opted-in, 0 workspaces, and personal session.
         if (_uiState.value.shouldShowWorkspaceRail &&
             _uiState.value.sessionState !is WorkspaceSessionState.ActingAsGroupMemberSignInRequired
         ) {
             refreshWorkspaces(force = false)
+            archiveAndOd1cActions.refreshOd1cEnforcement()
         }
     }
 
@@ -180,6 +201,7 @@ class WorkspaceViewModel private constructor(
 
     fun openWorkspaceSettingsSheet() {
         _uiState.update { it.copy(showWorkspaceSettingsSheet = true, errorMessage = null) }
+        archiveAndOd1cActions.refreshOd1cEnforcement()
     }
 
     fun dismissWorkspaceSettingsSheet() {
@@ -431,19 +453,32 @@ class WorkspaceViewModel private constructor(
         }
     }
 
-    /** Joins an unjoined `#channel` inside a workspace via its Space invite access and opens it. */
+    /**
+     * Opens a joined `#channel`, or joins an unjoined `#channel` via Wave 4 OD-1C delegation
+     * (including linkless `approvalRequired` knocks) or legacy Space invite access when OD-1C is off.
+     */
     fun openOrJoinChannel(
         workspace: WorkspaceSummary,
         channel: ChannelRecordDto,
         onOpenConversation: (String) -> Unit,
     ) {
-        val linkId = channel.inviteLinkId
-        val secret = channel.inviteSecret
-        if (channel.conversationId in _uiState.value.joinedConversationIds || linkId.isNullOrBlank() || secret.isNullOrBlank()) {
+        val state = _uiState.value
+        if (channel.conversationId in state.joinedConversationIds) {
             onOpenConversation(channel.conversationId)
             maybeAutoInspectChannelDrift(workspace, channel)
             return
         }
+        if (MlsOd1cBridge.shouldUseOd1cJoinFlow(channel, state.archiveAndOd1c.od1cEnforcementEnabled)) {
+            archiveAndOd1cActions.joinChannelViaOd1c(
+                workspace = workspace,
+                channel = channel,
+                onOpenConversation = onOpenConversation,
+                onAdmitted = ::maybeAutoInspectChannelDrift,
+            )
+            return
+        }
+        val linkId = channel.inviteLinkId.orEmpty()
+        val secret = channel.inviteSecret.orEmpty()
         launchChannelMutation("Couldn't join #${channel.name}.") {
             mlsClient.joinChannel(
                 JoinChannelInput(
@@ -466,7 +501,7 @@ class WorkspaceViewModel private constructor(
         }
     }
 
-    /** Auto-checks drift, background `D-1` verification, and push mode when opening a `#channel`. */
+    /** Auto-checks drift, `D-1`, push mode, Wave 3 archive era, and Wave 4 auth outage when opening a `#channel`. */
     fun onChannelOpened(conversationId: String) {
         val pair = findWorkspaceAndChannel(conversationId) ?: return
         val state = _uiState.value
@@ -476,6 +511,11 @@ class WorkspaceViewModel private constructor(
             }
             scalingActions.refreshD1Verification(conversationId, autoAdvanceBacklog = true)
             scalingActions.loadNotificationMode(conversationId)
+            archiveAndOd1cActions.loadArchiveState(
+                conversationId = conversationId,
+                workspaceArchiveIndexerDid = pair.first.config.archiveIndexerDid,
+            )
+            archiveAndOd1cActions.refreshChannelAuthOutage(conversationId)
         }
     }
 
@@ -585,6 +625,9 @@ class WorkspaceViewModel private constructor(
         scalingActions.refreshRoster(conversationId)
         scalingActions.refreshD1Verification(conversationId, autoAdvanceBacklog = true)
         scalingActions.loadNotificationMode(conversationId)
+        val workspaceIndexerDid = findWorkspaceAndChannel(conversationId)?.first?.config?.archiveIndexerDid
+        archiveAndOd1cActions.loadArchiveState(conversationId, workspaceArchiveIndexerDid = workspaceIndexerDid)
+        archiveAndOd1cActions.refreshChannelAuthOutage(conversationId)
     }
 
     fun dismissChannelMemberDrawer() {
@@ -616,6 +659,55 @@ class WorkspaceViewModel private constructor(
         conversationId: String,
         maxRemovals: UInt = MlsWorkspaceBridge.MAX_DORMANT_LEAF_CLEANUP_BATCH,
     ) = scalingActions.cleanupDormantLeaves(conversationId, maxRemovals)
+
+    // -- Wave 3 Partridge v2 Archives & Wave 4 OD-1C Delegation Enforcement --
+
+    fun loadChannelArchiveState(conversationId: String) {
+        val indexerDid = findWorkspaceAndChannel(conversationId)?.first?.config?.archiveIndexerDid
+        archiveAndOd1cActions.loadArchiveState(conversationId, workspaceArchiveIndexerDid = indexerDid)
+    }
+
+    fun loadChannelScrollback(
+        conversationId: String,
+        beforeSeq: ULong? = null,
+        eraId: ULong? = null,
+        limit: UInt = MlsChannelArchiveBridge.CHANNEL_SCROLLBACK_PAGE_LIMIT,
+    ) = archiveAndOd1cActions.loadScrollbackPage(
+        conversationId = conversationId,
+        beforeSeq = beforeSeq,
+        eraId = eraId,
+        limit = limit,
+    )
+
+    fun setChannelHistoryVisibility(
+        conversationId: String,
+        visibility: ChannelHistoryVisibilityDto,
+    ) = archiveAndOd1cActions.setChannelHistoryVisibility(conversationId, visibility)
+
+    fun requestChannelEraRoll(conversationId: String) = archiveAndOd1cActions.requestChannelEraRoll(conversationId)
+
+    fun setOd1cEnforcementEnabled(enabled: Boolean) = archiveAndOd1cActions.setOd1cEnforcementEnabled(enabled)
+
+    fun refreshChannelAuthOutage(conversationId: String) = archiveAndOd1cActions.refreshChannelAuthOutage(conversationId)
+
+    fun setChannelWorkspaceBinding(
+        workspace: WorkspaceSummary,
+        channel: ChannelRecordDto,
+    ) = archiveAndOd1cActions.setChannelWorkspaceBinding(workspace, channel)
+
+    fun setChannelWorkspaceBindingByConversationId(conversationId: String) {
+        val pair = findWorkspaceAndChannel(conversationId) ?: return
+        archiveAndOd1cActions.setChannelWorkspaceBinding(pair.first, pair.second)
+    }
+
+    fun stripChannelInviteSecret(
+        workspace: WorkspaceSummary,
+        channel: ChannelRecordDto,
+    ) = archiveAndOd1cActions.stripChannelInviteSecret(workspace, channel)
+
+    fun clearSpacesUnsupportedError() {
+        _uiState.update { it.copy(archiveAndOd1c = it.archiveAndOd1c.copy(spacesUnsupportedError = null)) }
+    }
 
     /** Builds a [ChannelTranscriptContext] for [conversationId], or `null` for DMs / standalone groups. */
     fun observeChannelContext(conversationId: String): Flow<ChannelTranscriptContext?> =

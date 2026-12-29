@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,6 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -41,6 +46,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.mls.ChannelD1QuarantineRecord
+import blue.catbird.mls.ChannelEraStateDto
+import blue.catbird.mls.ChannelHistoryVisibilityDto
 import blue.catbird.mls.ChannelNotificationMode
 import blue.catbird.mls.ChannelRosterLeaf
 import blue.catbird.mls.ChannelRosterParticipant
@@ -72,6 +79,14 @@ fun ChannelMemberDrawerSheet(
     onSelectNotificationMode: (ChannelNotificationMode) -> Unit,
     onCleanupDormantLeaves: () -> Unit,
     onDismiss: () -> Unit,
+    historyVisibility: ChannelHistoryVisibilityDto = ChannelHistoryVisibilityDto.Shared,
+    isUpdatingHistoryVisibility: Boolean = false,
+    eraState: ChannelEraStateDto? = null,
+    isRollingEra: Boolean = false,
+    isBindingChannel: Boolean = false,
+    onSelectHistoryVisibility: ((ChannelHistoryVisibilityDto) -> Unit)? = null,
+    onRequestEraRoll: (() -> Unit)? = null,
+    onSetWorkspaceBinding: (() -> Unit)? = null,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     CatbirdModalBottomSheet(
@@ -92,6 +107,14 @@ fun ChannelMemberDrawerSheet(
             onAdvanceD1Verification = onAdvanceD1Verification,
             onSelectNotificationMode = onSelectNotificationMode,
             onCleanupDormantLeaves = onCleanupDormantLeaves,
+            historyVisibility = historyVisibility,
+            isUpdatingHistoryVisibility = isUpdatingHistoryVisibility,
+            eraState = eraState,
+            isRollingEra = isRollingEra,
+            isBindingChannel = isBindingChannel,
+            onSelectHistoryVisibility = onSelectHistoryVisibility,
+            onRequestEraRoll = onRequestEraRoll,
+            onSetWorkspaceBinding = onSetWorkspaceBinding,
         )
     }
 }
@@ -112,9 +135,18 @@ internal fun ChannelMemberDrawerContent(
     onSelectNotificationMode: (ChannelNotificationMode) -> Unit,
     onCleanupDormantLeaves: () -> Unit,
     modifier: Modifier = Modifier,
+    historyVisibility: ChannelHistoryVisibilityDto = ChannelHistoryVisibilityDto.Shared,
+    isUpdatingHistoryVisibility: Boolean = false,
+    eraState: ChannelEraStateDto? = null,
+    isRollingEra: Boolean = false,
+    isBindingChannel: Boolean = false,
+    onSelectHistoryVisibility: ((ChannelHistoryVisibilityDto) -> Unit)? = null,
+    onRequestEraRoll: (() -> Unit)? = null,
+    onSetWorkspaceBinding: (() -> Unit)? = null,
 ) {
     val rows = rosterState.memberRows
     val refreshCd = stringResource(R.string.workspaces_channel_members_refresh)
+    var pendingVisibility by remember(historyVisibility) { mutableStateOf(historyVisibility) }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth().testTag("channel_member_drawer"),
@@ -149,6 +181,23 @@ internal fun ChannelMemberDrawerContent(
                 memberCount = rosterState.memberCount,
                 isUpdating = isUpdatingNotificationMode,
                 onSelectMode = onSelectNotificationMode,
+            )
+        }
+
+        if (onSelectHistoryVisibility != null) {
+            channelMemberArchiveAndBindingItems(
+                ChannelMemberArchiveSectionConfig(
+                    pendingVisibility = pendingVisibility,
+                    canManageRoster = canManageRoster,
+                    isUpdatingHistoryVisibility = isUpdatingHistoryVisibility,
+                    eraState = eraState,
+                    isRollingEra = isRollingEra,
+                    isBindingChannel = isBindingChannel,
+                    onPendingVisibilityChange = { pendingVisibility = it },
+                    onApplyHistoryVisibility = { onSelectHistoryVisibility(pendingVisibility) },
+                    onRequestEraRoll = onRequestEraRoll,
+                    onSetWorkspaceBinding = onSetWorkspaceBinding,
+                ),
             )
         }
 
@@ -244,6 +293,73 @@ internal fun ChannelMemberDrawerContent(
                 onLoadMore = onLoadMoreRoster,
                 onRefresh = onRefreshRoster,
             )
+        }
+    }
+}
+
+private data class ChannelMemberArchiveSectionConfig(
+    val pendingVisibility: ChannelHistoryVisibilityDto,
+    val canManageRoster: Boolean,
+    val isUpdatingHistoryVisibility: Boolean,
+    val eraState: ChannelEraStateDto?,
+    val isRollingEra: Boolean,
+    val isBindingChannel: Boolean,
+    val onPendingVisibilityChange: (ChannelHistoryVisibilityDto) -> Unit,
+    val onApplyHistoryVisibility: () -> Unit,
+    val onRequestEraRoll: (() -> Unit)?,
+    val onSetWorkspaceBinding: (() -> Unit)?,
+)
+
+private fun LazyListScope.channelMemberArchiveAndBindingItems(config: ChannelMemberArchiveSectionConfig) {
+    item(key = "history_visibility") {
+        ChannelHistoryVisibilityPicker(
+            selectedVisibility = config.pendingVisibility,
+            onSelectVisibility = config.onPendingVisibilityChange,
+            enabled = config.canManageRoster,
+            isUpdating = config.isUpdatingHistoryVisibility,
+            onApply = if (config.canManageRoster) config.onApplyHistoryVisibility else null,
+        )
+    }
+    if (config.eraState?.eraArchiveUnavailable == true && config.onRequestEraRoll != null) {
+        item(key = "era_unavailable") {
+            ChannelEraUnavailableCard(
+                canRollEra = config.canManageRoster,
+                isRolling = config.isRollingEra,
+                onRequestEraRoll = config.onRequestEraRoll,
+            )
+        }
+    }
+    if (config.canManageRoster && config.onSetWorkspaceBinding != null) {
+        item(key = "od1c_workspace_binding") {
+            ChannelDrawerBindWorkspaceButton(
+                isBindingChannel = config.isBindingChannel,
+                onSetWorkspaceBinding = config.onSetWorkspaceBinding,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ChannelDrawerBindWorkspaceButton(
+    isBindingChannel: Boolean,
+    onSetWorkspaceBinding: () -> Unit,
+) {
+    OutlinedButton(
+        onClick = onSetWorkspaceBinding,
+        enabled = !isBindingChannel,
+        shape = CircleShape,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .testTag("drawer_bind_channel_cta"),
+    ) {
+        if (isBindingChannel) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(8.dp))
+            Text(text = stringResource(R.string.workspaces_od1c_binding_channel))
+        } else {
+            Text(text = stringResource(R.string.workspaces_od1c_bind_channel_cta))
         }
     }
 }

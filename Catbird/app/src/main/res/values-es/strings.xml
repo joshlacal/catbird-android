@@ -346,4 +346,47 @@
     <string name="workspaces_channel_notif_muted_subtitle">Suprime todas las notificaciones push de este canal en este dispositivo.</string>
     <string name="workspaces_channel_notif_badge_mentions">Menciones</string>
     <string name="workspaces_channel_notif_badge_muted">Silenciado</string>
+    <!-- Wave 3 Partridge v2 Channel Archives: Scrollback, Eras, History Visibility -->
+    <string name="workspaces_channel_history_section_title">Historial del canal</string>
+    <string name="workspaces_channel_history_shared_title">Historial compartido</string>
+    <string name="workspaces_channel_history_shared_subtitle">Los nuevos miembros pueden leer todas las eras anteriores mediante enlaces cifrados.</string>
+    <string name="workspaces_channel_history_rolling_title">Ventana móvil</string>
+    <string name="workspaces_channel_history_rolling_subtitle">Los nuevos miembros solo ven las eras recientes dentro del número de días seleccionado.</string>
+    <string name="workspaces_channel_history_rolling_days_label">Días de historial a compartir</string>
+    <string name="workspaces_channel_history_rolling_days_chip">%1$d d</string>
+    <string name="workspaces_channel_history_rolling_days_summary">Últimos %1$d días</string>
+    <string name="workspaces_channel_history_from_join_title">Solo desde que se unen</string>
+    <string name="workspaces_channel_history_from_join_subtitle">Los nuevos miembros reciben claves por época sin historial previo.</string>
+    <string name="workspaces_channel_era_status">Era de archivo %1$d · Época %2$d</string>
+    <string name="workspaces_channel_era_unavailable_title">La era de archivo necesita actualizarse</string>
+    <string name="workspaces_channel_era_unavailable_body">Falló la comprobación de clave de esta era. Inicia una nueva era de archivo para reanudar el historial verificado.</string>
+    <string name="workspaces_channel_era_roll_cta">Rotar era de archivo</string>
+    <string name="workspaces_channel_era_rolling">Rotando era…</string>
+    <string name="workspaces_channel_scrollback_load_older">Cargar historial archivado anterior</string>
+    <string name="workspaces_channel_scrollback_loading">Cargando historial verificado…</string>
+    <string name="workspaces_channel_scrollback_source_indexer">Indexador de archivos · Historial rápido en 1 solicitud</string>
+    <string name="workspaces_channel_scrollback_source_fallback">Indexador de archivos + respaldo en fragmentos</string>
+    <string name="workspaces_channel_scrollback_source_shards">Fragmentos por era · Historial directo</string>
+    <string name="workspaces_channel_scrollback_witness_note">Se recuperaron %1$d mensajes mediante testigos del canal</string>
+    <string name="workspaces_channel_scrollback_end">Inicio del historial verificado del canal</string>
+    <string name="workspaces_channel_settings_history_apply">Guardar visibilidad del historial</string>
+    <!-- Wave 4 OD-1C Channel Authorization: Delegation Tokens, Binding, Secret Strip, Outage Banner -->
+    <string name="workspaces_od1c_section_title">Autorización verificada de canales (OD-1C)</string>
+    <string name="workspaces_od1c_toggle_title">Exigir tokens de delegación de Space</string>
+    <string name="workspaces_od1c_toggle_subtitle">Verifica la pertenencia al espacio de trabajo en cada envío y acceso, y elimina secretos de invitación estáticos de los canales.</string>
+    <string name="workspaces_od1c_bind_channel_cta">Vincular canal al Space del espacio de trabajo</string>
+    <string name="workspaces_od1c_binding_channel">Vinculando canal…</string>
+    <string name="workspaces_od1c_strip_secret_cta">Eliminar secreto de invitación estático</string>
+    <string name="workspaces_od1c_stripping_secret">Eliminando secreto…</string>
+    <string name="workspaces_od1c_legacy_secret_badge">Secreto de invitación heredado</string>
+    <string name="workspaces_od1c_request_join_action">Solicitar</string>
+    <string name="workspaces_od1c_join_requested_badge">Solicitado</string>
+    <string name="workspaces_od1c_outage_banner_title">Servidor del espacio de trabajo temporalmente inaccesible</string>
+    <string name="workspaces_od1c_outage_banner_body">Puedes seguir enviando mensajes durante el periodo de gracia. Los nuevos accesos al canal están en pausa hasta que el servidor se recupere.</string>
+    <string name="workspaces_od1c_outage_grace_remaining">Periodo de gracia: ~%1$d min restantes</string>
+    <string name="workspaces_od1c_outage_refresh_cta">Comprobar estado</string>
+    <string name="workspaces_od1c_rate_limit_title">Autorización del canal limitada temporalmente</string>
+    <string name="workspaces_od1c_rate_limit_body">Demasiadas comprobaciones de autorización. Inténtalo de nuevo en %1$d s.</string>
+    <string name="workspaces_od1c_spaces_unsupported_title">Tu servidor no admite la delegación de Spaces</string>
+    <string name="workspaces_od1c_spaces_unsupported_body">Los canales verificados requieren un servidor de AT Protocol compatible con tokens de delegación de Spaces.</string>
 </resources>

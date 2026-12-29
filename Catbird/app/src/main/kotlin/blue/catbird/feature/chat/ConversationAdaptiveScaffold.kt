@@ -323,6 +323,9 @@ private fun ConversationAdaptiveListContent(
                 onOpenSettings = workspaceViewModel::openWorkspaceSettingsSheet,
                 onEnableChannelsForGroup = { group -> workspaceViewModel.enableChannelsForGroup(group) },
                 onSignInApprovingMember = onSignInApprovingMember,
+                od1cEnforcementEnabled = workspaceState.archiveAndOd1c.od1cEnforcementEnabled,
+                pendingJoinRequestConversationIds = workspaceState.archiveAndOd1c.pendingJoinRequestConversationIds,
+                spacesUnsupportedError = workspaceState.archiveAndOd1c.spacesUnsupportedError,
             )
         }
     }
@@ -362,6 +365,24 @@ private fun ConversationAdaptiveDetailContent(
                         null
                     },
                 onSignInApprovingMember = onSignInApprovingMember,
+                onLoadChannelScrollback =
+                    if (openChannelContext != null) {
+                        { workspaceViewModel.loadChannelScrollback(selectedConversation.conversationId) }
+                    } else {
+                        null
+                    },
+                onRequestChannelEraRoll =
+                    if (openChannelContext != null) {
+                        { workspaceViewModel.requestChannelEraRoll(selectedConversation.conversationId) }
+                    } else {
+                        null
+                    },
+                onRefreshChannelAuthOutage =
+                    if (openChannelContext != null) {
+                        { workspaceViewModel.refreshChannelAuthOutage(selectedConversation.conversationId) }
+                    } else {
+                        null
+                    },
             )
         }
 
@@ -426,6 +447,17 @@ private fun ConversationAdaptiveWorkspaceSheets(
                 workspaceViewModel.reconcileChannel(activeSettingsWorkspace, channel)
             },
             onDismiss = workspaceViewModel::dismissWorkspaceSettingsSheet,
+            od1cEnforcementEnabled = workspaceState.archiveAndOd1c.od1cEnforcementEnabled,
+            isUpdatingOd1cEnforcement = workspaceState.archiveAndOd1c.isUpdatingOd1cEnforcement,
+            bindingConversationIds = workspaceState.archiveAndOd1c.bindingConversationIds,
+            strippingSecretConversationIds = workspaceState.archiveAndOd1c.strippingSecretConversationIds,
+            onToggleOd1cEnforcement = workspaceViewModel::setOd1cEnforcementEnabled,
+            onSetChannelWorkspaceBinding = { channel ->
+                workspaceViewModel.setChannelWorkspaceBinding(activeSettingsWorkspace, channel)
+            },
+            onStripChannelInviteSecret = { channel ->
+                workspaceViewModel.stripChannelInviteSecret(activeSettingsWorkspace, channel)
+            },
         )
     }
 
@@ -445,6 +477,7 @@ private fun ConversationAdaptiveWorkspaceSheets(
                     explicitOrCached = workspaceState.scaling.notificationModeByConversationId[activeDrawerConvoId],
                     memberCount = drawerRoster.memberCount,
                 )
+        val drawerArchive = workspaceState.archiveAndOd1c.archiveByConversationId[activeDrawerConvoId]
         ChannelMemberDrawerSheet(
             channelName = drawerContext?.channelName ?: activeDrawerConvoId,
             canManageRoster = drawerContext?.canManageRoster == true,
@@ -462,6 +495,18 @@ private fun ConversationAdaptiveWorkspaceSheets(
             },
             onCleanupDormantLeaves = { workspaceViewModel.cleanupDormantChannelLeaves(activeDrawerConvoId) },
             onDismiss = workspaceViewModel::dismissChannelMemberDrawer,
+            historyVisibility = drawerContext?.effectiveHistoryVisibility ?: blue.catbird.mls.ChannelHistoryVisibilityDto.Shared,
+            isUpdatingHistoryVisibility = drawerArchive?.isUpdatingHistoryVisibility == true,
+            eraState = drawerArchive?.eraState,
+            isRollingEra = drawerArchive?.isRollingEra == true,
+            isBindingChannel = activeDrawerConvoId in workspaceState.archiveAndOd1c.bindingConversationIds,
+            onSelectHistoryVisibility = { visibility ->
+                workspaceViewModel.setChannelHistoryVisibility(activeDrawerConvoId, visibility)
+            },
+            onRequestEraRoll = { workspaceViewModel.requestChannelEraRoll(activeDrawerConvoId) },
+            onSetWorkspaceBinding = {
+                workspaceViewModel.setChannelWorkspaceBindingByConversationId(activeDrawerConvoId)
+            },
         )
     }
 }

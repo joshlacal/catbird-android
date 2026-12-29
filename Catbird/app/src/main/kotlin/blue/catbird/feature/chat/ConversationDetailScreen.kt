@@ -144,6 +144,7 @@ import blue.catbird.feature.chat.voice.VoiceRecorderBar
 import blue.catbird.feature.chat.voice.VoiceRecorderErrorReason
 import blue.catbird.feature.chat.voice.VoiceRecordingState
 import blue.catbird.feature.chat.voice.parseVoiceEmbed
+import blue.catbird.feature.chat.workspaces.ChannelArchiveScrollbackBar
 import blue.catbird.feature.chat.workspaces.ChannelHeaderBadgesRow
 import blue.catbird.feature.chat.workspaces.ChannelTranscriptBanners
 import blue.catbird.feature.chat.workspaces.ChannelTranscriptContext
@@ -192,6 +193,9 @@ fun ConversationDetailScreen(
     onReconcileChannelDrift: () -> Unit = {},
     onOpenChannelMembers: (() -> Unit)? = null,
     onSignInApprovingMember: ((String) -> Unit)? = null,
+    onLoadChannelScrollback: (() -> Unit)? = null,
+    onRequestChannelEraRoll: (() -> Unit)? = null,
+    onRefreshChannelAuthOutage: (() -> Unit)? = null,
     viewModel: ConversationDetailViewModel =
         rememberConversationViewModel(
             keyPrefix = "mls_",
@@ -675,6 +679,7 @@ fun ConversationDetailScreen(
                         onReconcileDrift = onReconcileChannelDrift,
                         onSignInApprovingMember = onSignInApprovingMember,
                         onOpenChannelMembers = onOpenChannelMembers,
+                        onRefreshAuthOutage = onRefreshChannelAuthOutage,
                     )
                 }
             }
@@ -799,7 +804,12 @@ fun ConversationDetailScreen(
                 // largest index, so the tail of visibleItemsInfo is the oldest.
                 ReverseListPaginationEffect(
                     listState = listState,
-                    onLoadOlder = viewModel::loadOlderMessages,
+                    onLoadOlder = {
+                        viewModel.loadOlderMessages()
+                        if (effectiveChannelContext?.scrollbackState?.hasMore == true) {
+                            onLoadChannelScrollback?.invoke()
+                        }
+                    },
                 )
 
                 val messageMap = remember(messages) { messages.associateBy { it.id } }
@@ -954,6 +964,17 @@ fun ConversationDetailScreen(
                         }
 
                         Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
+                    }
+                    val scrollbackState = effectiveChannelContext?.scrollbackState
+                    if (scrollbackState != null && onLoadChannelScrollback != null) {
+                        item(key = "channel_archive_scrollback_bar", contentType = "archive_scrollback") {
+                            ChannelArchiveScrollbackBar(
+                                scrollbackState = scrollbackState,
+                                canRollEra = effectiveChannelContext.canManageRoster,
+                                onLoadOlderArchive = onLoadChannelScrollback,
+                                onRequestEraRoll = { onRequestChannelEraRoll?.invoke() },
+                            )
+                        }
                     }
                 }
             }

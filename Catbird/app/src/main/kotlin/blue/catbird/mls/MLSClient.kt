@@ -269,4 +269,160 @@ class MLSClient
 
         suspend fun autoRotateChannelInviteLinksIfNeeded(conversationId: String): List<InviteLinkInfo> =
             sdkManager.autoRotateChannelInviteLinksIfNeeded(conversationId)
+
+        // -- Wave 3 Partridge v2 Channel Archives (`Spec §7`, `§11 Phase 3`) --
+
+        suspend fun getChannelEraState(conversationId: String): ChannelEraStateDto = sdkManager.getChannelEraState(conversationId)
+
+        suspend fun setChannelHistoryVisibility(
+            conversationId: String,
+            visibility: ChannelHistoryVisibilityDto,
+        ): ChannelEraStateDto = sdkManager.setChannelHistoryVisibility(conversationId, visibility)
+
+        suspend fun getChannelHistoryVisibility(conversationId: String): ChannelHistoryVisibilityDto =
+            sdkManager.getChannelHistoryVisibility(conversationId)
+
+        suspend fun setChannelArchiveIndexerConfig(
+            conversationId: String,
+            archiveIndexerDid: String?,
+            archiveIndexerEndpoint: String?,
+        ) {
+            sdkManager.setChannelArchiveIndexerConfig(
+                conversationId = conversationId,
+                archiveIndexerDid = archiveIndexerDid,
+                archiveIndexerEndpoint = archiveIndexerEndpoint,
+            )
+        }
+
+        suspend fun getChannelArchiveIndexerConfig(conversationId: String): ChannelArchiveIndexerConfig =
+            sdkManager.getChannelArchiveIndexerConfig(conversationId)
+
+        suspend fun requestChannelEraRoll(conversationId: String): ChannelEraStateDto = sdkManager.requestChannelEraRoll(conversationId)
+
+        suspend fun getChannelArchiveToken(
+            conversationId: String,
+            generation: ULong,
+            archiveIndexerDid: String? = null,
+        ): CachedChannelArchiveToken =
+            sdkManager.getChannelArchiveToken(
+                conversationId = conversationId,
+                generation = generation,
+                archiveIndexerDid = archiveIndexerDid,
+            )
+
+        suspend fun flushChannelArchiveV2(conversationId: String): ChannelArchiveFlushReport =
+            sdkManager.flushChannelArchiveV2(conversationId)
+
+        suspend fun flushChannelKeyringToMailbox(
+            conversationId: String,
+            force: Boolean = false,
+        ): UInt = sdkManager.flushChannelKeyringToMailbox(conversationId, force)
+
+        suspend fun restoreChannelKeyringFromMailbox(conversationId: String): UInt =
+            sdkManager.restoreChannelKeyringFromMailbox(conversationId)
+
+        suspend fun fetchChannelScrollbackPage(
+            conversationId: String,
+            beforeSeq: ULong? = null,
+            afterSeq: ULong? = null,
+            eraId: ULong? = null,
+            limit: UInt? = MlsChannelArchiveBridge.CHANNEL_SCROLLBACK_PAGE_LIMIT,
+        ): ChannelScrollbackPage =
+            sdkManager.fetchChannelScrollbackPage(
+                conversationId = conversationId,
+                beforeSeq = beforeSeq,
+                afterSeq = afterSeq,
+                eraId = eraId,
+                limit = limit,
+            )
+
+        fun verifyPartridgeV2GoldenVectors(vectorsJson: String): PartridgeV2GoldenVectorReport =
+            sdkManager.verifyPartridgeV2GoldenVectors(vectorsJson)
+
+        // -- Wave 4 OD-1C Server-Side Delegation-Token Enforcement (`Spec §5.2–§5.5`, `§11 Phase 4`) --
+
+        suspend fun setOd1cEnforcementEnabled(enabled: Boolean) {
+            sdkManager.setOd1cEnforcementEnabled(enabled)
+        }
+
+        suspend fun isOd1cEnforcementEnabled(): Boolean = sdkManager.isOd1cEnforcementEnabled()
+
+        suspend fun setChannelOd1cEnabled(
+            conversationId: String,
+            enabled: Boolean,
+        ) {
+            sdkManager.setChannelOd1cEnabled(conversationId, enabled)
+        }
+
+        suspend fun isChannelOd1cEnabled(conversationId: String): Boolean = sdkManager.isChannelOd1cEnabled(conversationId)
+
+        suspend fun setWorkspaceBinding(
+            conversationId: String,
+            binding: WorkspaceBinding,
+        ): SetWorkspaceBindingResult = sdkManager.setWorkspaceBinding(conversationId, binding)
+
+        suspend fun joinChannelWithDelegation(input: JoinChannelOd1cInput): RedeemInviteLinkResult =
+            sdkManager.joinChannelWithDelegation(input)
+
+        suspend fun stripChannelInviteSecret(
+            groupDid: String,
+            hostOrigin: String,
+            hostDid: String,
+            channelSpaceUri: String,
+            channelRkey: String,
+        ): ChannelRecordDto =
+            sdkManager.stripChannelInviteSecret(
+                groupDid = groupDid,
+                hostOrigin = hostOrigin,
+                hostDid = hostDid,
+                channelSpaceUri = channelSpaceUri,
+                channelRkey = channelRkey,
+            )
+
+        suspend fun mintChannelDelegationToken(
+            channelSpaceUri: String,
+            groupDid: String,
+        ): String = sdkManager.mintChannelDelegationToken(channelSpaceUri, groupDid)
+
+        suspend fun tryAcquireDelegationRefreshSlot(
+            channelSpaceUri: String,
+            groupDid: String,
+            holderId: String,
+            slotTtlMs: Long? = null,
+        ): DelegationRefreshSlotAcquisition =
+            sdkManager.tryAcquireDelegationRefreshSlot(
+                channelSpaceUri = channelSpaceUri,
+                groupDid = groupDid,
+                holderId = holderId,
+                slotTtlMs = slotTtlMs,
+            )
+
+        suspend fun releaseDelegationRefreshSlot(
+            channelSpaceUri: String,
+            holderId: String,
+        ) {
+            sdkManager.releaseDelegationRefreshSlot(channelSpaceUri, holderId)
+        }
+
+        suspend fun recordDelegationLease(
+            channelSpaceUri: String,
+            groupDid: String,
+            leaseTtlMs: Long? = null,
+        ): ChannelDelegationLeaseRecord =
+            sdkManager.recordDelegationLease(
+                channelSpaceUri = channelSpaceUri,
+                groupDid = groupDid,
+                leaseTtlMs = leaseTtlMs,
+            )
+
+        suspend fun getChannelDelegationLease(channelSpaceUri: String): ChannelDelegationLeaseRecord? =
+            sdkManager.getChannelDelegationLease(channelSpaceUri)
+
+        suspend fun getSpaceAuthOutageState(channelSpaceUri: String): ChannelAuthOutageState =
+            sdkManager.getSpaceAuthOutageState(channelSpaceUri)
+
+        suspend fun getChannelAuthOutageState(conversationId: String): ChannelAuthOutageState =
+            sdkManager.getChannelAuthOutageState(conversationId)
+
+        suspend fun listActiveChannelAuthOutages(): List<ChannelAuthOutageState> = sdkManager.listActiveChannelAuthOutages()
     }

@@ -266,6 +266,7 @@ fun ChannelTranscriptBanners(
     modifier: Modifier = Modifier,
     onSignInApprovingMember: ((String) -> Unit)? = null,
     onOpenChannelMembers: (() -> Unit)? = null,
+    onRefreshAuthOutage: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -334,6 +335,11 @@ fun ChannelTranscriptBanners(
                 }
             }
         }
+
+        ChannelOd1cStatusBanners(
+            context = context,
+            onRefreshAuthOutage = onRefreshAuthOutage,
+        )
 
         when (context.bindingStatus) {
             is WorkspaceBindingStatus.HostUnreachable -> {
@@ -534,6 +540,28 @@ fun ChannelTranscriptBanners(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ChannelOd1cStatusBanners(
+    context: ChannelTranscriptContext,
+    onRefreshAuthOutage: (() -> Unit)?,
+) {
+    if (context.hasActiveAuthOutage) {
+        context.authOutageState?.let { outage ->
+            ChannelAuthOutageBanner(
+                outageState = outage,
+                onRefreshStatus = onRefreshAuthOutage,
+            )
+        }
+    } else {
+        context.authRateLimitRetryAfterSeconds?.let { retrySecs ->
+            ChannelAuthRateLimitedBanner(retryAfterSeconds = retrySecs)
+        }
+    }
+    if (!context.spacesUnsupportedError.isNullOrBlank()) {
+        SpacesUnsupportedByPdsBanner(detailMessage = context.spacesUnsupportedError)
     }
 }
 

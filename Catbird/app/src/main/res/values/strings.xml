@@ -347,4 +347,47 @@
     <string name="workspaces_channel_notif_muted_subtitle">Suppresses all push notifications for this channel on this device.</string>
     <string name="workspaces_channel_notif_badge_mentions">Mentions</string>
     <string name="workspaces_channel_notif_badge_muted">Muted</string>
+    <!-- Wave 3 Partridge v2 Channel Archives: Scrollback, Eras, History Visibility -->
+    <string name="workspaces_channel_history_section_title">Channel history</string>
+    <string name="workspaces_channel_history_shared_title">Shared history</string>
+    <string name="workspaces_channel_history_shared_subtitle">New members can read all prior eras through encrypted era links.</string>
+    <string name="workspaces_channel_history_rolling_title">Rolling window</string>
+    <string name="workspaces_channel_history_rolling_subtitle">New members see only recent eras within the selected number of days.</string>
+    <string name="workspaces_channel_history_rolling_days_label">Days of history to share</string>
+    <string name="workspaces_channel_history_rolling_days_chip" tools:ignore="PluralsCandidate">%1$dd</string>
+    <string name="workspaces_channel_history_rolling_days_summary" tools:ignore="PluralsCandidate">Last %1$d days</string>
+    <string name="workspaces_channel_history_from_join_title">From join only</string>
+    <string name="workspaces_channel_history_from_join_subtitle">New members receive per-epoch keys with zero pre-join history.</string>
+    <string name="workspaces_channel_era_status" tools:ignore="PluralsCandidate">Archive era %1$d · Epoch %2$d</string>
+    <string name="workspaces_channel_era_unavailable_title">Archive era needs refresh</string>
+    <string name="workspaces_channel_era_unavailable_body">This era\'s archive key check failed. Start a new archive era to resume verified history.</string>
+    <string name="workspaces_channel_era_roll_cta">Roll archive era</string>
+    <string name="workspaces_channel_era_rolling">Rolling era…</string>
+    <string name="workspaces_channel_scrollback_load_older">Load older archive history</string>
+    <string name="workspaces_channel_scrollback_loading">Loading verified history…</string>
+    <string name="workspaces_channel_scrollback_source_indexer">Archive Indexer · Fast 1-request history</string>
+    <string name="workspaces_channel_scrollback_source_fallback">Archive Indexer + owner shard fallback</string>
+    <string name="workspaces_channel_scrollback_source_shards">Per-era owner shards · Direct history</string>
+    <string name="workspaces_channel_scrollback_witness_note" tools:ignore="PluralsCandidate">Recovered %1$d messages via channel witnesses</string>
+    <string name="workspaces_channel_scrollback_end">Start of verified channel history</string>
+    <string name="workspaces_channel_settings_history_apply">Save history visibility</string>
+    <!-- Wave 4 OD-1C Channel Authorization: Delegation Tokens, Binding, Secret Strip, Outage Banner -->
+    <string name="workspaces_od1c_section_title">Verified channel authorization (OD-1C)</string>
+    <string name="workspaces_od1c_toggle_title">Enforce Space delegation tokens</string>
+    <string name="workspaces_od1c_toggle_subtitle">Verifies workspace membership on every send and join, and strips static invite secrets from channel records.</string>
+    <string name="workspaces_od1c_bind_channel_cta">Bind channel to workspace Space</string>
+    <string name="workspaces_od1c_binding_channel">Binding channel…</string>
+    <string name="workspaces_od1c_strip_secret_cta">Remove static invite secret</string>
+    <string name="workspaces_od1c_stripping_secret">Removing secret…</string>
+    <string name="workspaces_od1c_legacy_secret_badge">Legacy invite secret</string>
+    <string name="workspaces_od1c_request_join_action">Request</string>
+    <string name="workspaces_od1c_join_requested_badge">Requested</string>
+    <string name="workspaces_od1c_outage_banner_title">Workspace host temporarily unreachable</string>
+    <string name="workspaces_od1c_outage_banner_body">You can keep sending messages during the grace window. New channel joins are paused until the host recovers.</string>
+    <string name="workspaces_od1c_outage_grace_remaining" tools:ignore="PluralsCandidate">Grace window: ~%1$d min remaining</string>
+    <string name="workspaces_od1c_outage_refresh_cta">Check status</string>
+    <string name="workspaces_od1c_rate_limit_title">Channel authorization rate-limited</string>
+    <string name="workspaces_od1c_rate_limit_body" tools:ignore="PluralsCandidate">Too many authorization checks. Try again in %1$ds.</string>
+    <string name="workspaces_od1c_spaces_unsupported_title">Your server doesn\'t support Space delegation</string>
+    <string name="workspaces_od1c_spaces_unsupported_body">Verified workspace channels require an AT Protocol server that supports Space delegation tokens.</string>
 </resources>

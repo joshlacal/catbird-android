@@ -1,0 +1,176 @@
+package blue.catbird.feature.chat.workspaces
+
+import androidx.compose.runtime.Immutable
+import blue.catbird.domain.model.MessageDeliveryStatus
+import blue.catbird.feature.chat.ChatMessageItem
+import blue.catbird.mls.ChannelArchiveIndexerConfig
+import blue.catbird.mls.ChannelAuthOutageState
+import blue.catbird.mls.ChannelEraStateDto
+import blue.catbird.mls.ChannelHistoryVisibilityDto
+import blue.catbird.mls.ChannelScrollbackPage
+import blue.catbird.mls.ChannelScrollbackSource
+import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.VerifiedChannelArchiveMessage
+import blue.catbird.mls.parseMlsPayload
+
+/**
+ * Per-channel Wave 3 Partridge v2 archive, era state, and scrollback pagination state.
+ */
+@Immutable
+data class ChannelArchiveScrollbackState(
+    val conversationId: String,
+    val eraState: ChannelEraStateDto? = null,
+    val historyVisibility: ChannelHistoryVisibilityDto? = null,
+    val indexerConfig: ChannelArchiveIndexerConfig? = null,
+    val archivedMessages: List<VerifiedChannelArchiveMessage> = emptyList(),
+    val lastSource: ChannelScrollbackSource? = null,
+    val nextBeforeSeq: ULong? = null,
+    val hasMore: Boolean = true,
+    val hasFetchedAnyPage: Boolean = false,
+    val isLoadingScrollback: Boolean = false,
+    val isUpdatingHistoryVisibility: Boolean = false,
+    val isRollingEra: Boolean = false,
+    val fallbackReason: String? = null,
+    val rejectedItemCount: Int = 0,
+    val recoveredEraLinks: Int = 0,
+    val witnessRecoveredCount: Int = 0,
+    val errorMessage: String? = null,
+) {
+    val effectiveHistoryVisibility: ChannelHistoryVisibilityDto
+        get() = historyVisibility ?: eraState?.historyVisibility ?: ChannelHistoryVisibilityDto.Shared
+
+    val isEraArchiveUnavailable: Boolean
+        get() = eraState?.eraArchiveUnavailable == true
+}
+
+/**
+ * Consolidated Wave 3 + Wave 4 state owned by [WorkspaceUiState].
+ */
+@Immutable
+data class ChannelArchiveAndOd1cUiState(
+    val od1cEnforcementEnabled: Boolean = false,
+    val isUpdatingOd1cEnforcement: Boolean = false,
+    val archiveByConversationId: Map<String, ChannelArchiveScrollbackState> = emptyMap(),
+    val authOutageByConversationId: Map<String, ChannelAuthOutageState> = emptyMap(),
+    val bindingConversationIds: Set<String> = emptySet(),
+    val strippingSecretConversationIds: Set<String> = emptySet(),
+    val pendingJoinRequestConversationIds: Set<String> = emptySet(),
+    val spacesUnsupportedError: String? = null,
+)
+
+/**
+ * Pure reducer merging a verified Wave 3 [ChannelScrollbackPage] into [previous], preserving
+ * chronological order and deduplicating by `messageId`.
+ */
+internal fun mergeScrollbackPage(
+    previous: ChannelArchiveScrollbackState,
+    page: ChannelScrollbackPage,
+): ChannelArchiveScrollbackState {
+    val byId = LinkedHashMap<String, VerifiedChannelArchiveMessage>()
+    for (existing in previous.archivedMessages) {
+        byId[existing.messageId] = existing
+    }
+    for (incoming in page.messages) {
+        byId[incoming.messageId] = incoming
+    }
+    val ordered =
+        byId.values.sortedWith(
+            compareBy<VerifiedChannelArchiveMessage>({ it.seq }, { it.timestampMs }, { it.messageId }),
+        )
+    return previous.copy(
+        archivedMessages = ordered,
+        lastSource = page.source,
+        nextBeforeSeq = page.nextBeforeSeq,
+        hasMore = page.hasMore,
+        hasFetchedAnyPage = true,
+        isLoadingScrollback = false,
+        fallbackReason = page.fallbackReason,
+        rejectedItemCount = previous.rejectedItemCount + page.rejectedItemCount.toInt(),
+        recoveredEraLinks = previous.recoveredEraLinks + page.recoveredEraLinks.toInt(),
+        witnessRecoveredCount = previous.witnessRecoveredCount + page.witnessRecoveredCount.toInt(),
+        errorMessage = null,
+    )
+}
+
+/**
+ * Converts a cryptographically verified Partridge v2 [VerifiedChannelArchiveMessage] into a
+ * [ChatMessageItem] using the same [parseMlsPayload] parser as live SQLCipher messages.
+ */
+internal fun verifiedArchiveMessageToChatItem(
+    message: VerifiedChannelArchiveMessage,
+    currentUserDid: String,
+    senderNames: Map<String, String>,
+): ChatMessageItem {
+    val bareSender = MlsSdkManager.stripDidFragment(message.senderDid)
+    val isOwn = currentUserDid.isNotBlank() && MlsSdkManager.canonicalDidEquals(bareSender, currentUserDid)
+    val parsedPayload = parseMlsPayload(message.plaintextJson)
+    val displayText =
+        when (val parsed = parsedPayload?.message) {
+            is ParsedMlsMessage.PlainText -> parsed.text
+            is ParsedMlsMessage.ImageMessage -> parsed.caption
+            is ParsedMlsMessage.UnsupportedAttachment -> parsed.caption
+            null -> message.plaintextJson
+        }
+    return ChatMessageItem(
+        id = message.messageId,
+        senderDid = bareSender,
+        senderName = senderNames[bareSender] ?: senderNames[message.senderDid],
+        text = displayText,
+        timestamp = message.timestampMs.toLong(),
+        isOwn = isOwn,
+        isDelivered = true,
+        deliveryStatus = MessageDeliveryStatus.DELIVERED,
+        errorMessage = null,
+        isSystem = false,
+        parsedMessage = parsedPayload?.message ?: ParsedMlsMessage.PlainText(displayText),
+        replyTo = parsedPayload?.replyTo,
+    )
+}
+
+/**
+ * Merges live local SQLCipher messages with verified Partridge v2 archive scrollback messages,
+ * deduplicating by message ID (preferring live local rows) and sorting chronologically.
+ */
+internal fun mergeLiveAndArchivedChannelMessages(
+    liveItems: List<ChatMessageItem>,
+    archivedMessages: List<VerifiedChannelArchiveMessage>,
+    currentUserDid: String,
+    senderNames: Map<String, String>,
+): List<ChatMessageItem> {
+    val liveIds = liveItems.mapTo(HashSet(liveItems.size)) { it.id }
+    val olderArchived =
+        if (archivedMessages.isEmpty()) {
+            emptyList()
+        } else {
+            archivedMessages
+                .filterNot { it.messageId in liveIds }
+                .map { verifiedArchiveMessageToChatItem(it, currentUserDid, senderNames) }
+        }
+    return if (olderArchived.isEmpty()) {
+        liveItems
+    } else {
+        (olderArchived + liveItems).sortedWith(compareBy<ChatMessageItem>({ it.timestamp }, { it.id }))
+    }
+}
+
+/**
+ * Computes ceiling remaining Policy B stale-allow grace minutes (`>= 1`) or `null` when expired.
+ */
+internal fun remainingOutageGraceMinutes(
+    staleGraceExpiresAtMs: Long?,
+    nowMs: Long = System.currentTimeMillis(),
+): Int? =
+    staleGraceExpiresAtMs
+        ?.let { it - nowMs }
+        ?.takeIf { it > 0L }
+        ?.let { remainingMs -> ((remainingMs + 59_999L) / 60_000L).coerceAtLeast(1L).toInt() }
+
+internal fun hasActiveChannelAuthOutage(state: ChannelAuthOutageState?): Boolean = state?.active == true
+
+internal fun activeRateLimitRetryAfterSeconds(state: ChannelAuthOutageState?): Int? =
+    state
+        ?.takeUnless { it.active }
+        ?.retryAfterSeconds
+        ?.takeIf { it > 0uL }
+        ?.toInt()

@@ -48,9 +48,11 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.mls.CategoryRecordDto
 import blue.catbird.mls.ChannelHistoryPolicy
+import blue.catbird.mls.ChannelHistoryVisibilityDto
 import blue.catbird.mls.ChannelPostPolicy
 import blue.catbird.mls.ChannelRecordDto
 import blue.catbird.mls.MemberRole
+import blue.catbird.mls.MlsChannelArchiveBridge
 import blue.catbird.mls.WorkspaceBindingStatus
 import blue.catbird.mls.WorkspaceConfigDto
 import blue.catbird.mls.WorkspaceDriftReport
@@ -79,6 +81,13 @@ fun WorkspaceSettingsSheet(
     onInspectChannelDrift: (ChannelRecordDto) -> Unit,
     onReconcileChannel: (ChannelRecordDto) -> Unit,
     onDismiss: () -> Unit,
+    od1cEnforcementEnabled: Boolean = false,
+    isUpdatingOd1cEnforcement: Boolean = false,
+    bindingConversationIds: Set<String> = emptySet(),
+    strippingSecretConversationIds: Set<String> = emptySet(),
+    onToggleOd1cEnforcement: (Boolean) -> Unit = {},
+    onSetChannelWorkspaceBinding: (ChannelRecordDto) -> Unit = {},
+    onStripChannelInviteSecret: (ChannelRecordDto) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     CatbirdModalBottomSheet(
@@ -96,6 +105,13 @@ fun WorkspaceSettingsSheet(
             onUpdateChannelCategory = onUpdateChannelCategory,
             onInspectChannelDrift = onInspectChannelDrift,
             onReconcileChannel = onReconcileChannel,
+            od1cEnforcementEnabled = od1cEnforcementEnabled,
+            isUpdatingOd1cEnforcement = isUpdatingOd1cEnforcement,
+            bindingConversationIds = bindingConversationIds,
+            strippingSecretConversationIds = strippingSecretConversationIds,
+            onToggleOd1cEnforcement = onToggleOd1cEnforcement,
+            onSetChannelWorkspaceBinding = onSetChannelWorkspaceBinding,
+            onStripChannelInviteSecret = onStripChannelInviteSecret,
         )
     }
 }
@@ -113,6 +129,13 @@ internal fun WorkspaceSettingsSheetContent(
     onInspectChannelDrift: (ChannelRecordDto) -> Unit,
     onReconcileChannel: (ChannelRecordDto) -> Unit,
     modifier: Modifier = Modifier,
+    od1cEnforcementEnabled: Boolean = false,
+    isUpdatingOd1cEnforcement: Boolean = false,
+    bindingConversationIds: Set<String> = emptySet(),
+    strippingSecretConversationIds: Set<String> = emptySet(),
+    onToggleOd1cEnforcement: (Boolean) -> Unit = {},
+    onSetChannelWorkspaceBinding: (ChannelRecordDto) -> Unit = {},
+    onStripChannelInviteSecret: (ChannelRecordDto) -> Unit = {},
 ) {
     val isAdmin = workspace.viewerMlsRole == MemberRole.ADMIN
     val canManageRoster = isAdmin || workspace.viewerMlsRole == MemberRole.MODERATOR
@@ -156,6 +179,11 @@ internal fun WorkspaceSettingsSheetContent(
         }
 
         if (isAdmin) {
+            ChannelOd1cEnforcementCard(
+                enabled = od1cEnforcementEnabled,
+                isUpdating = isUpdatingOd1cEnforcement,
+                onToggle = onToggleOd1cEnforcement,
+            )
             WorkspaceSettingsCategorySection(
                 isMutating = isMutating,
                 onCreateCategory = onCreateCategory,
@@ -173,9 +201,13 @@ internal fun WorkspaceSettingsSheetContent(
                 isAdmin = isAdmin,
                 driftReportsByConversationId = driftReportsByConversationId,
                 reconcilingConversationIds = reconcilingConversationIds,
+                bindingConversationIds = bindingConversationIds,
+                strippingSecretConversationIds = strippingSecretConversationIds,
                 onUpdateChannelCategory = onUpdateChannelCategory,
                 onInspectChannelDrift = onInspectChannelDrift,
                 onReconcileChannel = onReconcileChannel,
+                onSetChannelWorkspaceBinding = onSetChannelWorkspaceBinding,
+                onStripChannelInviteSecret = onStripChannelInviteSecret,
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -229,7 +261,9 @@ private fun WorkspaceSettingsCreateChannelSection(
     var newChannelTopic by remember { mutableStateOf("") }
     var selectedCategoryRkey by remember { mutableStateOf<String?>(workspace.categories.firstOrNull()?.rkey) }
     var selectedPostPolicy by remember { mutableStateOf(ChannelPostPolicy.ALL_MEMBERS) }
-    var selectedHistoryPolicy by remember { mutableStateOf(ChannelHistoryPolicy.SHARED) }
+    var selectedHistoryVisibility by remember {
+        mutableStateOf<ChannelHistoryVisibilityDto>(ChannelHistoryVisibilityDto.Shared)
+    }
     var isPrivateChannel by remember { mutableStateOf(false) }
     var allowedRolesText by remember { mutableStateOf("moderator") }
 
@@ -280,8 +314,12 @@ private fun WorkspaceSettingsCreateChannelSection(
     ChannelPolicyChipsRow(
         selectedPostPolicy = selectedPostPolicy,
         onSelectPostPolicy = { selectedPostPolicy = it },
-        selectedHistoryPolicy = selectedHistoryPolicy,
-        onSelectHistoryPolicy = { selectedHistoryPolicy = it },
+    )
+
+    ChannelHistoryVisibilityPicker(
+        selectedVisibility = selectedHistoryVisibility,
+        onSelectVisibility = { selectedHistoryVisibility = it },
+        enabled = !isMutating,
     )
 
     // Single accessible toggleable choice row (`DESIGN.md` accessibility contract).
@@ -331,13 +369,16 @@ private fun WorkspaceSettingsCreateChannelSection(
                 } else {
                     emptyList()
                 }
+            val (resolvedHistoryPolicy, _) =
+                MlsChannelArchiveBridge.toChannelHistoryPolicyPair(selectedHistoryVisibility)
             onCreateChannel(
                 CreateChannelForm(
                     name = newChannelName,
                     topic = newChannelTopic.takeIf { it.isNotBlank() },
                     categoryRkey = selectedCategoryRkey,
                     postPolicy = selectedPostPolicy,
-                    historyPolicy = selectedHistoryPolicy,
+                    historyPolicy = resolvedHistoryPolicy,
+                    historyVisibility = selectedHistoryVisibility,
                     unlisted = isPrivateChannel,
                     allowedRoles = roles,
                 ),
@@ -359,8 +400,6 @@ private fun WorkspaceSettingsCreateChannelSection(
 private fun ChannelPolicyChipsRow(
     selectedPostPolicy: ChannelPostPolicy,
     onSelectPostPolicy: (ChannelPostPolicy) -> Unit,
-    selectedHistoryPolicy: ChannelHistoryPolicy,
-    onSelectHistoryPolicy: (ChannelHistoryPolicy) -> Unit,
 ) {
     Text(
         text = stringResource(R.string.workspaces_settings_post_policy_label),
@@ -386,25 +425,6 @@ private fun ChannelPolicyChipsRow(
             modifier = Modifier.heightIn(min = 48.dp),
         )
     }
-
-    Text(
-        text = stringResource(R.string.workspaces_settings_history_policy_label),
-        style = MaterialTheme.typography.labelLarge,
-    )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = selectedHistoryPolicy == ChannelHistoryPolicy.SHARED,
-            onClick = { onSelectHistoryPolicy(ChannelHistoryPolicy.SHARED) },
-            label = { Text(text = stringResource(R.string.workspaces_settings_history_shared)) },
-            modifier = Modifier.heightIn(min = 48.dp),
-        )
-        FilterChip(
-            selected = selectedHistoryPolicy == ChannelHistoryPolicy.FROM_JOIN,
-            onClick = { onSelectHistoryPolicy(ChannelHistoryPolicy.FROM_JOIN) },
-            label = { Text(text = stringResource(R.string.workspaces_settings_history_from_join)) },
-            modifier = Modifier.heightIn(min = 48.dp),
-        )
-    }
 }
 
 @Composable
@@ -413,9 +433,13 @@ private fun WorkspaceSettingsChannelRosterSection(
     isAdmin: Boolean,
     driftReportsByConversationId: Map<String, WorkspaceDriftReport>,
     reconcilingConversationIds: Set<String>,
+    bindingConversationIds: Set<String>,
+    strippingSecretConversationIds: Set<String>,
     onUpdateChannelCategory: (ChannelRecordDto, String?) -> Unit,
     onInspectChannelDrift: (ChannelRecordDto) -> Unit,
     onReconcileChannel: (ChannelRecordDto) -> Unit,
+    onSetChannelWorkspaceBinding: (ChannelRecordDto) -> Unit,
+    onStripChannelInviteSecret: (ChannelRecordDto) -> Unit,
 ) {
     HorizontalDivider()
     Text(
@@ -430,9 +454,13 @@ private fun WorkspaceSettingsChannelRosterSection(
             isAdmin = isAdmin,
             drift = driftReportsByConversationId[channel.conversationId],
             isReconciling = channel.conversationId in reconcilingConversationIds,
+            isBinding = channel.conversationId in bindingConversationIds,
+            isStrippingSecret = channel.conversationId in strippingSecretConversationIds,
             onUpdateChannelCategory = onUpdateChannelCategory,
             onInspectChannelDrift = onInspectChannelDrift,
             onReconcileChannel = onReconcileChannel,
+            onSetChannelWorkspaceBinding = onSetChannelWorkspaceBinding,
+            onStripChannelInviteSecret = onStripChannelInviteSecret,
         )
     }
 }
@@ -444,9 +472,13 @@ private fun WorkspaceSettingsChannelCard(
     isAdmin: Boolean,
     drift: WorkspaceDriftReport?,
     isReconciling: Boolean,
+    isBinding: Boolean,
+    isStrippingSecret: Boolean,
     onUpdateChannelCategory: (ChannelRecordDto, String?) -> Unit,
     onInspectChannelDrift: (ChannelRecordDto) -> Unit,
     onReconcileChannel: (ChannelRecordDto) -> Unit,
+    onSetChannelWorkspaceBinding: (ChannelRecordDto) -> Unit,
+    onStripChannelInviteSecret: (ChannelRecordDto) -> Unit,
 ) {
     val hasDrift =
         drift != null &&
@@ -493,6 +525,16 @@ private fun WorkspaceSettingsChannelCard(
                 )
             }
 
+            if (isAdmin) {
+                ChannelOd1cAdminActionsBlock(
+                    channel = channel,
+                    isBinding = isBinding,
+                    isStrippingSecret = isStrippingSecret,
+                    onBindChannel = { onSetChannelWorkspaceBinding(channel) },
+                    onStripSecret = { onStripChannelInviteSecret(channel) },
+                )
+            }
+
             if (isAdmin && workspace.categories.isNotEmpty()) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -511,6 +553,61 @@ private fun WorkspaceSettingsChannelCard(
                             modifier = Modifier.heightIn(min = 48.dp),
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChannelOd1cAdminActionsBlock(
+    channel: ChannelRecordDto,
+    isBinding: Boolean,
+    isStrippingSecret: Boolean,
+    onBindChannel: () -> Unit,
+    onStripSecret: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(
+            onClick = onBindChannel,
+            enabled = !isBinding,
+            shape = CircleShape,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("settings_bind_channel_${channel.rkey}"),
+        ) {
+            if (isBinding) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(text = stringResource(R.string.workspaces_od1c_binding_channel))
+            } else {
+                Text(text = stringResource(R.string.workspaces_od1c_bind_channel_cta))
+            }
+        }
+        if (!channel.inviteSecret.isNullOrBlank()) {
+            Text(
+                text = stringResource(R.string.workspaces_od1c_legacy_secret_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.tertiary,
+            )
+            OutlinedButton(
+                onClick = onStripSecret,
+                enabled = !isStrippingSecret,
+                shape = CircleShape,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("settings_strip_secret_${channel.rkey}"),
+            ) {
+                if (isStrippingSecret) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(text = stringResource(R.string.workspaces_od1c_stripping_secret))
+                } else {
+                    Text(text = stringResource(R.string.workspaces_od1c_strip_secret_cta))
                 }
             }
         }

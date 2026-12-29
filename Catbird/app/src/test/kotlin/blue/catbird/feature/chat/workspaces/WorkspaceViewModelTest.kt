@@ -57,6 +57,8 @@ class WorkspaceViewModelTest {
     private val workspacesFlow = MutableStateFlow<List<WorkspaceSummary>>(emptyList())
     private val externalGroupsFlow = MutableStateFlow<List<JoinedGroupWithoutChannels>>(emptyList())
     private val conversationsFlow = MutableStateFlow<List<ConversationEntity>>(emptyList())
+    private val od1cEnforcementFlow = MutableStateFlow(false)
+    private val channelAuthOutageFlow = MutableStateFlow<Map<String, blue.catbird.mls.ChannelAuthOutageState>>(emptyMap())
 
     @Before
     fun setUp() {
@@ -65,6 +67,8 @@ class WorkspaceViewModelTest {
         workspacesFlow.value = emptyList()
         externalGroupsFlow.value = emptyList()
         conversationsFlow.value = emptyList()
+        od1cEnforcementFlow.value = false
+        channelAuthOutageFlow.value = emptyMap()
 
         every { settingsRepository.workspacesOptedIn } answers { workspacesOptedInFlow.value }
         every { settingsRepository.workspacesOptedIn = any() } answers {
@@ -75,6 +79,8 @@ class WorkspaceViewModelTest {
         every { mlsSdkManager.workspacesFlow } returns workspacesFlow
         every { mlsSdkManager.joinedGroupsWithoutChannelsFlow } returns externalGroupsFlow
         every { mlsSdkManager.conversationsFlow } returns conversationsFlow
+        every { mlsSdkManager.od1cEnforcementEnabledFlow } returns od1cEnforcementFlow
+        every { mlsSdkManager.channelAuthOutageByConversationFlow } returns channelAuthOutageFlow
         every { mlsSdkManager.currentHomeDsDid() } returns "did:web:chat.catbird.blue"
 
         every { mlsClient.isInitialized } returns true

@@ -93,6 +93,9 @@ fun WorkspaceChannelListScreen(
     onEnableChannelsForGroup: (JoinedGroupWithoutChannels) -> Unit,
     modifier: Modifier = Modifier,
     onSignInApprovingMember: ((String) -> Unit)? = null,
+    od1cEnforcementEnabled: Boolean = false,
+    pendingJoinRequestConversationIds: Set<String> = emptySet(),
+    spacesUnsupportedError: String? = null,
 ) {
     val headerTitle =
         resolveChannelScreenHeaderTitle(
@@ -143,6 +146,9 @@ fun WorkspaceChannelListScreen(
                 onOpenSettings = onOpenSettings,
                 onEnableChannelsForGroup = onEnableChannelsForGroup,
                 onSignInApprovingMember = onSignInApprovingMember,
+                od1cEnforcementEnabled = od1cEnforcementEnabled,
+                pendingJoinRequestConversationIds = pendingJoinRequestConversationIds,
+                spacesUnsupportedError = spacesUnsupportedError,
             )
         }
     }
@@ -236,6 +242,9 @@ private fun WorkspaceChannelScreenBody(
     onOpenSettings: () -> Unit,
     onEnableChannelsForGroup: (JoinedGroupWithoutChannels) -> Unit,
     onSignInApprovingMember: ((String) -> Unit)?,
+    od1cEnforcementEnabled: Boolean,
+    pendingJoinRequestConversationIds: Set<String>,
+    spacesUnsupportedError: String?,
 ) {
     when {
         sessionState is WorkspaceSessionState.ActingAsGroupMemberSignInRequired -> {
@@ -280,6 +289,9 @@ private fun WorkspaceChannelScreenBody(
                 onToggleCategory = onToggleCategory,
                 onChannelClick = onChannelClick,
                 onOpenSettings = onOpenSettings,
+                od1cEnforcementEnabled = od1cEnforcementEnabled,
+                pendingJoinRequestConversationIds = pendingJoinRequestConversationIds,
+                spacesUnsupportedError = spacesUnsupportedError,
             )
         }
     }
@@ -299,6 +311,9 @@ private fun WorkspaceActiveChannelList(
     onToggleCategory: (String) -> Unit,
     onChannelClick: (WorkspaceSummary, ChannelRecordDto) -> Unit,
     onOpenSettings: () -> Unit,
+    od1cEnforcementEnabled: Boolean,
+    pendingJoinRequestConversationIds: Set<String>,
+    spacesUnsupportedError: String?,
 ) {
     val byoHostBadge = formatByoHostBadge(workspace.hostOrigin)
     val sections =
@@ -324,6 +339,12 @@ private fun WorkspaceActiveChannelList(
                     hostLabel = formatWorkspaceHostLabel(workspace.hostOrigin),
                     onRetry = onRefresh,
                 )
+            }
+        }
+
+        if (!spacesUnsupportedError.isNullOrBlank()) {
+            item(key = "workspace_spaces_unsupported_banner") {
+                SpacesUnsupportedByPdsBanner(detailMessage = spacesUnsupportedError)
             }
         }
 
@@ -357,6 +378,8 @@ private fun WorkspaceActiveChannelList(
                                     channel = channel,
                                     isSelected = channel.conversationId == selectedConversationId,
                                     isJoined = channel.conversationId in joinedConversationIds,
+                                    isJoinRequested = channel.conversationId in pendingJoinRequestConversationIds,
+                                    od1cEnforcementEnabled = od1cEnforcementEnabled,
                                     unreadCount = unreadCountByConversationId[channel.conversationId] ?: 0,
                                     onClick = { onChannelClick(workspace, channel) },
                                 )
@@ -384,6 +407,8 @@ private fun WorkspaceChannelRow(
     channel: ChannelRecordDto,
     isSelected: Boolean,
     isJoined: Boolean,
+    isJoinRequested: Boolean,
+    od1cEnforcementEnabled: Boolean,
     unreadCount: Int,
     onClick: () -> Unit,
 ) {
@@ -434,6 +459,8 @@ private fun WorkspaceChannelRow(
             WorkspaceChannelRowTrailing(
                 channel = channel,
                 isJoined = isJoined,
+                isJoinRequested = isJoinRequested,
+                od1cEnforcementEnabled = od1cEnforcementEnabled,
                 unreadCount = unreadCount,
                 onJoinClick = onClick,
             )
@@ -494,14 +521,36 @@ private fun WorkspaceChannelRowLabel(
 private fun WorkspaceChannelRowTrailing(
     channel: ChannelRecordDto,
     isJoined: Boolean,
+    isJoinRequested: Boolean,
+    od1cEnforcementEnabled: Boolean,
     unreadCount: Int,
     onJoinClick: () -> Unit,
 ) {
-    if (!isJoined && !channel.inviteLinkId.isNullOrBlank()) {
+    if (!isJoined && isJoinRequested) {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.testTag("workspace_channel_requested_badge_${channel.rkey}"),
+        ) {
+            Text(
+                text = stringResource(R.string.workspaces_od1c_join_requested_badge),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            )
+        }
+    } else if (!isJoined && channel.inviteMode.equals("approvalRequired", ignoreCase = true)) {
+        AssistChip(
+            onClick = onJoinClick,
+            label = { Text(text = stringResource(R.string.workspaces_od1c_request_join_action)) },
+            modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_channel_request_join_${channel.rkey}"),
+        )
+    } else if (!isJoined && shouldShowChannelJoinChip(channel, od1cEnforcementEnabled)) {
         AssistChip(
             onClick = onJoinClick,
             label = { Text(text = stringResource(R.string.workspaces_channel_join_action)) },
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_channel_join_${channel.rkey}"),
         )
     } else if (unreadCount > 0) {
         Badge(
@@ -512,6 +561,11 @@ private fun WorkspaceChannelRowTrailing(
         }
     }
 }
+
+private fun shouldShowChannelJoinChip(
+    channel: ChannelRecordDto,
+    od1cEnforcementEnabled: Boolean,
+): Boolean = od1cEnforcementEnabled || !channel.inviteLinkId.isNullOrBlank() || channel.inviteSecret.isNullOrBlank()
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 720)
 @Composable

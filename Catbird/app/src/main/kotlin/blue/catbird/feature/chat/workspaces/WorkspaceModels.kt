@@ -2,14 +2,18 @@ package blue.catbird.feature.chat.workspaces
 
 import androidx.compose.runtime.Immutable
 import blue.catbird.mls.CategoryRecordDto
+import blue.catbird.mls.ChannelAuthOutageState
 import blue.catbird.mls.ChannelD1QuarantineRecord
+import blue.catbird.mls.ChannelEraStateDto
 import blue.catbird.mls.ChannelHistoryPolicy
+import blue.catbird.mls.ChannelHistoryVisibilityDto
 import blue.catbird.mls.ChannelNotificationMode
 import blue.catbird.mls.ChannelPostPolicy
 import blue.catbird.mls.ChannelRecordDto
 import blue.catbird.mls.ChannelVerificationProgress
 import blue.catbird.mls.JoinedGroupWithoutChannels
 import blue.catbird.mls.MemberRole
+import blue.catbird.mls.MlsChannelArchiveBridge
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsWorkspaceBridge
 import blue.catbird.mls.WorkspaceBindingStatus
@@ -107,9 +111,28 @@ data class ChannelTranscriptContext(
     val isAdvancingD1: Boolean = false,
     val notificationMode: ChannelNotificationMode? = null,
     val isUpdatingNotificationMode: Boolean = false,
+    val eraState: ChannelEraStateDto? = null,
+    val historyVisibility: ChannelHistoryVisibilityDto? = null,
+    val scrollbackState: ChannelArchiveScrollbackState? = null,
+    val authOutageState: ChannelAuthOutageState? = null,
+    val od1cEnabled: Boolean = false,
+    val spacesUnsupportedError: String? = null,
 ) {
     val effectiveNotificationMode: ChannelNotificationMode
         get() = effectiveChannelNotificationMode(notificationMode, channelMemberCount ?: 0)
+
+    val effectiveHistoryVisibility: ChannelHistoryVisibilityDto
+        get() =
+            historyVisibility
+                ?: scrollbackState?.effectiveHistoryVisibility
+                ?: eraState?.historyVisibility
+                ?: ChannelHistoryVisibilityDto.Shared
+
+    val hasActiveAuthOutage: Boolean
+        get() = hasActiveChannelAuthOutage(authOutageState)
+
+    val authRateLimitRetryAfterSeconds: Int?
+        get() = activeRateLimitRetryAfterSeconds(authOutageState)
 
     val hasD1Warning: Boolean
         get() = (d1Progress?.failedLeaves ?: 0u) > 0u || d1QuarantinedEntries.isNotEmpty()
@@ -186,6 +209,7 @@ data class WorkspaceUiState(
     val activeCreateJoinTab: CreateJoinWorkspaceTab = CreateJoinWorkspaceTab.CREATE,
     val showWorkspaceSettingsSheet: Boolean = false,
     val scaling: ChannelScalingUiState = ChannelScalingUiState(),
+    val archiveAndOd1c: ChannelArchiveAndOd1cUiState = ChannelArchiveAndOd1cUiState(),
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
 ) {
@@ -235,10 +259,15 @@ data class CreateChannelForm(
     val categoryRkey: String? = null,
     val postPolicy: ChannelPostPolicy = ChannelPostPolicy.ALL_MEMBERS,
     val historyPolicy: ChannelHistoryPolicy = ChannelHistoryPolicy.SHARED,
+    val historyVisibility: ChannelHistoryVisibilityDto? = null,
     val unlisted: Boolean = false,
     val allowedRoles: List<String> = emptyList(),
     val approvalRequired: Boolean? = null,
-)
+) {
+    fun effectiveHistoryVisibility(): ChannelHistoryVisibilityDto =
+        historyVisibility
+            ?: MlsChannelArchiveBridge.fromChannelHistoryPolicy(historyPolicy, rollingDays = null)
+}
 
 /** Partitions [workspace] channels into ordered category sections plus an uncategorized tail. */
 fun groupChannelsByCategory(

@@ -291,6 +291,14 @@ class MlsSdkManager private constructor(
     private val _workspaceChannelIdsFlow = MutableStateFlow<Set<String>>(emptySet())
     val workspaceChannelIdsFlow: StateFlow<Set<String>> = _workspaceChannelIdsFlow.asStateFlow()
 
+    private val _od1cEnforcementEnabledFlow = MutableStateFlow(false)
+    val od1cEnforcementEnabledFlow: StateFlow<Boolean> = _od1cEnforcementEnabledFlow.asStateFlow()
+
+    private val _channelAuthOutageByConversationFlow =
+        MutableStateFlow<Map<String, ChannelAuthOutageState>>(emptyMap())
+    val channelAuthOutageByConversationFlow: StateFlow<Map<String, ChannelAuthOutageState>> =
+        _channelAuthOutageByConversationFlow.asStateFlow()
+
     private val _mlsEnabledFlow = MutableStateFlow(mlsOptInReader())
     val mlsEnabledFlow: StateFlow<Boolean> = _mlsEnabledFlow.asStateFlow()
 
@@ -1210,6 +1218,8 @@ class MlsSdkManager private constructor(
         _workspacesFlow.value = emptyList()
         _joinedGroupsWithoutChannelsFlow.value = emptyList()
         _workspaceChannelIdsFlow.value = emptySet()
+        _od1cEnforcementEnabledFlow.value = false
+        _channelAuthOutageByConversationFlow.value = emptyMap()
         _localBlockedDidsFlow.value = emptySet()
         messageReads.clear()
         latestControlSeqByConvo.clear()
@@ -1838,7 +1848,17 @@ class MlsSdkManager private constructor(
                 ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val did = activeDid ?: sessionDidProvider() ?: ""
         val msgId = UUID.randomUUID().toString().lowercase()
-        val row = client.sendMessage(conversationId, msgId, plaintextJson)
+        val isChannel = isWorkspaceChannel(conversationId)
+        val row =
+            runCatching { client.sendMessage(conversationId, msgId, plaintextJson) }
+                .onFailure {
+                    if (isChannel) {
+                        refreshChannelAuthOutageStateQuietly(conversationId)
+                    }
+                }.getOrThrow()
+        if (isChannel) {
+            refreshChannelAuthOutageStateQuietly(conversationId)
+        }
         val entity = MessageEntity.fromSdkRow(row, did)
         getMessagesSnapshot(conversationId)
         refreshConversations()
@@ -3495,7 +3515,12 @@ class MlsSdkManager private constructor(
 
     fun createChannel(input: CreateChannelInput): ChannelRecordDto {
         requirePersonalSessionGuard()
-        val channel = requireWorkspaceClient().createChannel(input)
+        val created = requireWorkspaceClient().createChannel(input)
+        val channel =
+            MlsOd1cBridge.stripStaticInviteSecretFromRecord(
+                channel = created,
+                od1cEnabled = _od1cEnforcementEnabledFlow.value,
+            )
         _workspacesFlow.update { list ->
             list.map { ws ->
                 if (canonicalDidEquals(ws.groupDid, input.groupDid)) {
@@ -3519,7 +3544,12 @@ class MlsSdkManager private constructor(
     }
 
     fun updateChannelCategory(input: UpdateChannelCategoryInput): ChannelRecordDto {
-        val updated = requireWorkspaceClient().updateChannelCategory(input)
+        val rawUpdated = requireWorkspaceClient().updateChannelCategory(input)
+        val updated =
+            MlsOd1cBridge.stripStaticInviteSecretFromRecord(
+                channel = rawUpdated,
+                od1cEnabled = _od1cEnforcementEnabledFlow.value,
+            )
         _workspacesFlow.update { list ->
             list.map { ws ->
                 if (canonicalDidEquals(ws.groupDid, input.groupDid)) {
@@ -3797,6 +3827,273 @@ class MlsSdkManager private constructor(
     fun autoRotateChannelInviteLinksIfNeeded(conversationId: String): List<InviteLinkInfo> {
         requirePersonalSessionGuard()
         return requireActiveClient().autoRotateChannelInviteLinksIfNeeded(conversationId)
+    }
+
+    // -- Wave 3 Partridge v2 Channel Archives (`Spec §7`, `§11 Phase 3`) --
+
+    fun getChannelEraState(conversationId: String): ChannelEraStateDto = requireActiveClient().getChannelEraState(conversationId)
+
+    fun setChannelHistoryVisibility(
+        conversationId: String,
+        visibility: ChannelHistoryVisibilityDto,
+    ): ChannelEraStateDto {
+        requirePersonalSessionGuard()
+        return requireActiveClient().setChannelHistoryVisibility(conversationId, visibility)
+    }
+
+    fun getChannelHistoryVisibility(conversationId: String): ChannelHistoryVisibilityDto =
+        requireActiveClient().getChannelHistoryVisibility(conversationId)
+
+    fun setChannelArchiveIndexerConfig(
+        conversationId: String,
+        archiveIndexerDid: String?,
+        archiveIndexerEndpoint: String?,
+    ) {
+        requireActiveClient().setChannelArchiveIndexerConfig(
+            conversationId = conversationId,
+            archiveIndexerDid = archiveIndexerDid,
+            archiveIndexerEndpoint = archiveIndexerEndpoint,
+        )
+    }
+
+    fun getChannelArchiveIndexerConfig(conversationId: String): ChannelArchiveIndexerConfig =
+        requireActiveClient().getChannelArchiveIndexerConfig(conversationId)
+
+    fun requestChannelEraRoll(conversationId: String): ChannelEraStateDto {
+        requirePersonalSessionGuard()
+        return requireActiveClient().requestChannelEraRoll(conversationId)
+    }
+
+    fun getChannelArchiveToken(
+        conversationId: String,
+        generation: ULong,
+        archiveIndexerDid: String? = null,
+    ): CachedChannelArchiveToken =
+        requireActiveClient().getChannelArchiveToken(
+            conversationId = conversationId,
+            generation = generation,
+            archiveIndexerDid = archiveIndexerDid,
+        )
+
+    fun flushChannelArchiveV2(conversationId: String): ChannelArchiveFlushReport =
+        requireActiveClient().flushChannelArchiveV2(conversationId)
+
+    fun flushChannelKeyringToMailbox(
+        conversationId: String,
+        force: Boolean = false,
+    ): UInt = requireActiveClient().flushChannelKeyringToMailbox(conversationId, force)
+
+    fun restoreChannelKeyringFromMailbox(conversationId: String): UInt =
+        requireActiveClient().restoreChannelKeyringFromMailbox(conversationId)
+
+    fun fetchChannelScrollbackPage(
+        conversationId: String,
+        beforeSeq: ULong? = null,
+        afterSeq: ULong? = null,
+        eraId: ULong? = null,
+        limit: UInt? = MlsChannelArchiveBridge.CHANNEL_SCROLLBACK_PAGE_LIMIT,
+    ): ChannelScrollbackPage =
+        requireActiveClient().fetchChannelScrollbackPage(
+            conversationId = conversationId,
+            beforeSeq = beforeSeq,
+            afterSeq = afterSeq,
+            eraId = eraId,
+            limit = limit,
+        )
+
+    fun verifyPartridgeV2GoldenVectors(vectorsJson: String): PartridgeV2GoldenVectorReport =
+        MlsWave34UniFfiHelpers.verifyPartridgeV2GoldenVectors(vectorsJson)
+
+    // -- Wave 4 OD-1C Server-Side Delegation-Token Enforcement (`Spec §5.2–§5.5`, `§11 Phase 4`) --
+
+    fun setOd1cEnforcementEnabled(enabled: Boolean) {
+        requirePersonalSessionGuard()
+        requireActiveClient().setOd1cEnforcementEnabled(enabled)
+        runCatching { workspaceClientOrNull()?.setOd1cEnforcement(enabled) }
+            .onFailure { Timber.w(it, "Failed to mirror OD-1C flag to WorkspaceClient") }
+        _od1cEnforcementEnabledFlow.value = enabled
+        if (enabled) {
+            _workspacesFlow.update { list ->
+                list.map { ws ->
+                    ws.copy(
+                        channels =
+                            ws.channels.map { ch ->
+                                MlsOd1cBridge.stripStaticInviteSecretFromRecord(ch, od1cEnabled = true)
+                            },
+                    )
+                }
+            }
+        }
+    }
+
+    fun isOd1cEnforcementEnabled(): Boolean {
+        val enabled =
+            clientOrNull()?.let { client ->
+                runCatching { client.isOd1cEnforcementEnabled() }.getOrNull()
+            } ?: workspaceClientOrNull()?.let { wsClient ->
+                runCatching { wsClient.isOd1cEnforcementEnabled() }.getOrNull()
+            } ?: _od1cEnforcementEnabledFlow.value
+        _od1cEnforcementEnabledFlow.value = enabled
+        return enabled
+    }
+
+    fun setChannelOd1cEnabled(
+        conversationId: String,
+        enabled: Boolean,
+    ) {
+        requirePersonalSessionGuard()
+        requireActiveClient().setChannelOd1cEnabled(conversationId, enabled)
+    }
+
+    fun isChannelOd1cEnabled(conversationId: String): Boolean = requireActiveClient().isChannelOd1cEnabled(conversationId)
+
+    fun setWorkspaceBinding(
+        conversationId: String,
+        binding: WorkspaceBinding,
+    ): SetWorkspaceBindingResult {
+        requirePersonalSessionGuard()
+        val result = requireActiveClient().setWorkspaceBinding(conversationId, binding)
+        refreshConversations()
+        return result
+    }
+
+    fun joinChannelWithDelegation(input: JoinChannelOd1cInput): RedeemInviteLinkResult {
+        requirePersonalSessionGuard()
+        val result = requireActiveClient().joinChannelWithDelegation(input)
+        if (result.outcome != RedeemInviteLinkOutcomeDto.JOIN_REQUESTED) {
+            _workspaceChannelIdsFlow.update { it + input.conversationId }
+            refreshConversations()
+        }
+        refreshChannelAuthOutageStateQuietly(input.conversationId)
+        return result
+    }
+
+    fun stripChannelInviteSecret(
+        groupDid: String,
+        hostOrigin: String,
+        hostDid: String,
+        channelSpaceUri: String,
+        channelRkey: String,
+    ): ChannelRecordDto {
+        requirePersonalSessionGuard()
+        val stripped =
+            requireWorkspaceClient().stripChannelInviteSecret(
+                groupDid = groupDid,
+                hostOrigin = hostOrigin,
+                hostDid = hostDid,
+                channelSpaceUri = channelSpaceUri,
+                channelRkey = channelRkey,
+            )
+        _workspacesFlow.update { list ->
+            list.map { ws ->
+                if (canonicalDidEquals(ws.groupDid, groupDid)) {
+                    ws.copy(
+                        channels =
+                            ws.channels
+                                .map { ch ->
+                                    if (ch.rkey == stripped.rkey && ch.spaceUri == stripped.spaceUri) stripped else ch
+                                }.sortedBy { it.order },
+                    )
+                } else {
+                    ws
+                }
+            }
+        }
+        return stripped
+    }
+
+    fun mintChannelDelegationToken(
+        channelSpaceUri: String,
+        groupDid: String,
+    ): String {
+        requirePersonalSessionGuard()
+        return requireActiveClient().mintChannelDelegationToken(channelSpaceUri, groupDid)
+    }
+
+    fun tryAcquireDelegationRefreshSlot(
+        channelSpaceUri: String,
+        groupDid: String,
+        holderId: String,
+        slotTtlMs: Long? = null,
+    ): DelegationRefreshSlotAcquisition =
+        requireActiveClient().tryAcquireDelegationRefreshSlot(
+            channelSpaceUri = channelSpaceUri,
+            groupDid = groupDid,
+            holderId = holderId,
+            slotTtlMs = slotTtlMs,
+        )
+
+    fun releaseDelegationRefreshSlot(
+        channelSpaceUri: String,
+        holderId: String,
+    ) {
+        requireActiveClient().releaseDelegationRefreshSlot(channelSpaceUri, holderId)
+    }
+
+    fun recordDelegationLease(
+        channelSpaceUri: String,
+        groupDid: String,
+        leaseTtlMs: Long? = null,
+    ): ChannelDelegationLeaseRecord =
+        requireActiveClient().recordDelegationLease(
+            channelSpaceUri = channelSpaceUri,
+            groupDid = groupDid,
+            leaseTtlMs = leaseTtlMs,
+        )
+
+    fun getChannelDelegationLease(channelSpaceUri: String): ChannelDelegationLeaseRecord? =
+        requireActiveClient().getChannelDelegationLease(channelSpaceUri)
+
+    fun getSpaceAuthOutageState(channelSpaceUri: String): ChannelAuthOutageState =
+        requireActiveClient().getSpaceAuthOutageState(channelSpaceUri)
+
+    fun getChannelAuthOutageState(conversationId: String): ChannelAuthOutageState {
+        val state = requireActiveClient().getChannelAuthOutageState(conversationId)
+        updateChannelAuthOutageFlow(conversationId, state)
+        return state
+    }
+
+    fun listActiveChannelAuthOutages(): List<ChannelAuthOutageState> = requireActiveClient().listActiveChannelAuthOutages()
+
+    fun delegationTokenAudience(groupDid: String): String = MlsWave34UniFfiHelpers.delegationTokenAudience(groupDid)
+
+    fun channelSpaceGroupDid(channelSpaceUri: String): String = MlsWave34UniFfiHelpers.channelSpaceGroupDid(channelSpaceUri)
+
+    fun isLegacyPdsSpacesUnsupported(
+        status: UShort,
+        body: ByteArray,
+    ): Boolean = MlsWave34UniFfiHelpers.isLegacyPdsSpacesUnsupported(status, body)
+
+    fun computeChannelAuthOutageState(
+        lease: ChannelDelegationLeaseRecord?,
+        nowMs: Long,
+    ): ChannelAuthOutageState = MlsWave34UniFfiHelpers.computeChannelAuthOutageState(lease, nowMs)
+
+    fun evaluateDelegationRefreshSlot(
+        existing: ChannelDelegationLeaseRecord?,
+        holderId: String,
+        nowMs: Long,
+        slotTtlMs: Long,
+    ): DelegationRefreshSlotAcquisition = MlsWave34UniFfiHelpers.evaluateDelegationRefreshSlot(existing, holderId, nowMs, slotTtlMs)
+
+    private fun refreshChannelAuthOutageStateQuietly(conversationId: String) {
+        val client = clientOrNull() ?: return
+        runCatching { client.getChannelAuthOutageState(conversationId) }
+            .onSuccess { state -> updateChannelAuthOutageFlow(conversationId, state) }
+            .onFailure { Timber.d(it, "Channel auth outage status lookup skipped for %s", conversationId) }
+    }
+
+    private fun updateChannelAuthOutageFlow(
+        conversationId: String,
+        state: ChannelAuthOutageState,
+    ) {
+        _channelAuthOutageByConversationFlow.update { current ->
+            if (state.active || (state.retryAfterSeconds ?: 0uL) > 0uL) {
+                current + (conversationId to state)
+            } else {
+                current - conversationId
+            }
+        }
     }
 
     private fun updateWorkspacesCache(workspaces: List<WorkspaceSummary>) {

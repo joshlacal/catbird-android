@@ -24,6 +24,7 @@ import blue.catbird.feature.chat.voice.VoiceMessagePlayer
 import blue.catbird.feature.chat.voice.VoicePlaybackState
 import blue.catbird.feature.chat.voice.sendVoiceMessageResult
 import blue.catbird.feature.chat.workspaces.ChannelTranscriptContext
+import blue.catbird.feature.chat.workspaces.mergeLiveAndArchivedChannelMessages
 import blue.catbird.mls.ConversationSecurityNotice
 import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSBlobCrypto
@@ -36,6 +37,7 @@ import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.MLSReplyRef
 import blue.catbird.mls.MlsException
 import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.MlsOd1cBridge
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.ParsedMlsMessage
@@ -316,27 +318,46 @@ class ConversationDetailViewModel
                     mlsSdkManager.localBlockedDidsFlow.onStart { emit(emptySet()) },
                     channelContextFlow,
                 ) { (items, observedIds), localBlockedDids, activeChannelCtx ->
-                    val isChannel = activeChannelCtx != null || mlsSdkManager.isWorkspaceChannel(conversationId)
-                    val annotated =
-                        if (!isChannel || localBlockedDids.isEmpty()) {
-                            items
-                        } else {
-                            items.map { item ->
-                                val senderCanonical = MlsSdkManager.normalizeAccountDid(item.senderDid)
-                                val collapsed = !item.isSystem && !item.isOwn && senderCanonical in localBlockedDids
-                                if (collapsed != item.collapsedByLocalBlock) {
-                                    item.copy(collapsedByLocalBlock = collapsed)
-                                } else {
-                                    item
-                                }
-                            }
-                        }
-                    annotated to observedIds
+                    annotateChannelTimelineItems(items, localBlockedDids, activeChannelCtx, userDid) to observedIds
                 }.flowOn(ioDispatcher)
                     .collect { (items, observedIds) ->
                         pruneReconciledPendingSends(observedIds)
                         _uiState.update { it.copy(messages = items, isLoading = false) }
                     }
+            }
+        }
+
+        private fun annotateChannelTimelineItems(
+            items: List<ChatMessageItem>,
+            localBlockedDids: Set<String>,
+            activeChannelCtx: ChannelTranscriptContext?,
+            userDid: String,
+        ): List<ChatMessageItem> {
+            val isChannel = activeChannelCtx != null || mlsSdkManager.isWorkspaceChannel(conversationId)
+            val archivedMessages = activeChannelCtx?.scrollbackState?.archivedMessages.orEmpty()
+            val mergedItems =
+                if (isChannel && archivedMessages.isNotEmpty()) {
+                    mergeLiveAndArchivedChannelMessages(
+                        liveItems = items,
+                        archivedMessages = archivedMessages,
+                        currentUserDid = userDid,
+                        senderNames = senderNames,
+                    )
+                } else {
+                    items
+                }
+            return if (!isChannel || localBlockedDids.isEmpty()) {
+                mergedItems
+            } else {
+                mergedItems.map { item ->
+                    val senderCanonical = MlsSdkManager.normalizeAccountDid(item.senderDid)
+                    val collapsed = !item.isSystem && !item.isOwn && senderCanonical in localBlockedDids
+                    if (collapsed != item.collapsedByLocalBlock) {
+                        item.copy(collapsedByLocalBlock = collapsed)
+                    } else {
+                        item
+                    }
+                }
             }
         }
 
@@ -1201,6 +1222,7 @@ private data class ConversationHeaderInfo(
 )
 
 private fun cleanErrorMessageImpl(e: Throwable): String {
+    MlsOd1cBridge.userMessageForOd1cError(e)?.let { return it }
     val raw =
         when (e) {
             is MlsFfiPanicException -> "Secure messaging engine error"
@@ -1353,6 +1375,7 @@ internal fun groupReactionsByEmoji(
 }
 
 private fun userFriendlySendError(e: Throwable): String {
+    MlsOd1cBridge.userMessageForOd1cError(e)?.let { return it }
     val body = e.message.orEmpty()
     return when {
         MlsSdkManager.isPendingDeviceAccessMessage(body) ->

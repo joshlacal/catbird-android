@@ -4,6 +4,7 @@ import blue.catbird.data.auth.SessionData
 import blue.catbird.mls.ChannelRecordDto
 import blue.catbird.mls.CreateWorkspaceInput
 import blue.catbird.mls.MemberRole
+import blue.catbird.mls.MlsChannelArchiveBridge
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.MlsSessionRouting
 import blue.catbird.mls.MlsWorkspaceBridge
@@ -195,6 +196,15 @@ internal fun buildChannelTranscriptContext(
     val rosterState = state.scaling.rosterByConversationId[conversationId]
     val effectiveMemberCount = rosterState?.memberCount?.takeIf { it > 0 } ?: matchedWorkspace.memberCount.toInt()
     val effectiveLeafCount = rosterState?.leafCount?.takeIf { it > 0 }
+    val recordVisibility = MlsChannelArchiveBridge.fromChannelRecord(channel)
+    val archiveState =
+        state.archiveAndOd1c.archiveByConversationId[conversationId]
+            ?: ChannelArchiveScrollbackState(
+                conversationId = conversationId,
+                historyVisibility = recordVisibility,
+            )
+    val effectiveVisibility =
+        archiveState.historyVisibility ?: archiveState.eraState?.historyVisibility ?: recordVisibility
 
     return ChannelTranscriptContext(
         conversationId = conversationId,
@@ -224,5 +234,11 @@ internal fun buildChannelTranscriptContext(
         isAdvancingD1 = conversationId in state.scaling.advancingD1ConversationIds,
         notificationMode = state.scaling.notificationModeByConversationId[conversationId],
         isUpdatingNotificationMode = conversationId in state.scaling.updatingNotificationModeIds,
+        eraState = archiveState.eraState,
+        historyVisibility = effectiveVisibility,
+        scrollbackState = archiveState,
+        authOutageState = state.archiveAndOd1c.authOutageByConversationId[conversationId],
+        od1cEnabled = state.archiveAndOd1c.od1cEnforcementEnabled,
+        spacesUnsupportedError = state.archiveAndOd1c.spacesUnsupportedError,
     )
 }
