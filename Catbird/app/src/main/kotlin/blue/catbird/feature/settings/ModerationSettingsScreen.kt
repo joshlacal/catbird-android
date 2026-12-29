@@ -288,12 +288,12 @@ private fun ModerationAccountList(
 
     val listState = rememberLazyListState()
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, profiles.size) {
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
             val totalItems = layoutInfo.totalItemsCount
             val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            lastVisibleItem >= totalItems - 5
+            totalItems > 0 && lastVisibleItem >= totalItems - 5
         }.collect { shouldLoadMore ->
             if (shouldLoadMore && !isLoadingMore) {
                 onLoadMore()

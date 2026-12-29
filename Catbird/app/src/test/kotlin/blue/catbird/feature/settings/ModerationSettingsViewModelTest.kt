@@ -566,4 +566,78 @@ class ModerationSettingsViewModelTest {
             assertEquals(ShadowUri.Pending, profileShadowManager.shadow(profile4.did)?.blockingUri)
             assertEquals("We couldn't fetch this profile to unblock right now. Please try again.", viewModel.uiState.value.error)
         }
+
+    @Test
+    fun `overlapping pages keep unique row keys and repeated cursors terminate pagination`() =
+        runTest {
+            coEvery { moderationRepository.getMutedAccounts(null) } returns
+                Result.success(
+                    ProfilePage(profiles = listOf(profile1, profile2), cursor = "muted-cursor-1"),
+                )
+            coEvery { moderationRepository.getMutedAccounts("muted-cursor-1") } returns
+                Result.success(
+                    ProfilePage(profiles = listOf(profile2, profile3), cursor = "muted-cursor-1"),
+                )
+            coEvery { moderationRepository.getBlockedAccounts(null) } returns
+                Result.success(
+                    ProfilePage(profiles = listOf(profile2, profile3), cursor = "blocked-cursor-1"),
+                )
+            coEvery { moderationRepository.getBlockedAccounts("blocked-cursor-1") } returns
+                Result.success(
+                    ProfilePage(profiles = listOf(profile3, profile4), cursor = "blocked-cursor-1"),
+                )
+
+            val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.mutedHasMore)
+            assertTrue(viewModel.uiState.value.blockedHasMore)
+
+            viewModel.loadMoreMuted()
+            viewModel.loadMoreBlocked()
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(listOf(profile1, profile2, profile3), state.mutedProfiles)
+            assertEquals(listOf(profile1.did, profile2.did, profile3.did), state.mutedProfiles.map { it.did })
+            assertFalse(state.mutedHasMore)
+
+            assertEquals(listOf(profile2, profile3, profile4), state.blockedProfiles)
+            assertEquals(listOf(profile2.did, profile3.did, profile4.did), state.blockedProfiles.map { it.did })
+            assertFalse(state.blockedHasMore)
+
+            // Repeated cursor terminated pagination; further loadMore calls are no-ops
+            viewModel.loadMoreMuted()
+            viewModel.loadMoreBlocked()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { moderationRepository.getMutedAccounts("muted-cursor-1") }
+            coVerify(exactly = 1) { moderationRepository.getBlockedAccounts("blocked-cursor-1") }
+        }
+
+    @Test
+    fun `blank cursors terminate pagination on muted and blocked lists`() =
+        runTest {
+            coEvery { moderationRepository.getMutedAccounts(null) } returns
+                Result.success(
+                    ProfilePage(profiles = listOf(profile1), cursor = "   "),
+                )
+            coEvery { moderationRepository.getBlockedAccounts(null) } returns
+                Result.success(
+                    ProfilePage(profiles = listOf(profile2), cursor = ""),
+                )
+
+            val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.mutedHasMore)
+            assertFalse(viewModel.uiState.value.blockedHasMore)
+
+            viewModel.loadMoreMuted()
+            viewModel.loadMoreBlocked()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { moderationRepository.getMutedAccounts(any()) }
+            coVerify(exactly = 1) { moderationRepository.getBlockedAccounts(any()) }
+        }
 }

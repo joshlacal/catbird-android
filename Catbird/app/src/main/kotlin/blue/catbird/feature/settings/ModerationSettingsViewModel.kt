@@ -11,6 +11,8 @@ import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,6 +107,7 @@ class ModerationSettingsViewModel
                             ModerationTab.MUTED -> moderationRepository.getMutedAccounts(cursor)
                             ModerationTab.BLOCKED -> moderationRepository.getBlockedAccounts(cursor)
                         }
+                    currentCoroutineContext().ensureActive()
 
                     result
                         .onSuccess { page ->
@@ -321,17 +324,19 @@ private fun ModerationSettingsUiState.withLoadedPage(
     when (tab) {
         ModerationTab.MUTED ->
             copy(
-                mutedProfiles = if (reset) page.profiles else mutedProfiles + page.profiles,
+                mutedProfiles =
+                    (if (reset) page.profiles else mutedProfiles + page.profiles).distinctBy { it.did },
                 mutedCursor = page.cursor,
-                mutedHasMore = page.cursor != null,
+                mutedHasMore = !page.cursor.isNullOrBlank() && (reset || page.cursor != mutedCursor),
                 isMutedLoading = false,
                 isMutedLoadingMore = false,
             )
         ModerationTab.BLOCKED ->
             copy(
-                blockedProfiles = if (reset) page.profiles else blockedProfiles + page.profiles,
+                blockedProfiles =
+                    (if (reset) page.profiles else blockedProfiles + page.profiles).distinctBy { it.did },
                 blockedCursor = page.cursor,
-                blockedHasMore = page.cursor != null,
+                blockedHasMore = !page.cursor.isNullOrBlank() && (reset || page.cursor != blockedCursor),
                 isBlockedLoading = false,
                 isBlockedLoadingMore = false,
             )
