@@ -913,3 +913,51 @@ class FakeBlueskyConversationRepository : BlueskyConversationRepository {
     if (shouldFail) Result.failure(RuntimeException("Search failed"))
     else Result.success(searchResults)
 }
+
+class ParseDmIsoDateTest {
+    @Test
+    fun `parseDmIsoDate parses UTC Z without fractional seconds`() {
+        val parsed = parseDmIsoDate("2026-01-15T12:30:45Z")
+        assertEquals(BASE_EPOCH_MS, parsed.time)
+    }
+
+    @Test
+    fun `parseDmIsoDate parses UTC Z with variable fractional seconds`() {
+        val millis = parseDmIsoDate("2026-01-15T12:30:45.123Z")
+        assertEquals(BASE_EPOCH_MS + 123L, millis.time)
+
+        val micros = parseDmIsoDate("2026-01-15T12:30:45.123456Z")
+        assertEquals(BASE_EPOCH_MS + 123L, micros.time)
+
+        val nanos = parseDmIsoDate("2026-01-15T12:30:45.123456789Z")
+        assertEquals(BASE_EPOCH_MS + 123L, nanos.time)
+    }
+
+    @Test
+    fun `parseDmIsoDate parses numeric timezone offsets`() {
+        val zeroOffset = parseDmIsoDate("2026-01-15T12:30:45+00:00")
+        assertEquals(BASE_EPOCH_MS, zeroOffset.time)
+
+        val positiveOffset = parseDmIsoDate("2026-01-15T18:00:45.500+05:30")
+        assertEquals(BASE_EPOCH_MS + 500L, positiveOffset.time)
+
+        val negativeOffset = parseDmIsoDate("2026-01-15T05:30:45-07:00")
+        assertEquals(BASE_EPOCH_MS, negativeOffset.time)
+    }
+
+    @Test
+    fun `parseDmIsoDate falls back to current Date for invalid strings`() {
+        val before = System.currentTimeMillis()
+        val invalid = parseDmIsoDate("not-a-timestamp")
+        val blank = parseDmIsoDate("")
+        val after = System.currentTimeMillis()
+
+        assertTrue(invalid.time in before..after)
+        assertTrue(blank.time in before..after)
+    }
+
+    companion object {
+        // 2026-01-15T12:30:45Z in UTC epoch milliseconds
+        private const val BASE_EPOCH_MS = 1_768_480_245_000L
+    }
+}

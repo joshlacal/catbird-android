@@ -3,15 +3,23 @@ package blue.catbird.feature.chat.components
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -154,5 +162,142 @@ class ChatMessageActionsSheetTest {
                 ?.text
                 ?.toString()
         assertEquals("Secret message", copied)
+    }
+
+    @Test
+    fun `more reactions button is shown when canReact is true and hidden when canReact is false`() {
+        var canReact by mutableStateOf(true)
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatMessageActionsSheet(
+                    copyableText = "Hello",
+                    canReact = canReact,
+                    canReply = true,
+                    onDismiss = {},
+                    onReact = {},
+                    onReply = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("More reactions").assertIsDisplayed()
+
+        canReact = false
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription("More reactions").assertDoesNotExist()
+    }
+
+    @Test
+    fun `tapping more reactions opens picker without dismissing and choosing emoji reacts and dismisses`() {
+        var reactedEmoji: String? = null
+        var dismissed = false
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatMessageActionsSheet(
+                    copyableText = "Custom emoji message",
+                    canReact = true,
+                    canReply = true,
+                    onDismiss = { dismissed = true },
+                    onReact = { reactedEmoji = it },
+                    onReply = {},
+                    emojiPickerContent = { onEmojiSelected ->
+                        Button(onClick = { onEmojiSelected("🦄") }) {
+                            Text("Pick unicorn")
+                        }
+                    },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("More reactions").performClick()
+        composeTestRule.waitForIdle()
+
+        assertFalse("Opening emoji picker must not dismiss sheet", dismissed)
+        composeTestRule.onNodeWithText("Pick unicorn").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Back").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Reply").assertDoesNotExist()
+
+        composeTestRule.onNodeWithText("Pick unicorn").performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("🦄", reactedEmoji)
+        assertTrue("Selecting an emoji must dismiss sheet", dismissed)
+    }
+
+    @Test
+    fun `tapping Back in emoji picker returns to quick reactions and action rows`() {
+        var dismissed = false
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatMessageActionsSheet(
+                    copyableText = "Back test message",
+                    canReact = true,
+                    canReply = true,
+                    onDismiss = { dismissed = true },
+                    onReact = {},
+                    onReply = {},
+                    emojiPickerContent = { onEmojiSelected ->
+                        Button(onClick = { onEmojiSelected("🚀") }) {
+                            Text("Pick rocket")
+                        }
+                    },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("More reactions").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Pick rocket").assertIsDisplayed()
+
+        composeTestRule.onNodeWithContentDescription("Back").performClick()
+        composeTestRule.waitForIdle()
+
+        assertFalse("Navigating back from picker must not dismiss sheet", dismissed)
+        composeTestRule.onNodeWithText("Pick rocket").assertDoesNotExist()
+        CHAT_QUICK_REACTIONS.forEach { emoji ->
+            composeTestRule.onNodeWithContentDescription("React with $emoji").assertIsDisplayed()
+        }
+        composeTestRule.onNodeWithContentDescription("More reactions").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Reply").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Copy text").assertIsDisplayed()
+    }
+
+    @Test
+    fun `quick reactions with more reactions button keeps 48dp targets and 8dp gutters at narrow width`() {
+        var pickerOpened = false
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatQuickReactions(
+                    onReact = {},
+                    modifier = Modifier.width(250.dp),
+                    onOpenEmojiPicker = { pickerOpened = true },
+                )
+            }
+        }
+
+        val descriptions = CHAT_QUICK_REACTIONS.map { "React with $it" } + "More reactions"
+        val bounds =
+            descriptions.map { description ->
+                val node = composeTestRule.onNodeWithContentDescription(description)
+                node.assertIsDisplayed()
+                node.getUnclippedBoundsInRoot()
+            }
+        assertTrue(bounds.all { it.width >= 47.5.dp && it.height >= 47.5.dp })
+        bounds.forEachIndexed { index, target ->
+            bounds.drop(index + 1).forEach { next ->
+                assertTrue(
+                    next.left >= target.right + 7.5.dp ||
+                        target.left >= next.right + 7.5.dp ||
+                        next.top >= target.bottom + 7.5.dp,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithContentDescription("More reactions").performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(pickerOpened)
     }
 }
