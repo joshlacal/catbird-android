@@ -232,6 +232,34 @@ val LocalCatbirdMaterials =
         catbirdMaterialsFor(CatbirdLightScheme, LightCatbirdBorders, isTrueBlack = false)
     }
 
+/** Convenience composable accessors for Catbird brand theme extensions. */
+object CatbirdThemeTokens {
+    val borders: CatbirdBorders
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCatbirdBorders.current
+
+    val materials: CatbirdMaterials
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCatbirdMaterials.current
+
+    val semanticColors: CatbirdSemanticColors
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalCatbirdSemanticColors.current
+
+    val accentColor: AccentColor
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalAccentColor.current
+
+    val darkThemeMode: DarkThemeMode
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalDarkThemeMode.current
+}
+
 private val LocalLinkColor = staticCompositionLocalOf { BrandConstants.CatbirdAccentText }
 
 @Composable

@@ -337,6 +337,18 @@ class SettingsRepository(
         get() = prefs.getBoolean(KEY_NOTIFY_DMS, true)
         set(value) = prefs.edit { putBoolean(KEY_NOTIFY_DMS, value) }
 
+    fun observeNotifyLikes(): Flow<Boolean> = observeKey(KEY_NOTIFY_LIKES) { notifyLikes }
+
+    fun observeNotifyReposts(): Flow<Boolean> = observeKey(KEY_NOTIFY_REPOSTS) { notifyReposts }
+
+    fun observeNotifyFollows(): Flow<Boolean> = observeKey(KEY_NOTIFY_FOLLOWS) { notifyFollows }
+
+    fun observeNotifyMentions(): Flow<Boolean> = observeKey(KEY_NOTIFY_MENTIONS) { notifyMentions }
+
+    fun observeNotifyReplies(): Flow<Boolean> = observeKey(KEY_NOTIFY_REPLIES) { notifyReplies }
+
+    fun observeNotifyQuotes(): Flow<Boolean> = observeKey(KEY_NOTIFY_QUOTES) { notifyQuotes }
+
     fun observeNotifyDirectMessages(): Flow<Boolean> = observeKey(KEY_NOTIFY_DMS) { notifyDirectMessages }
 
     val mlsPushTokenTerminalFailureNotice: MLSPushTokenTerminalFailureNotice?
