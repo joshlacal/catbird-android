@@ -30,12 +30,15 @@ import gzip
 import hashlib
 import io
 import json
+import math
 import os
 import shutil
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -45,6 +48,11 @@ DEFAULT_JNILIBS = MODULE_DIR / "src" / "main" / "jniLibs"
 DEFAULT_REPO = "joshlacal/catbird-android"
 LIB_NAME = "libcatbird_mls.so"
 CHUNK = 1 << 20
+GITHUB_AUTH_HOSTS = frozenset({"github.com", "api.github.com"})
+DOWNLOAD_TIMEOUT_SECONDS = 120
+DOWNLOAD_MAX_ATTEMPTS = 4
+DOWNLOAD_BACKOFF_BASE_SECONDS = 1.0
+DOWNLOAD_MAX_RETRY_AFTER_SECONDS = 60.0
 
 
 class BundleError(Exception):
@@ -152,20 +160,123 @@ def extract_verified(archive, expected, dest):
         raise BundleError("bundle does not match the manifest: " + "; ".join(failures))
 
 
-def download(url, dest, limit):
-    request = urllib.request.Request(url, headers={"User-Agent": "catbird-android-ci"})
-    try:
-        with urllib.request.urlopen(request, timeout=120) as response, open(dest, "wb") as out:
-            total = 0
-            for block in iter(lambda: response.read(CHUNK), b""):
-                total += len(block)
-                if total > limit:
-                    raise BundleError(f"download exceeds {limit} bytes; refusing {url}")
-                out.write(block)
-    except urllib.error.HTTPError as exc:
-        raise BundleError(f"HTTP {exc.code} fetching {url}") from exc
-    except (urllib.error.URLError, OSError) as exc:
-        raise BundleError(f"cannot fetch {url}: {exc}") from exc
+def _github_token():
+    """Return a non-blank GitHub token from GITHUB_TOKEN or GH_TOKEN, if set."""
+    for name in ("GITHUB_TOKEN", "GH_TOKEN"):
+        value = os.environ.get(name)
+        if value is not None:
+            token = value.strip()
+            if token:
+                return token
+    return None
+
+
+def _should_attach_github_auth(url):
+    parsed = urllib.parse.urlsplit(url)
+    return parsed.scheme.lower() == "https" and (parsed.hostname or "").lower() in GITHUB_AUTH_HOSTS
+
+
+class _CrossHostAuthStrippingRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Strip Authorization when redirecting to a different host, port, or non-HTTPS URL."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if redirected is None:
+            return None
+        src = urllib.parse.urlsplit(req.full_url)
+        dst = urllib.parse.urlsplit(redirected.full_url)
+        src_host = (src.hostname or "").lower()
+        dst_host = (dst.hostname or "").lower()
+        if dst.scheme.lower() != "https" or dst_host != src_host or dst.port != src.port:
+            for key in [k for k in redirected.headers if k.lower() == "authorization"]:
+                redirected.remove_header(key)
+            for key in [k for k in redirected.unredirected_hdrs if k.lower() == "authorization"]:
+                redirected.remove_header(key)
+        return redirected
+
+
+def _is_retryable_http_status(code):
+    return code == 429 or 500 <= code < 600
+
+
+def _retry_delay(
+    attempt,
+    retry_after=None,
+    backoff_base=DOWNLOAD_BACKOFF_BASE_SECONDS,
+    max_retry_after=DOWNLOAD_MAX_RETRY_AFTER_SECONDS,
+):
+    if retry_after is not None:
+        try:
+            parsed = float(str(retry_after).strip())
+        except ValueError:
+            parsed = None
+        if parsed is not None and math.isfinite(parsed) and parsed >= 0:
+            return min(parsed, max_retry_after)
+    return backoff_base * (2 ** (attempt - 1))
+
+
+def download(
+    url,
+    dest,
+    limit,
+    *,
+    max_attempts=DOWNLOAD_MAX_ATTEMPTS,
+    backoff_base=DOWNLOAD_BACKOFF_BASE_SECONDS,
+    opener=None,
+    sleep=None,
+):
+    if max_attempts < 1:
+        raise ValueError("max_attempts must be >= 1")
+    headers = {"User-Agent": "catbird-android-ci"}
+    token = _github_token()
+    if token and _should_attach_github_auth(url):
+        headers["Authorization"] = f"Bearer {token}"
+
+    active_opener = (
+        opener if opener is not None else urllib.request.build_opener(_CrossHostAuthStrippingRedirectHandler())
+    )
+    sleep_fn = time.sleep if sleep is None else sleep
+
+    for attempt in range(1, max_attempts + 1):
+        request = urllib.request.Request(url, headers=dict(headers))
+        try:
+            with active_opener.open(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response, open(dest, "wb") as out:
+                total = 0
+                for block in iter(lambda: response.read(CHUNK), b""):
+                    total += len(block)
+                    if total > limit:
+                        raise BundleError(f"download exceeds {limit} bytes; refusing {url}")
+                    out.write(block)
+            return
+        except BundleError:
+            Path(dest).unlink(missing_ok=True)
+            raise
+        except urllib.error.HTTPError as exc:
+            retry_after = exc.headers.get("Retry-After") if exc.headers is not None else None
+            try:
+                exc.close()
+            except Exception:
+                pass
+            if not _is_retryable_http_status(exc.code) or attempt == max_attempts:
+                Path(dest).unlink(missing_ok=True)
+                raise BundleError(f"HTTP {exc.code} fetching {url}") from exc
+            delay = _retry_delay(attempt, retry_after=retry_after, backoff_base=backoff_base)
+            print(
+                f"mls_jni_bundle: HTTP {exc.code} fetching {url} "
+                f"(attempt {attempt}/{max_attempts}); retrying in {delay:g}s",
+                file=sys.stderr,
+            )
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if attempt == max_attempts:
+                Path(dest).unlink(missing_ok=True)
+                raise BundleError(f"cannot fetch {url}: {exc}") from exc
+            delay = _retry_delay(attempt, backoff_base=backoff_base)
+            print(
+                f"mls_jni_bundle: transient error fetching {url}: {exc} "
+                f"(attempt {attempt}/{max_attempts}); retrying in {delay:g}s",
+                file=sys.stderr,
+            )
+        sleep_fn(delay)
 
 
 def install(staged, jnilibs, expected):

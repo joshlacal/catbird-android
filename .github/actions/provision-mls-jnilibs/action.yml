@@ -30,4 +30,6 @@ runs:
     - name: Fetch and verify MLS JNI bundle
       shell: bash
       working-directory: ${{ inputs.catbird-dir }}/mlsffi
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
       run: python3 mls_jni_bundle.py fetch
