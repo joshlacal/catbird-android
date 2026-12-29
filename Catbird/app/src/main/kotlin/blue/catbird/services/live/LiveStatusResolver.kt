@@ -31,6 +31,15 @@ class LiveStatusResolver(
     fun resolve(
         actorDid: String,
         status: LiveStatus?,
+        filtered: Boolean,
+    ): ResolvedLiveStatus {
+        if (filtered) return ResolvedLiveStatus.NOT_LIVE
+        return resolve(actorDid = actorDid, status = status, moderation = null)
+    }
+
+    fun resolve(
+        actorDid: String,
+        status: LiveStatus?,
         moderation: ModerationDecision?,
     ): ResolvedLiveStatus {
         if (status == null) return ResolvedLiveStatus.NOT_LIVE

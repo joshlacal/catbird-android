@@ -8,11 +8,13 @@ import blue.catbird.domain.model.AuthorModerationState
 import blue.catbird.domain.model.FacetFeature
 import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.FeedReplyRef
 import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.domain.model.toDomainModel
 import blue.catbird.petrel.generated.AppBskyActorDefsProfileViewBasic
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -52,7 +54,10 @@ fun AppBskyFeedDefsPostView.toFeedPost(
                     AuthorModerationState()
                 },
             reason = null,
-            reply = null,
+            reply = parseRecordReplyRef(record),
+            threadMuted = viewer?.threadMuted == true,
+            langs = parseRecordLangs(record),
+            isPinned = viewer?.pinned == true,
             facets = postFacets(),
             recordTags = parseRecordTags(record),
             createdAt = (record.jsonObject["createdAt"] as? JsonPrimitive)?.contentOrNull,
@@ -92,3 +97,32 @@ internal fun stickerProjection(value: JsonElement): FeedEmbed.Sticker? {
         ?.takeIf { validBluemojiAlias(it) && (type == MOJI_STICKER || type == "$MOJI_STICKER#view") }
         ?.let { FeedEmbed.Sticker(it, BluemojiClaim.fromSticker(embed)) }
 }
+
+internal fun parseRecordReplyRef(record: JsonElement?): FeedReplyRef? {
+    val replyObj = (record as? JsonObject)?.get("reply") as? JsonObject ?: return null
+    val parentUri =
+        ((replyObj["parent"] as? JsonObject)?.get("uri") as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            ?.takeIf { it.isNotBlank() }
+    val rootUri =
+        ((replyObj["root"] as? JsonObject)?.get("uri") as? JsonPrimitive)
+            ?.takeIf { it.isString }
+            ?.content
+            ?.takeIf { it.isNotBlank() }
+    return if (parentUri == null && rootUri == null) {
+        null
+    } else {
+        FeedReplyRef(
+            parentAuthor = null,
+            rootAuthor = null,
+            parentUri = parentUri,
+            rootUri = rootUri,
+        )
+    }
+}
+
+internal fun parseRecordLangs(record: JsonElement?): List<String> =
+    ((record as? JsonObject)?.get("langs") as? JsonArray).orEmpty().mapNotNull {
+        (it as? JsonPrimitive)?.takeIf { lang -> lang.isString }?.contentOrNull?.takeIf { lang -> lang.isNotBlank() }
+    }

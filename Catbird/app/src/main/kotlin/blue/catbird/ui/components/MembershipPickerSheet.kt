@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,11 +33,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import blue.catbird.R
+
+internal const val MEMBERSHIP_PICKER_LOADING_MORE_TAG = "membership_picker_loading_more"
 
 /**
  * Body of the "Add to Lists" / "Add to Starter Packs" bottom sheets: title row with a create
@@ -54,6 +60,7 @@ fun <T> MembershipPickerSheetContent(
     contentPadding: PaddingValues,
     createIconSpacing: Dp,
     emptyContent: @Composable BoxScope.() -> Unit,
+    onLoadMore: () -> Unit = {},
     rowContent: @Composable (MembershipPickerRow<T>) -> Unit,
 ) {
     Column(
@@ -91,7 +98,14 @@ fun <T> MembershipPickerSheetContent(
             )
         }
 
-        if (uiState.isLoading && uiState.rows.isEmpty()) {
+        val canContinue = uiState.hasMore && uiState.cursor != null
+        val showContinueButton =
+            canContinue &&
+                (uiState.error != null || uiState.rows.isEmpty()) &&
+                !uiState.isLoading &&
+                !uiState.isLoadingMore
+
+        if ((uiState.isLoading || uiState.isLoadingMore) && uiState.rows.isEmpty()) {
             Box(
                 modifier =
                     Modifier
@@ -101,7 +115,7 @@ fun <T> MembershipPickerSheetContent(
             ) {
                 CircularProgressIndicator()
             }
-        } else if (uiState.rows.isEmpty()) {
+        } else if (uiState.rows.isEmpty() && !canContinue) {
             Box(
                 modifier =
                     Modifier
@@ -110,16 +124,82 @@ fun <T> MembershipPickerSheetContent(
                 contentAlignment = Alignment.Center,
                 content = emptyContent,
             )
-        } else {
-            LazyColumn(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(300.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(uiState.rows, key = { rowKey(it.item) }) { row -> rowContent(row) }
+        } else if (uiState.rows.isNotEmpty()) {
+            MembershipPickerRowsList(
+                rows = uiState.rows,
+                isLoadingMore = uiState.isLoadingMore,
+                rowKey = rowKey,
+                onLoadMore = onLoadMore,
+                rowContent = rowContent,
+            )
+        }
+
+        if (showContinueButton) {
+            MembershipPickerContinueButton(
+                hasError = uiState.error != null,
+                onLoadMore = onLoadMore,
+            )
+        }
+    }
+}
+
+@Composable
+private fun <T> MembershipPickerRowsList(
+    rows: List<MembershipPickerRow<T>>,
+    isLoadingMore: Boolean,
+    rowKey: (T) -> String,
+    onLoadMore: () -> Unit,
+    rowContent: @Composable (MembershipPickerRow<T>) -> Unit,
+) {
+    val listState = rememberLazyListState()
+    LazyListLoadMoreEffect(listState = listState, onLoadMore = onLoadMore)
+    LazyColumn(
+        state = listState,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(300.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(rows, key = { rowKey(it.item) }) { row -> rowContent(row) }
+        if (isLoadingMore) {
+            item(key = MEMBERSHIP_PICKER_LOADING_MORE_TAG) {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp)
+                            .testTag(MEMBERSHIP_PICKER_LOADING_MORE_TAG),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        strokeWidth = 2.5.dp,
+                    )
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun MembershipPickerContinueButton(
+    hasError: Boolean,
+    onLoadMore: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        FilledTonalButton(
+            onClick = onLoadMore,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(
+                stringResource(
+                    if (hasError) R.string.common_retry else R.string.common_more,
+                ),
+            )
         }
     }
 }
