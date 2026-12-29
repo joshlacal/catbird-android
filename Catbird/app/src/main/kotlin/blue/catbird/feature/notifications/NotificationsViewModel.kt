@@ -175,6 +175,7 @@ class NotificationsViewModel
         val uiState: StateFlow<NotificationsUiState> = _uiState.asStateFlow()
 
         private var loadMoreJob: Job? = null
+        private val pendingUnfollows = mutableSetOf<String>()
 
         init {
             // Combine tab state with unread indicator, mentions warning, priority filter, and profile shadows
@@ -579,6 +580,7 @@ class NotificationsViewModel
 
         fun toggleFollow(author: NotificationAuthor) {
             val authorDid = author.did
+            if (authorDid in pendingUnfollows) return
             val currentShadow = profileShadowManager.shadow(authorDid)?.followingUri
             if (currentShadow is ShadowUri.Pending || author.followingUri == "pending") {
                 return
@@ -592,15 +594,21 @@ class NotificationsViewModel
                 }
 
             if (wasFollowing) {
-                if (followUri == null) return
-                profileShadowManager.update(authorDid) { it.copy(followingUri = ShadowUri.Cleared) }
-                viewModelScope.launch {
-                    val result = profileRepository.unfollowUser(followUri)
-                    if (result.isFailure) {
-                        val err = result.exceptionOrNull()
-                        Timber.e(err, "Failed to unfollow user $authorDid")
-                        profileShadowManager.update(authorDid) { it.copy(followingUri = ShadowUri.Set(followUri)) }
-                        reportFollowError(err, isFollow = false)
+                if (followUri != null) {
+                    pendingUnfollows.add(authorDid)
+                    profileShadowManager.update(authorDid) { it.copy(followingUri = ShadowUri.Cleared) }
+                    viewModelScope.launch {
+                        try {
+                            val result = profileRepository.unfollowUser(followUri)
+                            if (result.isFailure) {
+                                val err = result.exceptionOrNull()
+                                Timber.e(err, "Failed to unfollow user $authorDid")
+                                profileShadowManager.update(authorDid) { it.copy(followingUri = ShadowUri.Set(followUri)) }
+                                reportFollowError(err, isFollow = false)
+                            }
+                        } finally {
+                            pendingUnfollows.remove(authorDid)
+                        }
                     }
                 }
             } else {

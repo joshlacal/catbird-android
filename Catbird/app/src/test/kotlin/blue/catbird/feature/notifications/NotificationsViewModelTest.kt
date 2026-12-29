@@ -597,4 +597,69 @@ class NotificationsViewModelTest {
             assertTrue(visible.primary.author.isFollowedByViewer)
             assertEquals(externalUri, visible.primary.author.followingUri)
         }
+
+    @Test
+    fun `toggleFollow ignores second tap while unfollow is in flight and allows refollow after completion`() =
+        runTest {
+            val followUri = "at://did:plc:me/app.bsky.graph.follow/in-flight"
+            val refollowUri = "at://did:plc:me/app.bsky.graph.follow/refollowed"
+            val author =
+                NotificationAuthor(
+                    did = "did:plc:eve",
+                    handle = "eve.bsky.social",
+                    displayName = "Eve",
+                    avatarUrl = null,
+                    isFollowedByViewer = true,
+                    followingUri = followUri,
+                )
+            val item = followNotificationItem(primary = author, isFollowBack = false)
+            val unfollowGate = CompletableDeferred<Result<Unit>>()
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, any(), any(), any(), any()) } returns
+                Result.success(
+                    NotificationFeedPage(
+                        items = listOf(item),
+                        cursor = null,
+                        seenAt = Instant.parse("2026-08-24T12:00:00Z"),
+                        unreadCountOnPage = 1,
+                    ),
+                )
+            coEvery { profileRepository.unfollowUser(followUri) } coAnswers { unfollowGate.await() }
+            coEvery { profileRepository.followUser(author.did) } returns Result.success(refollowUri)
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            // First tap initiates unfollow and optimistically clears follow state
+            vm.toggleFollow(author)
+            advanceUntilIdle()
+
+            val unfollowingAuthor =
+                vm.uiState.value.items
+                    .single()
+                    .primary.author
+            assertFalse(unfollowingAuthor.isFollowedByViewer)
+            assertNull(unfollowingAuthor.followingUri)
+
+            // Second tap while unfollow is still in flight is ignored
+            vm.toggleFollow(unfollowingAuthor)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { profileRepository.followUser(any()) }
+            coVerify(exactly = 1) { profileRepository.unfollowUser(followUri) }
+
+            // Complete unfollow, then tap again to refollow cleanly
+            unfollowGate.complete(Result.success(Unit))
+            advanceUntilIdle()
+
+            vm.toggleFollow(unfollowingAuthor)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { profileRepository.followUser(author.did) }
+            val refollowedAuthor =
+                vm.uiState.value.items
+                    .single()
+                    .primary.author
+            assertTrue(refollowedAuthor.isFollowedByViewer)
+            assertEquals(refollowUri, refollowedAuthor.followingUri)
+            assertEquals(ShadowUri.Set(refollowUri), profileShadowManager.shadow(author.did)?.followingUri)
+        }
 }
