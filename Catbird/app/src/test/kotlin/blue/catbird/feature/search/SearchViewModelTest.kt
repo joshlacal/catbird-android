@@ -387,4 +387,114 @@ class SearchViewModelTest {
             assertFalse(vm.uiState.value.filters.media)
             assertEquals(null, vm.uiState.value.filters.lang)
         }
+
+    @Test
+    fun `loadMore deduplicates overlapping posts and preserves first-page detected languages`() =
+        runTest {
+            coEvery { searchRepository.searchPosts("cats", any(), "top", "cursor1") } returns
+                Result.success(
+                    PostSearchPage(
+                        posts = listOf(makePost("at://did:plc:1/post/1"), makePost("at://did:plc:1/post/2")),
+                        cursor = "cursor2",
+                        hasMore = true,
+                        detectedQueryLanguages = listOf("fr"),
+                    ),
+                )
+            val vm = newVm()
+            vm.submitSearch("cats")
+            advanceUntilIdle()
+
+            vm.loadMore()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(
+                listOf("at://did:plc:1/post/1", "at://did:plc:1/post/2"),
+                state.topPosts.items.map { it.uri },
+            )
+            assertEquals("cursor2", state.topPosts.cursor)
+            assertTrue(state.topPosts.hasMore)
+            assertFalse(state.topPosts.isLoadingMore)
+            assertEquals(listOf("ja"), state.detectedLanguages)
+        }
+
+    @Test
+    fun `people loadMore deduplicates by did and stops on repeated cursor`() =
+        runTest {
+            coEvery { searchRepository.searchActors("cats", "actor-cursor") } returns
+                Result.success(
+                    SearchResults(
+                        items =
+                            listOf(
+                                ProfileView("did:plc:1", "user1", "User 1 dup", null, null, false, null, false),
+                                ProfileView("did:plc:2", "user2", "User 2", null, null, false, null, false),
+                            ),
+                        cursor = "actor-cursor",
+                        hasMore = true,
+                    ),
+                )
+            val vm = newVm()
+            vm.submitSearch("cats", tab = SearchTab.PEOPLE)
+            advanceUntilIdle()
+
+            vm.loadMore()
+            advanceUntilIdle()
+            vm.loadMore()
+            advanceUntilIdle()
+
+            val people = vm.uiState.value.people
+            assertEquals(listOf("did:plc:1", "did:plc:2"), people.items.map { it.did })
+            assertFalse(people.hasMore)
+            assertFalse(people.isLoadingMore)
+            coVerify(exactly = 1) { searchRepository.searchActors("cats", "actor-cursor") }
+        }
+
+    @Test
+    fun `loadMore failure preserves items, records failedCursor, and clears isLoadingMore`() =
+        runTest {
+            coEvery { searchRepository.searchPosts("cats", any(), "top", "cursor1") } returns
+                Result.failure(IllegalStateException("network boom"))
+            val vm = newVm()
+            vm.submitSearch("cats")
+            advanceUntilIdle()
+
+            vm.loadMore()
+            advanceUntilIdle()
+
+            val page = vm.uiState.value.topPosts
+            assertEquals(listOf("at://did:plc:1/post/1"), page.items.map { it.uri })
+            assertEquals("cursor1", page.failedCursor)
+            assertEquals("Couldn't search posts", page.error?.title)
+            assertFalse(page.isLoadingMore)
+            assertFalse(page.isLoading)
+        }
+
+    @Test
+    fun `canceled loadMore cannot publish error over newer search results`() =
+        runTest {
+            val releaseOldLoadMore = CompletableDeferred<Unit>()
+            coEvery { searchRepository.searchPosts("cats", any(), "top", "cursor1") } coAnswers {
+                runCatching { awaitCancellation() }.onFailure {
+                    withContext(NonCancellable) { releaseOldLoadMore.await() }
+                }
+            }
+            val vm = newVm()
+            vm.submitSearch("cats")
+            advanceUntilIdle()
+
+            vm.loadMore()
+            runCurrent()
+            assertTrue(vm.uiState.value.topPosts.isLoadingMore)
+
+            vm.submitSearch("dogs")
+            advanceUntilIdle()
+            releaseOldLoadMore.complete(Unit)
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals("dogs", state.query)
+            assertEquals(null, state.topPosts.error)
+            assertEquals(null, state.topPosts.failedCursor)
+            assertFalse(state.topPosts.isLoadingMore)
+        }
 }

@@ -366,21 +366,8 @@ class SearchViewModel
         fun loadMore() {
             val currentTab = _uiState.value.selectedTab
             val page = getPageForTab(currentTab)
-            if (!page.hasMore || page.isLoadingMore || page.isLoading || page.cursor == null) return
-
-            tabFetchJobs[currentTab]?.cancel()
-            tabFetchJobs[currentTab] =
-                viewModelScope.launch {
-                    setLoadingMore(currentTab, true)
-                    when (currentTab) {
-                        SearchTab.TOP -> fetchTopPosts(page.cursor)
-                        SearchTab.LATEST -> fetchLatestPosts(page.cursor)
-                        SearchTab.PEOPLE -> fetchPeople(page.cursor)
-                        SearchTab.FEEDS -> fetchFeeds(page.cursor)
-                        SearchTab.STARTER_PACKS -> fetchStarterPacks(page.cursor)
-                    }
-                    setLoadingMore(currentTab, false)
-                }
+            if (!page.canLoadMore) return
+            launchTabFetch(currentTab, page.cursor)
         }
 
         fun refresh() {
@@ -504,272 +491,146 @@ class SearchViewModel
         }
 
         private fun fetchTabFirstPage(tab: SearchTab) {
+            launchTabFetch(tab, cursor = null)
+        }
+
+        private fun launchTabFetch(
+            tab: SearchTab,
+            cursor: String?,
+        ) {
             tabFetchJobs[tab]?.cancel()
             tabFetchJobs[tab] =
                 viewModelScope.launch {
-                    setLoadingMore(tab, false)
-                    setLoading(tab, true)
-                    when (tab) {
-                        SearchTab.TOP -> fetchTopPosts(null)
-                        SearchTab.LATEST -> fetchLatestPosts(null)
-                        SearchTab.PEOPLE -> fetchPeople(null)
-                        SearchTab.FEEDS -> fetchFeeds(null)
-                        SearchTab.STARTER_PACKS -> fetchStarterPacks(null)
-                    }
-                    setLoading(tab, false)
+                    setTabLoading(tab, isLoadMore = cursor != null)
+                    fetchTab(tab, cursor)
                 }
         }
 
-        private suspend fun fetchTopPosts(cursor: String?) {
-            val state = _uiState.value
-            val result =
-                searchRepository.searchPosts(
-                    query = state.query,
-                    filters = state.filters,
-                    sort = "top",
-                    cursor = cursor,
-                )
+        private suspend fun fetchTab(
+            tab: SearchTab,
+            cursor: String?,
+        ) {
+            when (tab) {
+                SearchTab.TOP -> fetchPostsTab(tab, sort = "top", cursor = cursor, errorFallback = TOP_POSTS_ERROR)
+                SearchTab.LATEST -> fetchPostsTab(tab, sort = "recent", cursor = cursor, errorFallback = LATEST_POSTS_ERROR)
+                SearchTab.PEOPLE ->
+                    fetchTabPage(
+                        cursor = cursor,
+                        keySelector = ProfileView::did,
+                        errorFallback = PEOPLE_ERROR,
+                        updateState = { transform, _ -> copy(people = people.transform()) },
+                        load = { state ->
+                            searchRepository.searchActors(query = state.query, cursor = cursor).map {
+                                PageFetchResult(items = it.items, cursor = it.cursor, hasMore = it.hasMore)
+                            }
+                        },
+                    )
+                SearchTab.FEEDS ->
+                    fetchTabPage(
+                        cursor = cursor,
+                        keySelector = FeedGenerator::uri,
+                        errorFallback = FEEDS_ERROR,
+                        updateState = { transform, _ -> copy(feeds = feeds.transform()) },
+                        load = { state ->
+                            searchRepository.searchFeeds(query = state.query, cursor = cursor).map {
+                                PageFetchResult(items = it.items, cursor = it.cursor, hasMore = it.hasMore)
+                            }
+                        },
+                    )
+                SearchTab.STARTER_PACKS ->
+                    fetchTabPage(
+                        cursor = cursor,
+                        keySelector = StarterPackItem::uri,
+                        errorFallback = STARTER_PACKS_ERROR,
+                        updateState = { transform, _ -> copy(starterPacks = starterPacks.transform()) },
+                        load = { state ->
+                            searchRepository.searchStarterPacks(query = state.query, cursor = cursor).map {
+                                PageFetchResult(items = it.items, cursor = it.cursor, hasMore = it.hasMore)
+                            }
+                        },
+                    )
+            }
+        }
+
+        private suspend fun fetchPostsTab(
+            tab: SearchTab,
+            sort: String,
+            cursor: String?,
+            errorFallback: PageErrorFallback,
+        ) {
+            fetchTabPage(
+                cursor = cursor,
+                keySelector = FeedPost::uri,
+                errorFallback = errorFallback,
+                updateState = { transform, detectedQueryLanguages ->
+                    val detected =
+                        if (cursor == null && detectedQueryLanguages != null) {
+                            detectedQueryLanguages.filter { lang -> filters.lang != lang }
+                        } else {
+                            detectedLanguages
+                        }
+                    if (tab == SearchTab.TOP) {
+                        copy(topPosts = topPosts.transform(), detectedLanguages = detected)
+                    } else {
+                        copy(latestPosts = latestPosts.transform(), detectedLanguages = detected)
+                    }
+                },
+                load = { state ->
+                    searchRepository
+                        .searchPosts(
+                            query = state.query,
+                            filters = state.filters,
+                            sort = sort,
+                            cursor = cursor,
+                        ).map { page ->
+                            PageFetchResult(
+                                items = page.posts.mapNotNull(postShadowManager::mergeInto),
+                                cursor = page.cursor,
+                                hasMore = page.hasMore,
+                                detectedLanguages = page.detectedQueryLanguages,
+                            )
+                        }
+                },
+            )
+        }
+
+        private suspend fun <T> fetchTabPage(
+            cursor: String?,
+            keySelector: (T) -> Any,
+            errorFallback: PageErrorFallback,
+            updateState: SearchUiState.(TabPage<T>.() -> TabPage<T>, List<String>?) -> SearchUiState,
+            load: suspend (SearchUiState) -> Result<PageFetchResult<T>>,
+        ) {
+            val result = load(_uiState.value)
             currentCoroutineContext().ensureActive()
             result
                 .onSuccess { page ->
-                    val mergedPosts = page.posts.mapNotNull { postShadowManager.mergeInto(it) }
                     _uiState.update { curr ->
-                        val newItems = if (cursor == null) mergedPosts else (curr.topPosts.items + mergedPosts).distinctBy { it.uri }
-                        val detected =
-                            if (cursor == null) {
-                                page.detectedQueryLanguages.filter { lang -> curr.filters.lang != lang }
-                            } else {
-                                curr.detectedLanguages
-                            }
-                        curr.copy(
-                            topPosts =
-                                curr.topPosts.copy(
-                                    items = newItems,
-                                    cursor = page.cursor,
-                                    hasMore = page.hasMore && page.cursor != cursor,
-                                    error = null,
-                                    failedCursor = null,
-                                    isFetched = true,
-                                ),
-                            detectedLanguages = detected,
+                        curr.updateState(
+                            {
+                                withLoadedPage(
+                                    newItems = page.items,
+                                    requestCursor = cursor,
+                                    nextCursor = page.cursor,
+                                    hasMore = page.hasMore,
+                                    keySelector = keySelector,
+                                )
+                            },
+                            page.detectedLanguages,
                         )
                     }
                 }.onFailure { err ->
-                    Timber.w(err, "Top post search failed")
-                    _uiState.update { curr ->
-                        curr.copy(
-                            topPosts =
-                                curr.topPosts.copy(
-                                    failedCursor = cursor,
-                                    error =
-                                        UiErrorMapper
-                                            .map(
-                                                throwable = err,
-                                                fallbackTitle = "Couldn't search posts",
-                                                fallbackMessage = "We couldn't load post results right now. Please try again.",
-                                            ),
-                                ),
+                    Timber.w(err, errorFallback.logMessage)
+                    val uiError =
+                        UiErrorMapper.map(
+                            throwable = err,
+                            fallbackTitle = errorFallback.fallbackTitle,
+                            fallbackMessage = errorFallback.fallbackMessage,
                         )
-                    }
-                }
-        }
-
-        private suspend fun fetchLatestPosts(cursor: String?) {
-            val state = _uiState.value
-            val result =
-                searchRepository.searchPosts(
-                    query = state.query,
-                    filters = state.filters,
-                    sort = "recent",
-                    cursor = cursor,
-                )
-            currentCoroutineContext().ensureActive()
-            result
-                .onSuccess { page ->
-                    val mergedPosts = page.posts.mapNotNull { postShadowManager.mergeInto(it) }
                     _uiState.update { curr ->
-                        val newItems = if (cursor == null) mergedPosts else (curr.latestPosts.items + mergedPosts).distinctBy { it.uri }
-                        val detected =
-                            if (cursor == null) {
-                                page.detectedQueryLanguages.filter { lang -> curr.filters.lang != lang }
-                            } else {
-                                curr.detectedLanguages
-                            }
-                        curr.copy(
-                            latestPosts =
-                                curr.latestPosts.copy(
-                                    items = newItems,
-                                    cursor = page.cursor,
-                                    hasMore = page.hasMore && page.cursor != cursor,
-                                    error = null,
-                                    failedCursor = null,
-                                    isFetched = true,
-                                ),
-                            detectedLanguages = detected,
-                        )
-                    }
-                }.onFailure { err ->
-                    Timber.w(err, "Latest post search failed")
-                    _uiState.update { curr ->
-                        curr.copy(
-                            latestPosts =
-                                curr.latestPosts.copy(
-                                    failedCursor = cursor,
-                                    error =
-                                        UiErrorMapper
-                                            .map(
-                                                throwable = err,
-                                                fallbackTitle = "Couldn't search posts",
-                                                fallbackMessage = "We couldn't load latest post results right now. Please try again.",
-                                            ),
-                                ),
-                        )
-                    }
-                }
-        }
-
-        private suspend fun fetchPeople(cursor: String?) {
-            val state = _uiState.value
-            val result =
-                searchRepository.searchActors(
-                    query = state.query,
-                    cursor = cursor,
-                )
-            currentCoroutineContext().ensureActive()
-            result
-                .onSuccess { searchResults ->
-                    _uiState.update { curr ->
-                        val newItems =
-                            if (cursor == null) {
-                                searchResults.items
-                            } else {
-                                (curr.people.items + searchResults.items).distinctBy { it.did }
-                            }
-                        curr.copy(
-                            people =
-                                curr.people.copy(
-                                    items = newItems,
-                                    cursor = searchResults.cursor,
-                                    hasMore = searchResults.hasMore && searchResults.cursor != cursor,
-                                    error = null,
-                                    failedCursor = null,
-                                    isFetched = true,
-                                ),
-                        )
-                    }
-                }.onFailure { err ->
-                    Timber.w(err, "People search failed")
-                    _uiState.update { curr ->
-                        curr.copy(
-                            people =
-                                curr.people.copy(
-                                    failedCursor = cursor,
-                                    error =
-                                        UiErrorMapper
-                                            .map(
-                                                throwable = err,
-                                                fallbackTitle = "Couldn't search people",
-                                                fallbackMessage = "We couldn't load people results right now. Please try again.",
-                                            ),
-                                ),
-                        )
-                    }
-                }
-        }
-
-        private suspend fun fetchFeeds(cursor: String?) {
-            val state = _uiState.value
-            val result =
-                searchRepository.searchFeeds(
-                    query = state.query,
-                    cursor = cursor,
-                )
-            currentCoroutineContext().ensureActive()
-            result
-                .onSuccess { searchResults ->
-                    _uiState.update { curr ->
-                        val newItems =
-                            if (cursor == null) {
-                                searchResults.items
-                            } else {
-                                (curr.feeds.items + searchResults.items).distinctBy { it.uri }
-                            }
-                        curr.copy(
-                            feeds =
-                                curr.feeds.copy(
-                                    items = newItems,
-                                    cursor = searchResults.cursor,
-                                    hasMore = searchResults.hasMore && searchResults.cursor != cursor,
-                                    error = null,
-                                    failedCursor = null,
-                                    isFetched = true,
-                                ),
-                        )
-                    }
-                }.onFailure { err ->
-                    Timber.w(err, "Feeds search failed")
-                    _uiState.update { curr ->
-                        curr.copy(
-                            feeds =
-                                curr.feeds.copy(
-                                    failedCursor = cursor,
-                                    error =
-                                        UiErrorMapper
-                                            .map(
-                                                throwable = err,
-                                                fallbackTitle = "Couldn't search feeds",
-                                                fallbackMessage = "We couldn't load feed results right now. Please try again.",
-                                            ),
-                                ),
-                        )
-                    }
-                }
-        }
-
-        private suspend fun fetchStarterPacks(cursor: String?) {
-            val state = _uiState.value
-            val result =
-                searchRepository.searchStarterPacks(
-                    query = state.query,
-                    cursor = cursor,
-                )
-            currentCoroutineContext().ensureActive()
-            result
-                .onSuccess { searchResults ->
-                    _uiState.update { curr ->
-                        val newItems =
-                            if (cursor == null) {
-                                searchResults.items
-                            } else {
-                                (curr.starterPacks.items + searchResults.items).distinctBy { it.uri }
-                            }
-                        curr.copy(
-                            starterPacks =
-                                curr.starterPacks.copy(
-                                    items = newItems,
-                                    cursor = searchResults.cursor,
-                                    hasMore = searchResults.hasMore && searchResults.cursor != cursor,
-                                    error = null,
-                                    failedCursor = null,
-                                    isFetched = true,
-                                ),
-                        )
-                    }
-                }.onFailure { err ->
-                    Timber.w(err, "Starter packs search failed")
-                    _uiState.update { curr ->
-                        curr.copy(
-                            starterPacks =
-                                curr.starterPacks.copy(
-                                    failedCursor = cursor,
-                                    error =
-                                        UiErrorMapper
-                                            .map(
-                                                throwable = err,
-                                                fallbackTitle = "Couldn't search starter packs",
-                                                fallbackMessage = "We couldn't load starter pack results right now. Please try again.",
-                                            ),
-                                ),
+                        curr.updateState(
+                            { withLoadError(error = uiError, failedCursor = cursor) },
+                            null,
                         )
                     }
                 }
@@ -784,37 +645,66 @@ class SearchViewModel
                 SearchTab.STARTER_PACKS -> _uiState.value.starterPacks
             }
 
-        private fun setLoading(
+        private fun setTabLoading(
             tab: SearchTab,
-            loading: Boolean,
+            isLoadMore: Boolean,
         ) {
             _uiState.update { curr ->
                 when (tab) {
-                    SearchTab.TOP -> curr.copy(topPosts = curr.topPosts.copy(isLoading = loading))
-                    SearchTab.LATEST -> curr.copy(latestPosts = curr.latestPosts.copy(isLoading = loading))
-                    SearchTab.PEOPLE -> curr.copy(people = curr.people.copy(isLoading = loading))
-                    SearchTab.FEEDS -> curr.copy(feeds = curr.feeds.copy(isLoading = loading))
-                    SearchTab.STARTER_PACKS -> curr.copy(starterPacks = curr.starterPacks.copy(isLoading = loading))
+                    SearchTab.TOP -> curr.copy(topPosts = curr.topPosts.asLoading(isLoadMore))
+                    SearchTab.LATEST -> curr.copy(latestPosts = curr.latestPosts.asLoading(isLoadMore))
+                    SearchTab.PEOPLE -> curr.copy(people = curr.people.asLoading(isLoadMore))
+                    SearchTab.FEEDS -> curr.copy(feeds = curr.feeds.asLoading(isLoadMore))
+                    SearchTab.STARTER_PACKS -> curr.copy(starterPacks = curr.starterPacks.asLoading(isLoadMore))
                 }
             }
         }
 
-        private fun setLoadingMore(
-            tab: SearchTab,
-            loadingMore: Boolean,
-        ) {
-            _uiState.update { curr ->
-                when (tab) {
-                    SearchTab.TOP -> curr.copy(topPosts = curr.topPosts.copy(isLoadingMore = loadingMore))
-                    SearchTab.LATEST -> curr.copy(latestPosts = curr.latestPosts.copy(isLoadingMore = loadingMore))
-                    SearchTab.PEOPLE -> curr.copy(people = curr.people.copy(isLoadingMore = loadingMore))
-                    SearchTab.FEEDS -> curr.copy(feeds = curr.feeds.copy(isLoadingMore = loadingMore))
-                    SearchTab.STARTER_PACKS -> curr.copy(starterPacks = curr.starterPacks.copy(isLoadingMore = loadingMore))
-                }
-            }
-        }
+        private data class PageFetchResult<T>(
+            val items: List<T>,
+            val cursor: String?,
+            val hasMore: Boolean,
+            val detectedLanguages: List<String>? = null,
+        )
+
+        private data class PageErrorFallback(
+            val logMessage: String,
+            val fallbackTitle: String,
+            val fallbackMessage: String,
+        )
 
         companion object {
+            private val TOP_POSTS_ERROR =
+                PageErrorFallback(
+                    logMessage = "Top post search failed",
+                    fallbackTitle = "Couldn't search posts",
+                    fallbackMessage = "We couldn't load post results right now. Please try again.",
+                )
+            private val LATEST_POSTS_ERROR =
+                PageErrorFallback(
+                    logMessage = "Latest post search failed",
+                    fallbackTitle = "Couldn't search posts",
+                    fallbackMessage = "We couldn't load latest post results right now. Please try again.",
+                )
+            private val PEOPLE_ERROR =
+                PageErrorFallback(
+                    logMessage = "People search failed",
+                    fallbackTitle = "Couldn't search people",
+                    fallbackMessage = "We couldn't load people results right now. Please try again.",
+                )
+            private val FEEDS_ERROR =
+                PageErrorFallback(
+                    logMessage = "Feeds search failed",
+                    fallbackTitle = "Couldn't search feeds",
+                    fallbackMessage = "We couldn't load feed results right now. Please try again.",
+                )
+            private val STARTER_PACKS_ERROR =
+                PageErrorFallback(
+                    logMessage = "Starter packs search failed",
+                    fallbackTitle = "Couldn't search starter packs",
+                    fallbackMessage = "We couldn't load starter pack results right now. Please try again.",
+                )
+
             fun computeVisibleTabs(
                 filters: SearchFilters,
                 fixedAuthor: String?,
