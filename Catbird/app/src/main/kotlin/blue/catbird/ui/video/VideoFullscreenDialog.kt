@@ -2,6 +2,7 @@ package blue.catbird.ui.video
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeMute
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Pause
@@ -55,7 +58,11 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.PlayerView
 import blue.catbird.R
 import blue.catbird.ui.adaptive.ConfigureDialogWindowForEdgeToEdge
@@ -67,6 +74,7 @@ import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.video.pip.LocalVideoPipManager
 import kotlinx.coroutines.delay
 
+@OptIn(UnstableApi::class)
 @Composable
 fun VideoFullscreenDialog(
     playerKey: String,
@@ -81,11 +89,36 @@ fun VideoFullscreenDialog(
     val videoPipManager = LocalVideoPipManager.current
     val player = coordinator.acquirePlayer(playerKey, mediaUri, mimeType)
     val posture = currentDevicePosture()
+    val captionsEnabled by coordinator.captionsEnabled.collectAsStateWithLifecycle()
+    var captionsAvailable by remember(player) { mutableStateOf(VideoCaptions.available(player.currentTracks)) }
 
     LaunchedEffect(Unit) {
         coordinator.setMuted(false)
         player.volume = 1f
         player.playWhenReady = true
+    }
+
+    DisposableEffect(player, coordinator) {
+        val captionsListener =
+            object : Player.Listener {
+                override fun onTracksChanged(tracks: Tracks) {
+                    captionsAvailable = VideoCaptions.available(tracks)
+                }
+
+                override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
+                    if (VideoCaptions.available(player.currentTracks)) {
+                        val textEnabled = C.TRACK_TYPE_TEXT !in parameters.disabledTrackTypes
+                        if (textEnabled != coordinator.captionsEnabled.value) {
+                            coordinator.setCaptionsEnabled(textEnabled)
+                        }
+                    }
+                }
+            }
+        captionsAvailable = VideoCaptions.available(player.currentTracks)
+        player.addListener(captionsListener)
+        onDispose {
+            player.removeListener(captionsListener)
+        }
     }
 
     DisposableEffect(player) {
@@ -150,6 +183,7 @@ fun VideoFullscreenDialog(
                             factory = { ctx ->
                                 PlayerView(ctx).apply {
                                     useController = !posture.isTabletop
+                                    setShowSubtitleButton(!posture.isTabletop)
                                     this.player = player
                                 }
                             },
@@ -178,6 +212,9 @@ fun VideoFullscreenDialog(
                                 if (videoPipManager?.requestPipHandoff(it) == true) onDismiss()
                             }
                         },
+                        captionsAvailable = captionsAvailable,
+                        captionsEnabled = captionsEnabled,
+                        onToggleCaptions = { coordinator.setCaptionsEnabled(!captionsEnabled) },
                     )
                 },
                 standardContent = {
@@ -186,6 +223,7 @@ fun VideoFullscreenDialog(
                             factory = { ctx ->
                                 PlayerView(ctx).apply {
                                     useController = true
+                                    setShowSubtitleButton(true)
                                     this.player = player
                                 }
                             },
@@ -262,6 +300,9 @@ fun TabletopVideoControls(
     onClose: () -> Unit,
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier,
+    captionsAvailable: Boolean = false,
+    captionsEnabled: Boolean = false,
+    onToggleCaptions: () -> Unit = {},
 ) {
     var isPlaying by remember { mutableStateOf(player.isPlaying) }
     var currentPosMs by remember { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
@@ -425,6 +466,24 @@ fun TabletopVideoControls(
                         imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
                         contentDescription = if (isMuted) "Unmute" else "Mute",
                     )
+                }
+
+                if (captionsAvailable) {
+                    IconButton(
+                        onClick = onToggleCaptions,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (captionsEnabled) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                            contentDescription = if (captionsEnabled) "Turn captions off" else "Turn captions on",
+                            tint =
+                                if (captionsEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                },
+                        )
+                    }
                 }
             }
         }

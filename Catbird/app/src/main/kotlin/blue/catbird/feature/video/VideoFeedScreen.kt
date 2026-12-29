@@ -63,7 +63,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -115,6 +114,8 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.ModeratedPostContent
+import blue.catbird.ui.video.LocalFeedPlaybackCoordinator
+import blue.catbird.ui.video.VideoCaptions
 import kotlinx.coroutines.delay
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
@@ -188,9 +189,9 @@ fun VideoFeedScreen(
         }
     }
 
-    var controls by rememberSaveable(stateSaver = VideoFeedControlsSaver) {
-        mutableStateOf(VideoFeedControlsState())
-    }
+    val playbackCoordinator = LocalFeedPlaybackCoordinator.current
+    val captionsEnabled by playbackCoordinator.captionsEnabled.collectAsStateWithLifecycle()
+    var muted by rememberSaveable { mutableStateOf(false) }
 
     VideoFeedPager(
         uiState = uiState,
@@ -205,10 +206,10 @@ fun VideoFeedScreen(
                     VideoFeedPageItem(
                         item = item,
                         isPlaying = isCurrentPage,
-                        muted = controls.muted,
-                        captionsEnabled = controls.captionsEnabled,
-                        onToggleMute = { controls = controls.toggleMute() },
-                        onToggleCaptions = { controls = controls.toggleCaptions() },
+                        muted = muted,
+                        captionsEnabled = captionsEnabled,
+                        onToggleMute = { muted = !muted },
+                        onToggleCaptions = { playbackCoordinator.setCaptionsEnabled(!captionsEnabled) },
                         onAuthorClick = { onAuthorClick(item.post.author.did) },
                         onPostClick = { onPostClick(item.post.uri) },
                         onLikeClick = { viewModel.toggleLike(item.post) },
@@ -449,17 +450,10 @@ private fun VideoFeedPageItem(
     }
 
     // Captions: the toggle exists only when the stream carries text tracks.
-    val captionsAvailable = VideoFeedCaptions.available(tracks)
+    val captionsAvailable = VideoCaptions.available(tracks)
     val showCaptions = captionsEnabled && captionsAvailable
     LaunchedEffect(exoPlayer, showCaptions, tracks) {
-        val override = if (showCaptions) VideoFeedCaptions.override(tracks) else null
-        val builder =
-            exoPlayer.trackSelectionParameters
-                .buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, override == null)
-        override?.let { builder.setOverrideForType(it) }
-        exoPlayer.trackSelectionParameters = builder.build()
+        VideoCaptions.applyTo(exoPlayer, enabled = showCaptions, tracks = tracks)
     }
 
     val videoDescription = item.altText?.takeIf { it.isNotBlank() } ?: "Video"
@@ -862,9 +856,3 @@ internal fun VideoFeedActionRail(
 }
 
 internal val SCRUB_BAR_CLEARANCE = 64.dp
-
-private val VideoFeedControlsSaver =
-    listSaver<VideoFeedControlsState, Boolean>(
-        save = { listOf(it.muted, it.captionsEnabled) },
-        restore = { VideoFeedControlsState(muted = it[0], captionsEnabled = it[1]) },
-    )

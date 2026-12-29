@@ -3,8 +3,14 @@ package blue.catbird.feature.video
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import blue.catbird.ui.video.VideoCaptions
+import io.mockk.every
+import io.mockk.mockk
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -74,6 +80,68 @@ class VideoFeedControlsTest {
         val override = VideoFeedCaptions.override(withVtt)
         assertNotNull(override)
         assertEquals(C.TRACK_TYPE_TEXT, override!!.type)
+    }
+
+    @Test
+    fun videoCaptionsApplyTo_enablesDisablesAndPreservesExplicitTrackChoice() {
+        var params = TrackSelectionParameters.DEFAULT
+        val player =
+            mockk<Player>(relaxed = true) {
+                every { trackSelectionParameters } answers { params }
+                every { trackSelectionParameters = any() } answers { params = firstArg() }
+            }
+
+        val englishFormat =
+            Format
+                .Builder()
+                .setSampleMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage("en")
+                .build()
+        val englishGroup =
+            Tracks.Group(
+                TrackGroup("en", englishFormat),
+                false,
+                intArrayOf(C.FORMAT_HANDLED),
+                booleanArrayOf(false),
+            )
+        val spanishFormat =
+            Format
+                .Builder()
+                .setSampleMimeType(MimeTypes.TEXT_VTT)
+                .setLanguage("es")
+                .build()
+        val spanishGroup =
+            Tracks.Group(
+                TrackGroup("es", spanishFormat),
+                false,
+                intArrayOf(C.FORMAT_HANDLED),
+                booleanArrayOf(false),
+            )
+        val multiTrack = tracksOf(group(MimeTypes.VIDEO_H264, supported = true), englishGroup, spanishGroup)
+
+        // Enabling captions selects the first supported text track.
+        VideoCaptions.applyTo(player, enabled = true, tracks = multiTrack)
+        assertFalse(C.TRACK_TYPE_TEXT in params.disabledTrackTypes)
+        val initialOverride = params.overrides.values.single()
+        assertEquals(englishGroup.mediaTrackGroup, initialOverride.mediaTrackGroup)
+
+        // If user explicitly picked Spanish in Media3's fullscreen picker, re-applying preserves it.
+        val spanishOverride = TrackSelectionOverride(spanishGroup.mediaTrackGroup, 0)
+        params =
+            params
+                .buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                .setOverrideForType(spanishOverride)
+                .build()
+        VideoCaptions.applyTo(player, enabled = true, tracks = multiTrack)
+        val preservedOverride = params.overrides.values.single()
+        assertEquals(spanishGroup.mediaTrackGroup, preservedOverride.mediaTrackGroup)
+
+        // Disabling captions clears overrides and disables text tracks.
+        VideoCaptions.applyTo(player, enabled = false, tracks = multiTrack)
+        assertTrue(C.TRACK_TYPE_TEXT in params.disabledTrackTypes)
+        assertTrue(params.overrides.values.none { it.type == C.TRACK_TYPE_TEXT })
     }
 
     private fun group(

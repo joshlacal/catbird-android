@@ -3,6 +3,7 @@ package blue.catbird.ui.video
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeMute
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.ClosedCaption
+import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
@@ -56,6 +59,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -97,6 +101,7 @@ fun FeedVideoEmbed(
     val activeKey by coordinator.activeKey.collectAsStateWithLifecycle()
     val isActive = activeKey == key
     val muted by coordinator.muted.collectAsStateWithLifecycle()
+    val captionsEnabled by coordinator.captionsEnabled.collectAsStateWithLifecycle()
     val videoFeedLauncher = LocalVideoFeedLauncher.current
 
     val rawRatio = video.aspectRatio?.takeIf { (w, h) -> w > 0 && h > 0 }?.let { (w, h) -> w.toFloat() / h } ?: (16f / 9f)
@@ -107,6 +112,7 @@ fun FeedVideoEmbed(
     var hasError by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
     var remainingTimeMs by remember { mutableLongStateOf(0L) }
+    var captionsAvailable by remember(key) { mutableStateOf(false) }
 
     val shape = RoundedCornerShape(12.dp)
 
@@ -229,7 +235,12 @@ fun FeedVideoEmbed(
                         override fun onPlayerError(error: PlaybackException) {
                             hasError = true
                         }
+
+                        override fun onTracksChanged(tracks: Tracks) {
+                            captionsAvailable = VideoCaptions.available(tracks)
+                        }
                     }
+                captionsAvailable = VideoCaptions.available(player.currentTracks)
                 player.addListener(listener)
                 player.playWhenReady = true
 
@@ -279,6 +290,8 @@ fun FeedVideoEmbed(
                                     ViewGroup.LayoutParams.MATCH_PARENT,
                                 )
                             keepScreenOn = true
+                            val subtitleBottomPaddingPx = (52 * ctx.resources.displayMetrics.density).toInt()
+                            subtitleView?.setPadding(0, 0, 0, subtitleBottomPaddingPx)
                         }
                     },
                     modifier = Modifier.fillMaxSize(),
@@ -404,27 +417,18 @@ fun FeedVideoEmbed(
                         }
                     }
 
-                    // Mute/unmute pill (bottom-right)
-                    Surface(
-                        shape = CircleShape,
-                        color = Color.Black,
+                    // Closed captions + Mute/unmute controls (bottom-right)
+                    FeedVideoBottomEndControls(
+                        muted = muted,
+                        captionsAvailable = captionsAvailable,
+                        captionsEnabled = captionsEnabled,
+                        onToggleMute = { coordinator.setMuted(!muted) },
+                        onToggleCaptions = { coordinator.setCaptionsEnabled(!captionsEnabled) },
                         modifier =
                             Modifier
                                 .align(Alignment.BottomEnd)
-                                .padding(8.dp)
-                                .clickable(role = Role.Button) { coordinator.setMuted(!muted) }
-                                .minimumInteractiveComponentSize()
-                                .size(32.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
-                                contentDescription = if (muted) "Unmute" else "Mute",
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
+                                .padding(4.dp),
+                    )
 
                     // ALT badge (top-right)
                     if (!video.alt.isNullOrBlank()) {
@@ -449,6 +453,84 @@ fun FeedVideoEmbed(
             coordinator = coordinator,
             onDismiss = { showFullscreen = false },
         )
+    }
+}
+
+@Composable
+internal fun FeedVideoBottomEndControls(
+    muted: Boolean,
+    captionsAvailable: Boolean,
+    captionsEnabled: Boolean,
+    onToggleMute: () -> Unit,
+    onToggleCaptions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        if (captionsAvailable) {
+            IconButton(
+                onClick = onToggleCaptions,
+                modifier = Modifier.size(48.dp),
+            ) {
+                val bgColor =
+                    if (captionsEnabled) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        Color.Black
+                    }
+                val iconTint =
+                    if (captionsEnabled) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        Color.White
+                    }
+                Surface(
+                    shape = CircleShape,
+                    color = bgColor,
+                    modifier =
+                        Modifier
+                            .size(32.dp)
+                            .then(
+                                if (captionsEnabled) {
+                                    Modifier
+                                } else {
+                                    Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                                },
+                            ),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (captionsEnabled) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                            contentDescription = if (captionsEnabled) "Turn captions off" else "Turn captions on",
+                            tint = iconTint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        IconButton(
+            onClick = onToggleMute,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = Color.Black,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeMute else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (muted) "Unmute" else "Mute",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
     }
 }
 
