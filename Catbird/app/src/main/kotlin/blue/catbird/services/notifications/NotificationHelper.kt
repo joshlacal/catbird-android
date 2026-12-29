@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import blue.catbird.R
 import timber.log.Timber
 
 object NotificationHelper {
@@ -64,7 +65,7 @@ object NotificationHelper {
         manager.createNotificationChannelGroup(bskyGroup)
 
         manager.createNotificationChannels(
-            buildBlueskyNotificationChannels() + buildCoreNotificationChannels(),
+            buildBlueskyNotificationChannels() + buildCoreNotificationChannels(context),
         )
     }
 
@@ -100,7 +101,7 @@ object NotificationHelper {
         return passiveReactionChannels + activeSocialChannels
     }
 
-    private fun buildCoreNotificationChannels(): List<NotificationChannel> =
+    private fun buildCoreNotificationChannels(context: Context): List<NotificationChannel> =
         listOf(
             NotificationChannel(
                 CHANNEL_ID_MESSAGES,
@@ -123,7 +124,7 @@ object NotificationHelper {
                 CHANNEL_NAME_SYSTEM,
                 NotificationManager.IMPORTANCE_LOW,
             ).apply {
-                description = "System notifications (key package refresh, etc.)"
+                description = context.getString(R.string.notification_channel_system_description)
             },
         )
 

@@ -714,6 +714,7 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.material)
 
     // Compose BOM
