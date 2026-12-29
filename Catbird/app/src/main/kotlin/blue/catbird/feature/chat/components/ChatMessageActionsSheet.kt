@@ -1,6 +1,7 @@
 package blue.catbird.feature.chat.components
 
 import android.content.ClipData
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
@@ -19,12 +21,17 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,8 +48,8 @@ import kotlinx.coroutines.launch
  * Shared Material 3 bottom sheet shown on long-pressing a chat message in both
  * Bluesky DMs and Encrypted Spaces (MLS).
  *
- * Provides quick emoji reactions, Reply, Copy text, and optional destructive
- * actions (Delete for me, Report message).
+ * Provides quick emoji reactions, a full emoji picker, Reply, Copy text, and
+ * optional destructive actions (Delete for me, Report message).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -55,81 +62,143 @@ fun ChatMessageActionsSheet(
     onReply: () -> Unit,
     onDeleteForSelf: (() -> Unit)? = null,
     onReport: (() -> Unit)? = null,
+    emojiPickerContent: @Composable (onEmojiSelected: (String) -> Unit) -> Unit = { onEmojiSelected ->
+        ChatEmojiPicker(onEmojiSelected = onEmojiSelected)
+    },
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val clipboard = LocalClipboard.current
     val coroutineScope = rememberCoroutineScope()
     val textToCopy = copyableText?.takeIf { it.isNotBlank() }
+    var showEmojiPicker by remember { mutableStateOf(false) }
+    val isShowingPicker = showEmojiPicker && canReact
 
     CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
+        sheetGesturesEnabled = !isShowingPicker,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (canReact) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                ) {
-                    ChatQuickReactions(
+        BackHandler(enabled = isShowingPicker) {
+            showEmojiPicker = false
+        }
+
+        if (isShowingPicker) {
+            EmojiPickerSheetContent(
+                onBack = { showEmojiPicker = false },
+                onEmojiSelected = { emoji ->
+                    onReact(emoji)
+                    onDismiss()
+                },
+                emojiPickerContent = emojiPickerContent,
+            )
+        } else {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (canReact) {
+                    Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        onReact = { emoji ->
-                            onReact(emoji)
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        ChatQuickReactions(
+                            modifier = Modifier.fillMaxWidth(),
+                            onReact = { emoji ->
+                                onReact(emoji)
+                                onDismiss()
+                            },
+                            onOpenEmojiPicker = { showEmojiPicker = true },
+                        )
+                    }
+                }
+
+                if (canReply || textToCopy != null) {
+                    NormalActionsCard(
+                        canReply = canReply,
+                        textToCopy = textToCopy,
+                        onReply = {
+                            onReply()
                             onDismiss()
+                        },
+                        onCopy = { text ->
+                            coroutineScope.launch {
+                                clipboard.setClipEntry(
+                                    ClipEntry(ClipData.newPlainText("Message", text)),
+                                )
+                                onDismiss()
+                            }
                         },
                     )
                 }
-            }
 
-            if (canReply || textToCopy != null) {
-                NormalActionsCard(
-                    canReply = canReply,
-                    textToCopy = textToCopy,
-                    onReply = {
-                        onReply()
-                        onDismiss()
-                    },
-                    onCopy = { text ->
-                        coroutineScope.launch {
-                            clipboard.setClipEntry(
-                                ClipEntry(ClipData.newPlainText("Message", text)),
-                            )
-                            onDismiss()
-                        }
-                    },
-                )
-            }
-
-            if (onDeleteForSelf != null || onReport != null) {
-                DestructiveActionsCard(
-                    onDeleteForSelf =
-                        onDeleteForSelf?.let { callback ->
-                            {
-                                callback()
-                                onDismiss()
-                            }
-                        },
-                    onReport =
-                        onReport?.let { callback ->
-                            {
-                                callback()
-                                onDismiss()
-                            }
-                        },
-                )
+                if (onDeleteForSelf != null || onReport != null) {
+                    DestructiveActionsCard(
+                        onDeleteForSelf =
+                            onDeleteForSelf?.let { callback ->
+                                {
+                                    callback()
+                                    onDismiss()
+                                }
+                            },
+                        onReport =
+                            onReport?.let { callback ->
+                                {
+                                    callback()
+                                    onDismiss()
+                                }
+                            },
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun EmojiPickerSheetContent(
+    onBack: () -> Unit,
+    onEmojiSelected: (String) -> Unit,
+    emojiPickerContent: @Composable (onEmojiSelected: (String) -> Unit) -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.common_back),
+                )
+            }
+            Text(
+                text = stringResource(R.string.chat_reactions),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        emojiPickerContent(onEmojiSelected)
     }
 }
 

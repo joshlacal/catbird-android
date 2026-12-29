@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,6 +49,7 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.CatbirdScaffold
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.ProfileRow
@@ -273,7 +273,7 @@ fun FollowListScreen(
             )
         },
     ) {
-        PullToRefreshBox(
+        CatbirdPullToRefreshBox(
             isRefreshing = refreshing,
             onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),

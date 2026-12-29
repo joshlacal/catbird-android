@@ -99,13 +99,16 @@ import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedImage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
+import blue.catbird.domain.model.LiveStatus
 import blue.catbird.domain.model.QuotePost
 import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.domain.model.VerificationState
 import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.feature.profile.live.LiveStatusDialog
 import blue.catbird.services.media.MediaShareService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.accentTextColor
@@ -118,6 +121,8 @@ import blue.catbird.ui.lightbox.LightboxImage
 import blue.catbird.ui.lightbox.LightboxPrefetcher
 import blue.catbird.ui.lightbox.LightboxRequest
 import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.lightbox.lightboxSharedBounds
+import blue.catbird.ui.lightbox.lightboxSharedElementKey
 import blue.catbird.ui.moderation.ModeratedPostContent
 import blue.catbird.ui.richtext.LocalRichTextLinkHandler
 import blue.catbird.ui.richtext.RichLinkTarget
@@ -164,6 +169,7 @@ data class PostCardData(
     val moderationListUi: ModerationUi? = null,
     val moderationMediaUi: ModerationUi? = null,
     val verification: VerificationState? = null,
+    val authorLiveStatus: LiveStatus? = null,
 ) {
     val uri: String get() = postUri
 }
@@ -366,6 +372,13 @@ fun PostCard(
     stateDescription: String? = null,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showLiveDialog by remember(post.postUri, post.authorDid, post.authorLiveStatus) { mutableStateOf(false) }
+    val resolvedLiveStatus =
+        rememberAvatarLiveStatus(
+            actorDid = post.authorDid,
+            status = post.authorLiveStatus,
+            filtered = post.moderationListUi?.filter == true,
+        )
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
     val postActionController = LocalPostActionController.current
@@ -407,6 +420,23 @@ fun PostCard(
     )
 
     val topInset = if (hasContext) PostSpacing.ContextGap else PostSpacing.Top
+    if (showLiveDialog && resolvedLiveStatus.isActive && resolvedLiveStatus.status != null) {
+        LiveStatusDialog(
+            displayName = post.authorName,
+            handle = post.authorHandle,
+            avatarUrl = post.authorAvatarUrl,
+            status = resolvedLiveStatus.status,
+            onWatch = { streamUri ->
+                showLiveDialog = false
+                InAppBrowser.openUrl(context, streamUri, PostCardServicesCache.settings(context).useInAppBrowser)
+            },
+            onOpenProfile = {
+                showLiveDialog = false
+                onAuthorClick()
+            },
+            onDismiss = { showLiveDialog = false },
+        )
+    }
     ModeratedPostColumn(post, modifier) {
         Column(
             modifier =
@@ -539,11 +569,18 @@ fun PostCard(
                                     .background(connectorColor),
                         )
                     }
-                    AvatarImage(
+                    LiveAvatar(
                         avatarUrl = post.authorAvatarUrl,
+                        sizeDp = PostSpacing.Avatar,
+                        isLive = resolvedLiveStatus.isActive,
                         displayName = post.authorName,
-                        size = PostSpacing.Avatar,
-                        onClick = onAuthorClick,
+                        onClick = {
+                            if (resolvedLiveStatus.isActive) {
+                                showLiveDialog = true
+                            } else {
+                                onAuthorClick()
+                            }
+                        },
                     )
                 }
 
@@ -1005,6 +1042,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         moderationMediaUi = moderationMediaUi,
         facets = facets,
         verification = author.verification,
+        authorLiveStatus = author.status,
     )
 }
 
@@ -1236,7 +1274,7 @@ fun PostEmbed(
             )
         is FeedEmbed.Images -> {
             if (embed.images.isNotEmpty()) {
-                ImageEmbed(images = embed.images, modifier = modifier)
+                ImageEmbed(images = embed.images, postUri = postUri, modifier = modifier)
             }
         }
         is FeedEmbed.LinkedRecord -> {
@@ -1374,11 +1412,19 @@ private fun QuoteEmbedAuthorRow(
     quote: QuotePost,
     largeText: Boolean,
 ) {
+    val resolvedLiveStatus =
+        rememberAvatarLiveStatus(
+            actorDid = quote.author.did,
+            status = quote.author.status,
+            filtered = false,
+        )
     Row(verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically) {
-        AvatarImage(
+        LiveAvatar(
             avatarUrl = quote.author.avatarUrl,
+            sizeDp = 20.dp,
+            isLive = resolvedLiveStatus.isActive,
             displayName = quote.author.displayName ?: quote.author.handle,
-            size = 20.dp,
+            showLiveBadge = false,
         )
         FlowRow(
             modifier = Modifier.weight(1f).padding(start = 8.dp),
@@ -1515,12 +1561,18 @@ private fun QuoteMediaThumbnails(
 @Composable
 private fun ImageEmbed(
     images: List<FeedImage>,
+    postUri: String = "",
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val ctx = LocalContext.current
     val lightbox = LocalLightboxController.current
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     val placeholderColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val sourceKey =
+        remember(postUri, images) {
+            "post:${postUri.ifBlank { images.first().fullsize }}"
+        }
 
     val lightboxImages =
         remember(images) {
@@ -1535,7 +1587,7 @@ private fun ImageEmbed(
         }
 
     if (images.size > 4) {
-        GalleryImageStrip(images, lightboxImages, modifier)
+        GalleryImageStrip(images = images, lightboxImages = lightboxImages, sourceKey = sourceKey, modifier = modifier)
         return
     }
     when (images.size) {
@@ -1551,6 +1603,7 @@ private fun ImageEmbed(
                         .build()
                 }
             val maxImageHeight = rememberResponsiveSingleImageMaxHeight()
+            val sharedKey = lightboxSharedElementKey(sourceKey, img.fullsize, 0)
             Box(
                 modifier =
                     modifier
@@ -1561,17 +1614,18 @@ private fun ImageEmbed(
                 Box(
                     modifier =
                         Modifier
-                            .aspectRatio(ratio.coerceIn(0.5f, 3f), matchHeightConstraintsFirst = true)
+                            .aspectRatio(ratio.coerceIn(2f / 3f, 3f / 2f), matchHeightConstraintsFirst = true)
+                            .lightboxSharedBounds(key = sharedKey, reduceMotion = reduceMotion)
                             .clip(shape)
                             .background(placeholderColor, shape)
-                            .clickable {
+                            .clickable(role = Role.Button) {
                                 LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
-                                lightbox.open(LightboxRequest(lightboxImages, 0))
+                                lightbox.open(LightboxRequest(lightboxImages, 0, sourceKey = sourceKey))
                             },
                 ) {
                     AsyncImage(
                         model = request,
-                        contentDescription = img.alt.ifBlank { null },
+                        contentDescription = img.alt.ifBlank { stringResource(R.string.gallery_image_position, 1, 1) },
                         placeholder =
                             remember(placeholderColor) {
                                 ColorPainter(placeholderColor)
@@ -1606,6 +1660,7 @@ private fun ImageEmbed(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((columnIndex, img) in row.withIndex()) {
                             val currentIndex = rowIndex * 2 + columnIndex
+                            val sharedKey = lightboxSharedElementKey(sourceKey, img.fullsize, currentIndex)
                             val request =
                                 remember(img.thumb) {
                                     ImageRequest
@@ -1619,16 +1674,20 @@ private fun ImageEmbed(
                                     Modifier
                                         .weight(1f)
                                         .aspectRatio(1f)
+                                        .lightboxSharedBounds(key = sharedKey, reduceMotion = reduceMotion)
                                         .clip(shape)
                                         .background(placeholderColor, shape)
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             LightboxPrefetcher.prefetch(ctx, images.map { it.fullsize })
-                                            lightbox.open(LightboxRequest(lightboxImages, currentIndex))
+                                            lightbox.open(LightboxRequest(lightboxImages, currentIndex, sourceKey = sourceKey))
                                         },
                             ) {
                                 AsyncImage(
                                     model = request,
-                                    contentDescription = img.alt.ifBlank { null },
+                                    contentDescription =
+                                        img.alt.ifBlank {
+                                            stringResource(R.string.gallery_image_position, currentIndex + 1, images.size)
+                                        },
                                     placeholder =
                                         remember(placeholderColor) {
                                             ColorPainter(placeholderColor)
@@ -1850,17 +1909,6 @@ private fun VideoEmbed(
         modifier = modifier.fillMaxWidth(),
     )
 }
-
-/** Extracts a display domain (host without leading www.) from a URL. */
-private fun extractDomain(uri: String): String =
-    try {
-        java.net
-            .URI(uri)
-            .host
-            ?.removePrefix("www.") ?: ""
-    } catch (_: Exception) {
-        ""
-    }
 
 internal fun formatRelativeTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""

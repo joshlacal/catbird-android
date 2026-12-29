@@ -47,7 +47,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -81,6 +80,7 @@ import blue.catbird.theme.PostSpacing
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.CatbirdScaffold
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.SectionTabs
@@ -335,8 +335,9 @@ internal fun NotificationsContent(
         },
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
     ) {
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
+        CatbirdPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            isInitialLoading = uiState.isLoading && uiState.items.isEmpty(),
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
         ) {
