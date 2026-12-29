@@ -248,7 +248,7 @@ class BookmarksJourneyTest {
             BookmarksUiState(
                 posts = posts.drop(1),
                 recentlyRemoved = posts.first(),
-                error = UiError(title = "Error", message = "failed"),
+                error = UiError(title = "Couldn't remove bookmark", message = label(R.string.bookmarks_action_failure)),
             ),
         )
         ui.setContent {
@@ -281,7 +281,9 @@ class BookmarksJourneyTest {
             CatbirdTheme(dynamicColor = false) {
                 BookmarksContent(
                     BookmarksUiState(posts = posts.take(1), error = rejection),
-                    removeBookmark = { rejection = UiError(title = "Error", message = "failed") },
+                    removeBookmark = {
+                        rejection = UiError(title = "Couldn't remove bookmark", message = label(R.string.bookmarks_action_failure))
+                    },
                     onPostClick = { opened = it },
                 )
             }

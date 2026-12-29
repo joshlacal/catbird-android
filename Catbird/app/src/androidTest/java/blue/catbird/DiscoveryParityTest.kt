@@ -188,7 +188,7 @@ class DiscoveryParityTest {
                         page.value =
                             if (calls == 1) {
                                 page.value.copy(
-                                    error = UiError(title = "Search error", message = "Couldn't load more people"),
+                                    error = UiError(title = "Couldn't load people", message = "Couldn't load more people"),
                                     failedCursor = "next",
                                 )
                             } else {
@@ -205,7 +205,7 @@ class DiscoveryParityTest {
         }
         compose.onNodeWithText("Couldn't load more people").assertIsDisplayed()
         captureExpressiveScreen("search-people-retry", compose.onRoot())
-        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText("Try again").performClick()
         compose.onNodeWithText("Jo Evans").assertIsDisplayed()
         compose.runOnIdle { assertEquals(2, calls) }
     }
