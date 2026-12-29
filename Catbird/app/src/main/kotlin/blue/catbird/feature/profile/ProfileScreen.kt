@@ -38,7 +38,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -73,6 +72,7 @@ import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.delight.FeedbackMoment
@@ -223,7 +223,7 @@ fun ProfileScreen(
                 }
             }
 
-            PullToRefreshBox(
+            CatbirdPullToRefreshBox(
                 isRefreshing = uiState.isRefreshing,
                 onRefresh = viewModel::refresh,
                 contentAlignment = Alignment.TopCenter,

@@ -27,7 +27,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +54,7 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.rememberHighlightedPostText
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -69,6 +69,7 @@ data class FeedLikedByUiState(
     val profiles: List<AppBskyActorDefsProfileView> = emptyList(),
     val cursor: String? = null,
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: UiError? = null,
 )
@@ -103,11 +104,19 @@ class FeedLikedByViewModel
             }
         }
 
-        fun loadLikes(initial: Boolean) {
+        fun loadLikes(
+            initial: Boolean,
+            isRefresh: Boolean = false,
+        ) {
             viewModelScope.launch {
                 val current = _uiState.value
                 if (initial) {
-                    _uiState.value = current.copy(isLoading = true, error = null)
+                    _uiState.value =
+                        current.copy(
+                            isLoading = !isRefresh,
+                            isRefreshing = isRefresh,
+                            error = null,
+                        )
                 } else {
                     if (current.isLoadingMore || current.cursor == null) return@launch
                     _uiState.value = current.copy(isLoadingMore = true)
@@ -130,6 +139,7 @@ class FeedLikedByViewModel
                             profiles = if (initial) newProfiles else _uiState.value.profiles + newProfiles,
                             cursor = nextCursor,
                             isLoading = false,
+                            isRefreshing = false,
                             isLoadingMore = false,
                         )
                 } catch (e: CancellationException) {
@@ -139,6 +149,7 @@ class FeedLikedByViewModel
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             isLoadingMore = false,
                             error =
                                 UiErrorMapper.map(
@@ -190,104 +201,131 @@ fun FeedLikedByScreen(
             )
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = { viewModel.loadLikes(initial = true) },
+        CatbirdPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            isInitialLoading = uiState.isLoading && uiState.profiles.isEmpty(),
+            onRefresh = { viewModel.loadLikes(initial = true, isRefresh = true) },
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(padding),
         ) {
-            if (uiState.profiles.isEmpty() && !uiState.isLoading) {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    val error = uiState.error
-                    if (error != null) {
-                        CatbirdErrorState(
-                            error = error,
-                            onRetry = { viewModel.loadLikes(initial = true) },
-                        )
-                    } else {
-                        CatbirdEmptyState(
-                            title = stringResource(R.string.engagement_empty_likes),
-                            message = "When people like this feed, they'll appear here.",
-                        )
-                    }
+            FeedLikedByBody(
+                uiState = uiState,
+                listState = listState,
+                onRetry = { viewModel.loadLikes(initial = true) },
+                onProfileClick = onProfileClick,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FeedLikedByBody(
+    uiState: FeedLikedByUiState,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onRetry: () -> Unit,
+    onProfileClick: (String) -> Unit,
+) {
+    when {
+        uiState.isLoading && uiState.profiles.isEmpty() -> {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+        uiState.profiles.isEmpty() && !uiState.isRefreshing -> {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                val error = uiState.error
+                if (error != null) {
+                    CatbirdErrorState(
+                        error = error,
+                        onRetry = onRetry,
+                    )
+                } else {
+                    CatbirdEmptyState(
+                        title = stringResource(R.string.engagement_empty_likes),
+                        message = "When people like this feed, they'll appear here.",
+                    )
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(uiState.profiles, key = { it.did.toString() }) { profile ->
-                        val label = profile.displayName?.takeIf { it.isNotBlank() } ?: profile.handle.toString()
-                        Row(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onProfileClick(profile.did.toString()) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AvatarImage(
-                                avatarUrl = profile.avatar?.toString(),
-                                contentDescription = label,
-                                displayName = label,
-                                size = 46.dp,
+            }
+        }
+        else -> {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(uiState.profiles, key = { it.did.toString() }) { profile ->
+                    val label = profile.displayName?.takeIf { it.isNotBlank() } ?: profile.handle.toString()
+                    Row(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onProfileClick(profile.did.toString()) }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AvatarImage(
+                            avatarUrl = profile.avatar?.toString(),
+                            contentDescription = label,
+                            displayName = label,
+                            size = 46.dp,
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "@${profile.handle}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                profile.description?.let { desc ->
-                                    if (desc.isNotBlank()) {
-                                        val highlightedDesc = rememberHighlightedPostText(desc)
-                                        Text(
-                                            text = highlightedDesc,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(top = 4.dp),
-                                        )
-                                    }
+                            Text(
+                                text = "@${profile.handle}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            profile.description?.let { desc ->
+                                if (desc.isNotBlank()) {
+                                    val highlightedDesc = rememberHighlightedPostText(desc)
+                                    Text(
+                                        text = highlightedDesc,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
                                 }
                             }
                         }
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                        )
                     }
+                    HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
 
-                    if (uiState.isLoadingMore) {
-                        item(key = "loading-more") {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            }
+                if (uiState.isLoadingMore) {
+                    item(key = "loading-more") {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
                         }
                     }
                 }

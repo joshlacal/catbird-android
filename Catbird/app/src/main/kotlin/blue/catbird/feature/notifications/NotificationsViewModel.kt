@@ -32,6 +32,7 @@ data class NotificationsUiState(
     val isPriorityOnly: Boolean = false,
     val items: List<NotificationItem> = emptyList(),
     val isLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val cursor: String? = null,
     val hasMore: Boolean = false,
@@ -95,6 +96,7 @@ class NotificationsViewModel
         private data class TabState(
             val items: List<NotificationItem> = emptyList(),
             val isLoading: Boolean = true,
+            val isRefreshing: Boolean = false,
             val isLoadingMore: Boolean = false,
             val cursor: String? = null,
             val hasMore: Boolean = false,
@@ -156,6 +158,7 @@ class NotificationsViewModel
                         isPriorityOnly = isPriorityOnly,
                         items = activeVisible,
                         isLoading = tab.isLoading,
+                        isRefreshing = tab.isRefreshing,
                         isLoadingMore = tab.isLoadingMore,
                         cursor = tab.cursor,
                         hasMore = tab.hasMore,
@@ -268,7 +271,7 @@ class NotificationsViewModel
             viewModelScope.launch {
                 tabStates.update { current ->
                     val tab = current[filter] ?: TabState()
-                    current + (filter to tab.copy(isLoading = true, error = null, errorTitle = null))
+                    current + (filter to tab.copy(isRefreshing = true, isLoading = false, error = null, errorTitle = null))
                 }
 
                 val result =
@@ -313,6 +316,7 @@ class NotificationsViewModel
                                 filter to
                                     tab.copy(
                                         isLoading = false,
+                                        isRefreshing = false,
                                         error = mapped.message,
                                         errorTitle = mapped.title,
                                     )
@@ -329,7 +333,7 @@ class NotificationsViewModel
             viewModelScope.launch {
                 tabStates.update { current ->
                     val tab = current[filter] ?: TabState()
-                    current + (filter to tab.copy(isLoading = true, error = null, errorTitle = null))
+                    current + (filter to tab.copy(isLoading = true, isRefreshing = false, error = null, errorTitle = null))
                 }
 
                 val result =

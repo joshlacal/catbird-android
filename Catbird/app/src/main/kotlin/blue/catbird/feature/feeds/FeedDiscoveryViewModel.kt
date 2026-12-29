@@ -39,6 +39,7 @@ data class FeedDiscoveryUiState(
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: UiError? = null,
     val searchError: UiError? = null,
@@ -151,9 +152,14 @@ class FeedDiscoveryViewModel
                 }
         }
 
-        fun loadPopularFeeds() {
+        fun loadPopularFeeds(isRefresh: Boolean = false) {
             viewModelScope.launch {
-                _uiState.value = _uiState.value.copy(isLoading = true, error = null)
+                _uiState.value =
+                    _uiState.value.copy(
+                        isLoading = !isRefresh,
+                        isRefreshing = isRefresh,
+                        error = null,
+                    )
                 try {
                     val response =
                         client.app.bsky.unspecced.getPopularFeedGenerators(
@@ -173,6 +179,7 @@ class FeedDiscoveryViewModel
                             popularFeeds = filtered,
                             cursor = response.data?.cursor,
                             isLoading = false,
+                            isRefreshing = false,
                             error = null,
                         )
                 } catch (e: CancellationException) {
@@ -182,6 +189,7 @@ class FeedDiscoveryViewModel
                     _uiState.value =
                         _uiState.value.copy(
                             isLoading = false,
+                            isRefreshing = false,
                             error =
                                 UiErrorMapper.map(
                                     throwable = e,
