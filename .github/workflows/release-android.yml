@@ -62,6 +62,9 @@ jobs:
           path: android
           persist-credentials: false
 
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
       # Monotonic versionCode across alpha/beta/rc/final; rules and tests in
       # Catbird/scripts/derive_release_version.py.
       - name: Derive and validate release version
