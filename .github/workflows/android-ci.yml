@@ -190,6 +190,8 @@ jobs:
             :baselineprofile:detekt \
             :mlsffi:assembleDebug \
             :app:assembleDebug \
+            :app:compileDebugAndroidTestKotlin \
+            :baselineprofile:compileNonMinifiedReleaseKotlin \
             :mlsffi:lintDebug \
             :app:lintDebug
 
@@ -203,6 +205,8 @@ jobs:
             android/Catbird/app/build/reports/lint-results-*.xml
             android/Catbird/app/build/reports/detekt/
             android/Catbird/app/build/reports/ktlint/
+            android/Catbird/baselineprofile/build/reports/lint-results-*.html
+            android/Catbird/baselineprofile/build/reports/lint-results-*.xml
             android/Catbird/baselineprofile/build/reports/detekt/
             android/Catbird/baselineprofile/build/reports/ktlint/
             android/Catbird/mlsffi/build/reports/lint-results-*.html

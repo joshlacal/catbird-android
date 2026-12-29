@@ -449,7 +449,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
         val postUri = "at://$ownerDid/blue.catbird.circle.post/3kpost0000001"
         val created = "2026-11-07T12:00:00.000Z"
         val key = owner.circleKeyGenerate()
-        val wrapped = owner.circleKeyWrap(CircleKeyWrapRequest(circleId, 1uL, space, "created", listOf(memberDid), created), key)
+        val wrapped = owner.circleKeyWrap(CircleKeyWrapRequest(circleId, 1uL, space, "created", listOf(memberDid), 0uL, created), key)
         assertTrue(wrapped.excludedDids.isEmpty())
         val memberKey = requireNotNull(member.circleKeyOpen(wrapped.recordJson, space, ownerDid)).circleKey
         assertArrayEquals(key, memberKey)

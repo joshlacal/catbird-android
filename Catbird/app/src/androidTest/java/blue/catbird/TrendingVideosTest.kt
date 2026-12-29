@@ -32,6 +32,7 @@ import androidx.navigation.navArgument
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import blue.catbird.data.feed.FeedConstants
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.explore.TrendingVideos
@@ -87,7 +88,7 @@ class TrendingVideosTest {
 
     @Test
     fun failedRequestCanRecoverWithoutLeavingDiscovery() {
-        var state by mutableStateOf(VideoFeedUiState(error = "offline", isLoading = false))
+        var state by mutableStateOf(VideoFeedUiState(error = UiError(title = "Offline", message = "offline"), isLoading = false))
         val videos = listOf(video("bird", R.drawable.bird_companion_chirp), video("dawn", R.drawable.bird_companion_sleepy))
         compose.setContent {
             CatbirdTheme(darkTheme = true, dynamicColor = false) {
