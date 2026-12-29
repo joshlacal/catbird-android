@@ -36,6 +36,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import blue.catbird.services.moderation.moderationAltTexts
 import blue.catbird.data.local.entities.toReadablePost
+import blue.catbird.data.mapper.toDomainLiveStatus
 
 /**
  * Repository providing access to AT Protocol feed data.
@@ -688,6 +689,7 @@ internal fun AppBskyActorDefsProfileViewBasic.toDomainModel(): FeedAuthor =
         displayName = displayName,
         avatarUrl = avatar?.toString(),
         verification = verification?.toDomain(),
+        status = status?.toDomainLiveStatus(),
     )
 
 internal fun AppBskyActorDefsProfileViewBasic.toAuthorModerationState(): AuthorModerationState {

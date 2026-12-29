@@ -98,10 +98,13 @@ import blue.catbird.domain.model.FeedEmbed
 import blue.catbird.domain.model.FeedImage
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.FeedReason
+import blue.catbird.domain.model.LiveStatus
 import blue.catbird.domain.model.QuotePost
 import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.domain.model.VerificationState
 import blue.catbird.domain.model.adjustDisplayCount
+import blue.catbird.feature.profile.live.LiveStatusDialog
+import blue.catbird.services.live.LiveStatusResolver
 import blue.catbird.services.media.MediaShareService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.theme.CatbirdMotion
@@ -137,6 +140,7 @@ import java.time.Instant
 
 private val NoOpAction: () -> Unit = {}
 private val NoOpItemAction: (Any?) -> Unit = {}
+private val postLiveStatusResolver = LiveStatusResolver()
 
 data class PostCardData(
     val authorName: String,
@@ -163,6 +167,7 @@ data class PostCardData(
     val moderationListUi: ModerationUi? = null,
     val moderationMediaUi: ModerationUi? = null,
     val verification: VerificationState? = null,
+    val authorLiveStatus: LiveStatus? = null,
 ) {
     val uri: String get() = postUri
 }
@@ -364,6 +369,15 @@ fun PostCard(
     hasContext: Boolean = false,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
+    var showLiveDialog by remember(post.postUri, post.authorDid) { mutableStateOf(false) }
+    val resolvedLiveStatus =
+        remember(post.authorDid, post.authorLiveStatus, post.moderationListUi) {
+            postLiveStatusResolver.resolve(
+                actorDid = post.authorDid,
+                status = post.authorLiveStatus,
+                filtered = post.moderationListUi?.filter == true,
+            )
+        }
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
     val postActionController = LocalPostActionController.current
@@ -405,6 +419,30 @@ fun PostCard(
     )
 
     val topInset = if (hasContext) PostSpacing.ContextGap else PostSpacing.Top
+    if (showLiveDialog && resolvedLiveStatus.isActive && resolvedLiveStatus.status != null) {
+        LiveStatusDialog(
+            displayName = post.authorName,
+            handle = post.authorHandle,
+            avatarUrl = post.authorAvatarUrl,
+            status = resolvedLiveStatus.status,
+            onWatch = { streamUri ->
+                showLiveDialog = false
+                InAppBrowser.openUrl(context, streamUri, PostCardServicesCache.settings(context).useInAppBrowser)
+            },
+            onOpenProfile = {
+                showLiveDialog = false
+                onAuthorClick()
+            },
+            onDismiss = { showLiveDialog = false },
+            onReport =
+                onReportClick?.let { report ->
+                    {
+                        showLiveDialog = false
+                        report()
+                    }
+                },
+        )
+    }
     ModeratedPostColumn(post, modifier) {
         Column(
             modifier =
@@ -534,11 +572,18 @@ fun PostCard(
                                     .background(connectorColor),
                         )
                     }
-                    AvatarImage(
+                    LiveAvatar(
                         avatarUrl = post.authorAvatarUrl,
+                        sizeDp = PostSpacing.Avatar,
+                        isLive = resolvedLiveStatus.isActive,
                         displayName = post.authorName,
-                        size = PostSpacing.Avatar,
-                        onClick = onAuthorClick,
+                        onClick = {
+                            if (resolvedLiveStatus.isActive) {
+                                showLiveDialog = true
+                            } else {
+                                onAuthorClick()
+                            }
+                        },
                     )
                 }
 
@@ -1000,6 +1045,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         moderationMediaUi = moderationMediaUi,
         facets = facets,
         verification = author.verification,
+        authorLiveStatus = author.status,
     )
 }
 
@@ -1367,11 +1413,21 @@ private fun QuoteEmbedAuthorRow(
     quote: QuotePost,
     largeText: Boolean,
 ) {
+    val resolvedLiveStatus =
+        remember(quote.author.did, quote.author.status) {
+            postLiveStatusResolver.resolve(
+                actorDid = quote.author.did,
+                status = quote.author.status,
+                filtered = false,
+            )
+        }
     Row(verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically) {
-        AvatarImage(
+        LiveAvatar(
             avatarUrl = quote.author.avatarUrl,
+            sizeDp = 20.dp,
+            isLive = resolvedLiveStatus.isActive,
             displayName = quote.author.displayName ?: quote.author.handle,
-            size = 20.dp,
+            showLiveBadge = false,
         )
         FlowRow(
             modifier = Modifier.weight(1f).padding(start = 8.dp),

@@ -87,6 +87,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.mapper.toDomain
+import blue.catbird.data.mapper.toDomainLiveStatus
 import blue.catbird.data.repository.postEmbed
 import blue.catbird.data.repository.postFacets
 import blue.catbird.domain.model.FeedEmbed
@@ -94,9 +95,11 @@ import blue.catbird.domain.model.ReportSubject
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.domain.model.toDisplayCount
 import blue.catbird.feature.moderation.ReportSheet
+import blue.catbird.feature.profile.live.LiveStatusDialog
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedPost
 import blue.catbird.services.interactions.PostShareService
+import blue.catbird.services.live.LiveStatusResolver
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.moderation.PostModeration
 import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
@@ -108,12 +111,12 @@ import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.ActionButton
 import blue.catbird.ui.components.AuthorNameWithBadge
-import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.BluemojiPostText
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.ChatSharePickerSheet
 import blue.catbird.ui.components.ExpressiveConnectedButtonGroup
 import blue.catbird.ui.components.InlinePostTranslation
+import blue.catbird.ui.components.LiveAvatar
 import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionFeedback
 import blue.catbird.ui.components.PostActionRow
@@ -129,6 +132,7 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.icons.CatbirdIcons
 import blue.catbird.ui.moderation.ModeratedPostContent
+import blue.catbird.util.InAppBrowser
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -138,6 +142,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val AVATAR_SIZE_ROOT = 48.dp
+private val threadLiveStatusResolver = LiveStatusResolver()
 
 private val rootTimestampFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a · MMM d, yyyy", Locale.getDefault())
@@ -694,6 +699,7 @@ internal fun ThreadPostItem(
                 RootPostItem(
                     post = post,
                     mediaUi = mediaUi,
+                    isFiltered = contentUi?.filter == true,
                     translationService = translationService,
                     onRetryTranslate = onRetryTranslate,
                     onPostClick = onPostClick,
@@ -715,6 +721,7 @@ internal fun ThreadPostItem(
             ThreadRowItem(
                 item = item,
                 mediaUi = mediaUi,
+                isFiltered = contentUi?.filter == true,
                 viewMode = viewMode,
                 translationService = translationService,
                 onRetryTranslate = onRetryTranslate,
@@ -738,6 +745,7 @@ internal fun ThreadPostItem(
 private fun RootPostItem(
     post: AppBskyFeedDefsPostView,
     mediaUi: ModerationUi?,
+    isFiltered: Boolean = false,
     translationService: TranslationService,
     onRetryTranslate: () -> Unit,
     onPostClick: (String) -> Unit,
@@ -769,6 +777,36 @@ private fun RootPostItem(
 
     val authorName = post.author.displayName ?: post.author.handle.toString()
     val authorHandle = post.author.handle.toString()
+    val context = LocalContext.current
+    val authorLiveStatus = remember(post.author.status) { post.author.status?.toDomainLiveStatus() }
+    val resolvedLiveStatus =
+        remember(post.author.did, authorLiveStatus, isFiltered) {
+            threadLiveStatusResolver.resolve(
+                actorDid = post.author.did.toString(),
+                status = authorLiveStatus,
+                filtered = isFiltered,
+            )
+        }
+    var showLiveDialog by remember(postUri) { mutableStateOf(false) }
+
+    if (showLiveDialog && resolvedLiveStatus.isActive && resolvedLiveStatus.status != null) {
+        LiveStatusDialog(
+            displayName = authorName,
+            handle = authorHandle,
+            avatarUrl = post.author.avatar?.toString(),
+            status = resolvedLiveStatus.status,
+            onWatch = { streamUri ->
+                showLiveDialog = false
+                InAppBrowser.openUrl(context, streamUri)
+            },
+            onOpenProfile = {
+                showLiveDialog = false
+                onAuthorClick()
+            },
+            onDismiss = { showLiveDialog = false },
+        )
+    }
+
     val replyCount = post.replyCount?.toDisplayCount() ?: 0
     val repostCount = post.repostCount?.toDisplayCount() ?: 0
     val likeCount = post.likeCount?.toDisplayCount() ?: 0
@@ -868,12 +906,19 @@ private fun RootPostItem(
             verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            AvatarImage(
+            LiveAvatar(
                 avatarUrl = post.author.avatar?.toString(),
-                contentDescription = authorName,
+                sizeDp = AVATAR_SIZE_ROOT,
+                isLive = resolvedLiveStatus.isActive,
                 displayName = authorName,
-                size = AVATAR_SIZE_ROOT,
-                onClick = onAuthorClick,
+                contentDescription = authorName,
+                onClick = {
+                    if (resolvedLiveStatus.isActive) {
+                        showLiveDialog = true
+                    } else {
+                        onAuthorClick()
+                    }
+                },
             )
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
@@ -1115,6 +1160,7 @@ private fun RootPostItem(
 private fun ThreadRowItem(
     item: ThreadDisplayItem.Post,
     mediaUi: ModerationUi?,
+    isFiltered: Boolean = false,
     viewMode: ThreadViewOption,
     translationService: TranslationService,
     onRetryTranslate: () -> Unit,
@@ -1153,6 +1199,36 @@ private fun ThreadRowItem(
 
     val authorName = post.author.displayName ?: post.author.handle.toString()
     val authorHandle = post.author.handle.toString()
+    val context = LocalContext.current
+    val authorLiveStatus = remember(post.author.status) { post.author.status?.toDomainLiveStatus() }
+    val resolvedLiveStatus =
+        remember(post.author.did, authorLiveStatus, isFiltered) {
+            threadLiveStatusResolver.resolve(
+                actorDid = post.author.did.toString(),
+                status = authorLiveStatus,
+                filtered = isFiltered,
+            )
+        }
+    var showLiveDialog by remember(postUri) { mutableStateOf(false) }
+
+    if (showLiveDialog && resolvedLiveStatus.isActive && resolvedLiveStatus.status != null) {
+        LiveStatusDialog(
+            displayName = authorName,
+            handle = authorHandle,
+            avatarUrl = post.author.avatar?.toString(),
+            status = resolvedLiveStatus.status,
+            onWatch = { streamUri ->
+                showLiveDialog = false
+                InAppBrowser.openUrl(context, streamUri)
+            },
+            onOpenProfile = {
+                showLiveDialog = false
+                onAuthorClick()
+            },
+            onDismiss = { showLiveDialog = false },
+        )
+    }
+
     val replyCount = post.replyCount?.toDisplayCount() ?: 0
     val repostCount = post.repostCount?.toDisplayCount() ?: 0
     val likeCount = post.likeCount?.toDisplayCount() ?: 0
@@ -1255,12 +1331,19 @@ private fun ThreadRowItem(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.width(PostSpacing.AvatarTarget),
             ) {
-                AvatarImage(
+                LiveAvatar(
                     avatarUrl = post.author.avatar?.toString(),
-                    contentDescription = authorName,
+                    sizeDp = PostSpacing.Avatar,
+                    isLive = resolvedLiveStatus.isActive,
                     displayName = authorName,
-                    size = PostSpacing.Avatar,
-                    onClick = onAuthorClick,
+                    contentDescription = authorName,
+                    onClick = {
+                        if (resolvedLiveStatus.isActive) {
+                            showLiveDialog = true
+                        } else {
+                            onAuthorClick()
+                        }
+                    },
                 )
                 if (item.hasChildren && viewMode == ThreadViewOption.TREE) {
                     Spacer(Modifier.height(8.dp))

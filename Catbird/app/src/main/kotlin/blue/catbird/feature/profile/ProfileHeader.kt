@@ -334,6 +334,7 @@ fun ProfileHeader(
                     isLive = resolvedLiveStatus.isActive,
                     displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
                     isLabeler = isLabeler,
+                    showSurfaceCutoutBorder = true,
                     modifier =
                         Modifier
                             .then(if (avatarUi.blur) Modifier.blur(24.dp) else Modifier),
