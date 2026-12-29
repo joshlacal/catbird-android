@@ -344,6 +344,7 @@ class ReportWizardViewModel
 
         fun submit() {
             val s = _state.value
+            if (s.isSubmitting || s.done) return
             val subject = s.subject ?: return
             val option = s.option ?: return
             val labeler = s.labeler ?: return
@@ -356,6 +357,7 @@ class ReportWizardViewModel
                     null
                 }
 
+            val activeSession = sessionId
             _state.update { it.copy(isSubmitting = true, error = null) }
 
             viewModelScope.launch {
@@ -367,8 +369,10 @@ class ReportWizardViewModel
                         labelerDid = if (labeler.isAppLabeler) null else labeler.did,
                         modToolMeta = modToolMeta,
                     ).onSuccess {
+                        if (activeSession != sessionId) return@launch
                         _state.update { it.copy(isSubmitting = false, done = true) }
                     }.onFailure { e ->
+                        if (activeSession != sessionId) return@launch
                         Timber.e(e, "Report submission failed")
                         val mapped =
                             UiErrorMapper.map(

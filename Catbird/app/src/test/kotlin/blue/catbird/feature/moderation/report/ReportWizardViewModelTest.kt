@@ -347,4 +347,86 @@ class ReportWizardViewModelTest {
             assertFalse(state.isLoadingLabelers)
             assertNull(state.labelerLoadError)
         }
+
+    @Test
+    fun `duplicate submit only calls createReport once and stale completion after resetForSession leaves new session untouched`() =
+        runTest {
+            val firstSubmitGate = CompletableDeferred<Result<Unit>>()
+            val secondSubmitGate = CompletableDeferred<Result<Unit>>()
+            var submitCount = 0
+            coEvery { moderationRepository.createReport(any(), any(), any(), any(), any()) } coAnswers {
+                submitCount++
+                if (submitCount == 1) firstSubmitGate.await() else secondSubmitGate.await()
+            }
+
+            val firstSubject = ReportSubject.Post("at://did:plc:123/app.bsky.feed.post/1", "cid123")
+            val secondSubject = ReportSubject.Post("at://did:plc:456/app.bsky.feed.post/2", "cid456")
+            val thirdSubject = ReportSubject.Post("at://did:plc:789/app.bsky.feed.post/3", "cid789")
+
+            // Rapid double-tap on submit() while in-flight only fires createReport once
+            viewModel.resetForSession(firstSubject)
+            viewModel.selectCategory("misleading")
+            viewModel.selectOption(ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONMISLEADINGSPAM)
+            viewModel.selectLabeler(sampleLabeler(BSKY_MODERATION_DID, "bsky.app"))
+
+            viewModel.submit()
+            assertTrue(viewModel.state.value.isSubmitting)
+            viewModel.submit()
+            testDispatcher.scheduler.runCurrent()
+
+            coVerify(exactly = 1) {
+                moderationRepository.createReport(any(), any(), any(), any(), any())
+            }
+
+            // Reset to a new session before the first submission succeeds
+            viewModel.resetForSession(secondSubject)
+            firstSubmitGate.complete(Result.success(Unit))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            val afterStaleSuccess = viewModel.state.value
+            assertEquals(1, afterStaleSuccess.step)
+            assertEquals(secondSubject, afterStaleSuccess.subject)
+            assertFalse(afterStaleSuccess.done)
+            assertFalse(afterStaleSuccess.isSubmitting)
+            assertNull(afterStaleSuccess.error)
+
+            // Reset to a third session before a second in-flight submission fails
+            viewModel.selectCategory("misleading")
+            viewModel.selectOption(ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONMISLEADINGSPAM)
+            viewModel.selectLabeler(sampleLabeler(BSKY_MODERATION_DID, "bsky.app"))
+            viewModel.submit()
+            testDispatcher.scheduler.runCurrent()
+
+            viewModel.resetForSession(thirdSubject)
+            secondSubmitGate.complete(Result.failure(RuntimeException("Stale submit failure")))
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            val afterStaleFailure = viewModel.state.value
+            assertEquals(1, afterStaleFailure.step)
+            assertEquals(thirdSubject, afterStaleFailure.subject)
+            assertFalse(afterStaleFailure.done)
+            assertFalse(afterStaleFailure.isSubmitting)
+            assertNull(afterStaleFailure.error)
+        }
+
+    @Test
+    fun `submit after done does not invoke createReport again`() =
+        runTest {
+            coEvery { moderationRepository.createReport(any(), any(), any(), any(), any()) } returns Result.success(Unit)
+
+            viewModel.selectCategory("misleading")
+            viewModel.selectOption(ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONMISLEADINGSPAM)
+            viewModel.selectLabeler(sampleLabeler(BSKY_MODERATION_DID, "bsky.app"))
+
+            viewModel.submit()
+            testDispatcher.scheduler.advanceUntilIdle()
+            assertTrue(viewModel.state.value.done)
+
+            viewModel.submit()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                moderationRepository.createReport(any(), any(), any(), any(), any())
+            }
+        }
 }
