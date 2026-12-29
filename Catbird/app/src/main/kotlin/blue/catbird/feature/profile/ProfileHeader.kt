@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
@@ -146,12 +148,14 @@ fun ProfileHeader(
     labelerLikeCount: Int = 0,
     isLabelerSubscribed: Boolean = false,
     isStartingChat: Boolean = false,
+    canSubscribeToActivity: Boolean = false,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
     onUnblock: () -> Unit,
     onEditProfile: () -> Unit,
     onInviteFriends: () -> Unit,
     onMessage: () -> Unit,
+    onActivitySubscription: () -> Unit = {},
     onFollowersClick: () -> Unit,
     onFollowingClick: () -> Unit,
     onKnownFollowersClick: () -> Unit,
@@ -461,6 +465,47 @@ fun ProfileHeader(
                     }
 
                     else -> {
+                        // Activity notifications bell button if allowed
+                        if (canSubscribeToActivity) {
+                            val isActivitySubscribed = profile.viewer.activitySubscription?.isActive == true
+                            val bellContainerColor =
+                                if (isActivitySubscribed) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                }
+                            val bellIconTint =
+                                if (isActivitySubscribed) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            IconButton(
+                                onClick = onActivitySubscription,
+                                modifier =
+                                    Modifier
+                                        .size(48.dp)
+                                        .background(bellContainerColor, CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector =
+                                        if (isActivitySubscribed) {
+                                            Icons.Default.NotificationsActive
+                                        } else {
+                                            Icons.Default.Notifications
+                                        },
+                                    contentDescription =
+                                        if (isActivitySubscribed) {
+                                            stringResource(R.string.profile_edit_activity_notifications)
+                                        } else {
+                                            stringResource(R.string.profile_get_activity_notifications)
+                                        },
+                                    modifier = Modifier.size(18.dp),
+                                    tint = bellIconTint,
+                                )
+                            }
+                        }
+
                         // Message button if allowed
                         if (
                             canShowProfileMessageButton(

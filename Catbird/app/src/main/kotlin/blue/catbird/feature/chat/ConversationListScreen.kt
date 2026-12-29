@@ -102,6 +102,10 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.CatbirdInlineErrorBanner
 import blue.catbird.ui.insets.CatbirdWindowInsets
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -912,6 +916,9 @@ private fun ConversationRow(
     }
 }
 
+private val CONVERSATION_DATE_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d")
+
 private fun formatTimestamp(epochMs: Long): String {
     val now = System.currentTimeMillis()
     val diff = now - epochMs
@@ -921,8 +928,10 @@ private fun formatTimestamp(epochMs: Long): String {
         diff < 86_400_000 -> "${diff / 3_600_000}h"
         diff < 604_800_000 -> "${diff / 86_400_000}d"
         else -> {
-            val date = java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault())
-            date.format(java.util.Date(epochMs))
+            CONVERSATION_DATE_FORMATTER
+                .withLocale(Locale.getDefault())
+                .withZone(ZoneId.systemDefault())
+                .format(Instant.ofEpochMilli(epochMs))
         }
     }
 }

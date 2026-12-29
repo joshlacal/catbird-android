@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Tests for the receipt path portability pass (manifest_paths.py)."""
 
-from pathlib import Path
 import json
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-from manifest_paths import (  # noqa: E402
+from manifest_paths import (
     expand_path,
     forbidden_strings,
     relativize_receipt,
@@ -111,10 +111,10 @@ class ManifestPathsTest(unittest.TestCase):
         path.write_text(json.dumps(receipt(self.workspace, self.sdk)))
         common = [sys.executable, str(SCRIPT), "--workspace-root", str(self.workspace),
                   "--sdk-root", str(self.sdk)]
-        before = subprocess.run(common + ["check", str(path)], capture_output=True, text=True)
+        before = subprocess.run([*common, "check", str(path)], capture_output=True, text=True, check=False)
         self.assertEqual(before.returncode, 1)
-        subprocess.run(common + ["relativize", str(path)], check=True, capture_output=True)
-        after = subprocess.run(common + ["check", str(path)], capture_output=True, text=True)
+        subprocess.run([*common, "relativize", str(path)], check=True, capture_output=True)
+        after = subprocess.run([*common, "check", str(path)], capture_output=True, text=True, check=False)
         self.assertEqual(after.returncode, 0, after.stderr)
 
     def test_cli_relativize_leaves_file_untouched_on_error(self):
@@ -126,7 +126,7 @@ class ManifestPathsTest(unittest.TestCase):
         run = subprocess.run(
             [sys.executable, str(SCRIPT), "--workspace-root", str(self.workspace),
              "--sdk-root", str(self.sdk), "relativize", str(path)],
-            capture_output=True, text=True,
+            capture_output=True, text=True, check=False,
         )
         self.assertEqual(run.returncode, 1)
         self.assertEqual(path.read_text(), text)
