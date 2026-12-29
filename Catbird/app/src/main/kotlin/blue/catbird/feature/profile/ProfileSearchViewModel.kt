@@ -15,7 +15,9 @@ import blue.catbird.services.interactions.PostInteractionService
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -87,13 +89,14 @@ class ProfileSearchViewModel
         }
 
         fun onQueryChanged(newQuery: String) {
-            _rawState.update { it.copy(query = newQuery) }
+            if (newQuery == _rawState.value.query) return
             debounceJob?.cancel()
+            searchJob?.cancel()
+            rawPosts.value = emptyList()
             if (newQuery.isBlank()) {
-                searchJob?.cancel()
-                rawPosts.value = emptyList()
                 _rawState.update {
                     it.copy(
+                        query = newQuery,
                         isInitial = true,
                         isLoading = false,
                         isLoadingMore = false,
@@ -104,6 +107,17 @@ class ProfileSearchViewModel
                     )
                 }
                 return
+            }
+            _rawState.update {
+                it.copy(
+                    query = newQuery,
+                    isLoading = false,
+                    isLoadingMore = false,
+                    cursor = null,
+                    hasMore = false,
+                    error = null,
+                    failedLoadMore = false,
+                )
             }
             debounceJob =
                 viewModelScope.launch {
@@ -154,19 +168,21 @@ class ProfileSearchViewModel
                             sort = sort,
                             cursor = cursor,
                         ).onSuccess { page ->
+                            currentCoroutineContext().ensureActive()
                             val current = if (reset) emptyList() else rawPosts.value
-                            rawPosts.value = current + page.posts
+                            rawPosts.value = (current + page.posts).distinctBy { it.uri }
                             _rawState.update {
                                 it.copy(
                                     isLoading = false,
                                     isLoadingMore = false,
                                     cursor = page.cursor,
-                                    hasMore = page.hasMore,
+                                    hasMore = page.hasMore && !page.cursor.isNullOrBlank() && page.cursor != cursor,
                                     error = null,
                                     failedLoadMore = false,
                                 )
                             }
                         }.onFailure { e ->
+                            currentCoroutineContext().ensureActive()
                             handleSearchFailure(e, reset)
                         }
                 }

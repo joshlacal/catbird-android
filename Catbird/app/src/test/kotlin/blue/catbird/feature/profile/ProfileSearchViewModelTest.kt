@@ -388,4 +388,105 @@ class ProfileSearchViewModelTest {
             assertFalse(cleared.hasMore)
             assertTrue(cleared.results.isEmpty())
         }
+
+    @Test
+    fun `changing query retires prior cursor during debounce window so loadMore cannot reuse it`() =
+        runTest(testDispatcher) {
+            val catsPost = makePost("at://$testDid/app.bsky.feed.post/cats-1")
+            val dogsPost = makePost("at://$testDid/app.bsky.feed.post/dogs-1")
+
+            coEvery {
+                searchRepository.searchPosts("cats", SearchFilters(author = testHandle), "top", null)
+            } returns Result.success(makePage(posts = listOf(catsPost), cursor = "cats-cursor", hasMore = true))
+            coEvery {
+                searchRepository.searchPosts("dogs", SearchFilters(author = testHandle), "top", null)
+            } returns Result.success(makePage(posts = listOf(dogsPost), cursor = "dogs-cursor", hasMore = true))
+
+            val vm = createViewModel()
+            collectUiState(vm)
+            advanceUntilIdle()
+
+            vm.onQueryChanged("cats")
+            advanceUntilIdle()
+            assertEquals(listOf(catsPost), vm.uiState.value.results)
+            assertEquals("cats-cursor", vm.uiState.value.cursor)
+            assertTrue(vm.uiState.value.hasMore)
+
+            // No-op when query has not changed.
+            vm.onQueryChanged("cats")
+            runCurrent()
+            assertEquals(listOf(catsPost), vm.uiState.value.results)
+            assertEquals("cats-cursor", vm.uiState.value.cursor)
+
+            // Changing query immediately clears prior results and retires the old cursor.
+            vm.onQueryChanged("dogs")
+            runCurrent()
+
+            val pendingState = vm.uiState.value
+            assertTrue(pendingState.results.isEmpty())
+            assertNull(pendingState.cursor)
+            assertFalse(pendingState.hasMore)
+            assertNull(pendingState.error)
+            assertFalse(pendingState.failedLoadMore)
+
+            // Attempting to loadMore during the 300ms debounce window must not fire with the old cursor.
+            vm.loadMore()
+            advanceTimeBy(150)
+            coVerify(exactly = 0) {
+                searchRepository.searchPosts("dogs", any(), any(), "cats-cursor")
+            }
+            coVerify(exactly = 0) {
+                searchRepository.searchPosts("dogs", any(), any(), any())
+            }
+
+            advanceUntilIdle()
+
+            assertEquals(listOf(dogsPost), vm.uiState.value.results)
+            assertEquals("dogs-cursor", vm.uiState.value.cursor)
+            coVerify(exactly = 1) {
+                searchRepository.searchPosts("dogs", SearchFilters(author = testHandle), "top", null)
+            }
+            coVerify(exactly = 0) {
+                searchRepository.searchPosts("dogs", any(), any(), "cats-cursor")
+            }
+        }
+
+    @Test
+    fun `pagination deduplicates overlapping posts and stops when cursor repeats`() =
+        runTest(testDispatcher) {
+            val post1 = makePost("at://$testDid/app.bsky.feed.post/1")
+            val post2 = makePost("at://$testDid/app.bsky.feed.post/2")
+            val post3 = makePost("at://$testDid/app.bsky.feed.post/3")
+
+            coEvery {
+                searchRepository.searchPosts("cats", SearchFilters(author = testHandle), "top", null)
+            } returns Result.success(makePage(posts = listOf(post1, post2), cursor = "cursor-1", hasMore = true))
+            coEvery {
+                searchRepository.searchPosts("cats", SearchFilters(author = testHandle), "top", "cursor-1")
+            } returns Result.success(makePage(posts = listOf(post2, post3), cursor = "cursor-1", hasMore = true))
+
+            val vm = createViewModel()
+            collectUiState(vm)
+            advanceUntilIdle()
+
+            vm.onQueryChanged("cats")
+            advanceUntilIdle()
+            assertEquals(listOf(post1, post2), vm.uiState.value.results)
+            assertTrue(vm.uiState.value.hasMore)
+
+            vm.loadMore()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(listOf(post1, post2, post3), state.results)
+            assertFalse(state.hasMore)
+            assertFalse(state.canLoadMore)
+
+            // Subsequent loadMore is a no-op because repeated cursor retired hasMore.
+            vm.loadMore()
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                searchRepository.searchPosts("cats", SearchFilters(author = testHandle), "top", "cursor-1")
+            }
+        }
 }

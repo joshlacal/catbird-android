@@ -76,7 +76,7 @@ fun ProfileSearchScreen(
         }
     }
 
-    LaunchedEffect(shouldLoadMore) {
+    LaunchedEffect(shouldLoadMore, state.canLoadMore, state.cursor) {
         if (shouldLoadMore && state.canLoadMore) {
             viewModel.loadMore()
         }
@@ -137,13 +137,15 @@ fun ProfileSearchScreen(
                     .consumeWindowInsets(padding),
         ) {
             if (!state.isInitial) {
+                val topLabel = stringResource(R.string.tag_feed_top)
+                val latestLabel = stringResource(R.string.tag_feed_latest)
                 SectionTabs(
                     tabs = ProfileSearchSort.entries,
                     selected = state.sort,
                     label = { sort ->
                         when (sort) {
-                            ProfileSearchSort.TOP -> "Top"
-                            ProfileSearchSort.LATEST -> "Latest"
+                            ProfileSearchSort.TOP -> topLabel
+                            ProfileSearchSort.LATEST -> latestLabel
                         }
                     },
                     onSelect = viewModel::onSortChanged,
