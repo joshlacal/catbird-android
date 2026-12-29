@@ -54,10 +54,10 @@ import tempfile
 
 sys.dont_write_bytecode = True
 
-import bpy
-import numpy as np
-from bpy_extras.object_utils import world_to_camera_view
-from mathutils import Matrix, Vector
+import bpy  # noqa: E402
+import numpy as np  # noqa: E402
+from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -119,7 +119,6 @@ if BIRD_ART_DIR not in sys.path:
     sys.path.insert(0, BIRD_ART_DIR)
 
 import render_icons  # noqa: E402
-
 
 # ---------------------------------------------------------------------------
 # Constants: Android Adaptive Icon & Perched Companion Framing
@@ -351,7 +350,7 @@ def load_perched_scene(
     # Import compact driftwood Twig.usdz
     before_twig = set(bpy.data.objects.keys())
     bpy.ops.wm.usd_import(filepath=twig_usdz, import_materials=True, read_mesh_uvs=True)
-    twig_added = [bpy.data.objects[n] for n in bpy.data.objects.keys() if n not in before_twig]
+    twig_added = [bpy.data.objects[n] for n in bpy.data.objects.keys() if n not in before_twig]  # noqa: SIM118
     twig_roots = [o for o in twig_added if o.parent is None]
     if not twig_roots:
         raise RuntimeError(f"No root object imported from {twig_usdz}")
@@ -362,7 +361,7 @@ def load_perched_scene(
     # Import Catbird.usdz solely for the curled gripping toes (Digits*)
     before_cb = set(bpy.data.objects.keys())
     bpy.ops.wm.usd_import(filepath=catbird_usdz, import_materials=True, read_mesh_uvs=True)
-    cb_added = [bpy.data.objects[n] for n in bpy.data.objects.keys() if n not in before_cb]
+    cb_added = [bpy.data.objects[n] for n in bpy.data.objects.keys() if n not in before_cb]  # noqa: SIM118
     cb_roots = [o for o in cb_added if o.parent is None]
     if not cb_roots:
         raise RuntimeError(f"No root object imported from {catbird_usdz}")
@@ -739,8 +738,8 @@ def write_adaptive_background_xml(out_path: str) -> None:
     mid_col = bg[:, 512, :]
 
     def _hex_at(frac: float) -> str:
-        y = int(round(max(0.0, min(1.0, frac)) * (mid_col.shape[0] - 1)))
-        r, g, b = [int(round(max(0.0, min(1.0, float(v))) * 255.0)) for v in mid_col[y]]
+        y = round(max(0.0, min(1.0, frac)) * (mid_col.shape[0] - 1))
+        r, g, b = [round(max(0.0, min(1.0, float(v))) * 255.0) for v in mid_col[y]]
         return f"#FF{r:02X}{g:02X}{b:02X}"
 
     offsets = [0.00, 0.22, 0.45, 0.70, 0.86, 1.00]
@@ -1084,7 +1083,7 @@ def write_monochrome_xml(
         f"a{eye_r_dp:.1f},{eye_r_dp:.1f} 0 1,0 {2.0 * eye_r_dp:.1f},0"
         f"a{eye_r_dp:.1f},{eye_r_dp:.1f} 0 1,0 {-2.0 * eye_r_dp:.1f},0Z"
     )
-    full_path_data = "".join(contour_paths + [eye_d])
+    full_path_data = "".join([*contour_paths, eye_d])
 
     xml = f"""<?xml version="1.0" encoding="utf-8"?>
 <!--
@@ -1191,7 +1190,7 @@ def composite_adaptive_viewport_72dp(
         shadow_hex="#001B54",
         shadow_opacity=0.24 if with_shadow else 0.0,
         shadow_sigma=(out_res * 0.022) if with_shadow else 0.0,
-        shadow_offset=(0, int(round(out_res * 0.011))),
+        shadow_offset=(0, round(out_res * 0.011)),
     )
 
 
@@ -1267,7 +1266,7 @@ def draw_text(
                 if bit == "1":
                     y1, y2 = y + r * scale, y + (r + 1) * scale
                     x1, x2 = gx + c * scale, gx + (c + 1) * scale
-                    if 0 <= y1 and y2 <= h and 0 <= x1 and x2 <= w:
+                    if y1 >= 0 and y2 <= h and x1 >= 0 and x2 <= w:
                         canvas[y1:y2, x1:x2] = col
 
 
@@ -1516,14 +1515,12 @@ def main() -> None:
         fg_864 = None
         mono_alpha_864 = None
         eye_geom = None
-        icon_cam_state = None
 
         # 1. Android Adaptive Launcher Icon + Background + Multi-Contour Monochrome + Legacy Mipmaps
         if only is None or "icon" in only or "contact_sheet" in only:
             fg_864, icon_lens, icon_sx, icon_sy = solve_and_render_adaptive_icon(
                 sc, root, cam, base_lens, samples=args.samples, tmp_dir=tmp_dir
             )
-            icon_cam_state = (icon_lens, icon_sx, icon_sy)
             eye_geom = project_near_eye_cutout_dp(sc, cam, root, icon_lens, icon_sx, icon_sy)
 
             if only is None or "icon" in only:

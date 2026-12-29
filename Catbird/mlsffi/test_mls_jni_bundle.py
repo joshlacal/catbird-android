@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Tests for the MLS JNI bundle provisioner (mls_jni_bundle.py)."""
 
-from pathlib import Path
 import hashlib
 import io
 import json
@@ -9,9 +8,10 @@ import sys
 import tarfile
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
-import mls_jni_bundle as bundle  # noqa: E402
+import mls_jni_bundle as bundle
 
 ABIS = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
 BUILD_ID = "6e1440ef-aaa2-45f9-930d-43cdebd27db2"
@@ -131,7 +131,7 @@ class MlsJniBundleTest(unittest.TestCase):
         for extra in ("../evil.so", "/abs/libcatbird_mls.so", "x86/other.so", "README"):
             with self.subTest(extra=extra):
                 archive = self.tmp / "extra.tar.gz"
-                tar_with(archive, good + [(extra, b"x")])
+                tar_with(archive, [*good, (extra, b"x")])
                 self.assertEqual(self.run_cli("fetch", "--archive", str(archive)), 1)
                 self.assertFalse(self.target.exists())
 
