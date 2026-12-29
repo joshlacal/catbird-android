@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,11 +33,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+internal const val MEMBERSHIP_PICKER_LOADING_MORE_TAG = "membership_picker_loading_more"
 
 /**
  * Body of the "Add to Lists" / "Add to Starter Packs" bottom sheets: title row with a create
@@ -54,6 +58,7 @@ fun <T> MembershipPickerSheetContent(
     contentPadding: PaddingValues,
     createIconSpacing: Dp,
     emptyContent: @Composable BoxScope.() -> Unit,
+    onLoadMore: () -> Unit = {},
     rowContent: @Composable (MembershipPickerRow<T>) -> Unit,
 ) {
     Column(
@@ -111,7 +116,10 @@ fun <T> MembershipPickerSheetContent(
                 content = emptyContent,
             )
         } else {
+            val listState = rememberLazyListState()
+            LazyListLoadMoreEffect(listState = listState, onLoadMore = onLoadMore)
             LazyColumn(
+                state = listState,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -119,6 +127,23 @@ fun <T> MembershipPickerSheetContent(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(uiState.rows, key = { rowKey(it.item) }) { row -> rowContent(row) }
+                if (uiState.isLoadingMore) {
+                    item(key = MEMBERSHIP_PICKER_LOADING_MORE_TAG) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 12.dp)
+                                    .testTag(MEMBERSHIP_PICKER_LOADING_MORE_TAG),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                strokeWidth = 2.5.dp,
+                            )
+                        }
+                    }
+                }
             }
         }
     }
