@@ -50,7 +50,7 @@
     <string name="misc_unencrypted_circle_enable_encrypted_chat_backup">Círculo sin cifrar — activa Chat cifrado y copia de seguridad para cifrar</string>
     <string name="misc_set_up_encrypted_backup">Configurar copia de seguridad cifrada</string>
     <string name="misc_invite_members_by_handle_or_name">Invitar miembros por usuario o nombre</string>
-    <string name="misc_wrap_key_invite">"  Cifrar clave e invitar (%1$s)"</string>
+    <string name="misc_wrap_key_invite">Invitar (%1$s)</string>
     <string name="misc_current_members">Miembros actuales (%1$s)</string>
     <string name="misc_owner">@%1$s · Propietario</string>
     <string name="misc_manage">Gestionar «%1$s»</string>
@@ -82,6 +82,8 @@
     <string name="misc_circle_reply_in">Responder en %1$s</string>
     <string name="misc_circle_post_to">Publicar en %1$s</string>
     <string name="misc_circle_default_name">Círculo</string>
+    <string name="misc_circle_encrypting">Cifrando…</string>
+    <string name="misc_circle_posting">Publicando…</string>
     <string name="misc_sign_in_again">Volver a iniciar sesión</string>
     <string name="misc_session_expired_body">Tu sesión expiró. Vuelve a iniciar sesión para continuar donde lo dejaste. Tus borradores y publicaciones en cola están guardados de forma segura.</string>
 </resources>

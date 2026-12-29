@@ -1,21 +1,12 @@
 package blue.catbird.ui.adaptive
 
-import android.content.Context
-import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.Posture
-import androidx.compose.material3.adaptive.WindowAdaptiveInfo
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
-import androidx.compose.material3.adaptive.layout.HingePolicy
-import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
-import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toComposeRect
 import androidx.window.layout.FoldingFeature
-import androidx.window.layout.WindowInfoTracker
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 /**
  * Derives a [DevicePosture] from a list of Jetpack WindowManager [FoldingFeature]s.
@@ -76,26 +67,3 @@ fun currentDevicePosture(): DevicePosture {
         calculateDevicePosture(adaptiveInfo.windowPosture)
     }
 }
-
-/**
- * Observes [DevicePosture] changes via a cold [Flow] from [WindowInfoTracker].
- */
-fun Context.observeDevicePosture(): Flow<DevicePosture> =
-    WindowInfoTracker.getOrCreate(this)
-        .windowLayoutInfo(this)
-        .map { layoutInfo ->
-            calculateDevicePosture(layoutInfo.displayFeatures.filterIsInstance<FoldingFeature>())
-        }
-
-/**
- * Canonical directive calculator providing two horizontal partitions on Medium width viewports
- * and automatic vertical hinge avoidance in Book posture.
- */
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
-fun calculateAdaptivePaneScaffoldDirective(
-    adaptiveInfo: WindowAdaptiveInfo,
-    verticalHingePolicy: HingePolicy = HingePolicy.AvoidSeparating,
-): PaneScaffoldDirective = calculatePaneScaffoldDirectiveWithTwoPanesOnMediumWidth(
-    windowAdaptiveInfo = adaptiveInfo,
-    verticalHingePolicy = verticalHingePolicy,
-)
