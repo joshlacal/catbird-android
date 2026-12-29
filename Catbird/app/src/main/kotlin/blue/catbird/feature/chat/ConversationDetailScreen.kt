@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
@@ -189,6 +190,7 @@ fun ConversationDetailScreen(
     channelContext: ChannelTranscriptContext? = null,
     onRetryChannelHostSync: () -> Unit = {},
     onReconcileChannelDrift: () -> Unit = {},
+    onOpenChannelMembers: (() -> Unit)? = null,
     onSignInApprovingMember: ((String) -> Unit)? = null,
     viewModel: ConversationDetailViewModel =
         rememberConversationViewModel(
@@ -475,6 +477,15 @@ fun ConversationDetailScreen(
                         }
                     },
                     actions = {
+                        if (effectiveChannelContext != null && onOpenChannelMembers != null) {
+                            val membersCd = stringResource(R.string.workspaces_channel_members_action)
+                            IconButton(
+                                onClick = onOpenChannelMembers,
+                                modifier = Modifier.minimumInteractiveComponentSize().testTag("channel_members_drawer_button"),
+                            ) {
+                                Icon(Icons.Filled.Groups, contentDescription = membersCd)
+                            }
+                        }
                         Box {
                             IconButton(onClick = { showOverflow = true }) {
                                 Icon(Icons.Default.MoreVert, contentDescription = "More")
@@ -485,6 +496,24 @@ fun ConversationDetailScreen(
                                 shape = RoundedCornerShape(18.dp),
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ) {
+                                if (effectiveChannelContext != null && onOpenChannelMembers != null) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.workspaces_channel_members_action)) },
+                                        leadingIcon = { Icon(Icons.Filled.Groups, contentDescription = null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            onOpenChannelMembers()
+                                        },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.workspaces_channel_notif_action)) },
+                                        leadingIcon = { Icon(Icons.Default.Notifications, contentDescription = null) },
+                                        onClick = {
+                                            showOverflow = false
+                                            onOpenChannelMembers()
+                                        },
+                                    )
+                                }
                                 if (uiState.isGroup) {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.chat_group_info)) },
@@ -645,6 +674,7 @@ fun ConversationDetailScreen(
                         onRetryHostSync = onRetryChannelHostSync,
                         onReconcileDrift = onReconcileChannelDrift,
                         onSignInApprovingMember = onSignInApprovingMember,
+                        onOpenChannelMembers = onOpenChannelMembers,
                     )
                 }
             }

@@ -18,7 +18,11 @@ import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsOff
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
+import blue.catbird.mls.ChannelNotificationMode
 import blue.catbird.mls.ChannelPostPolicy
 import blue.catbird.mls.MemberRole
 import blue.catbird.mls.WorkspaceBindingStatus
@@ -136,6 +141,112 @@ fun ChannelHeaderBadgesRow(
                 }
             }
         }
+        ChannelD1HeaderStatusBadge(context = context)
+        ChannelNotificationModeBadge(context = context)
+    }
+}
+
+@Composable
+private fun ChannelD1HeaderStatusBadge(context: ChannelTranscriptContext) {
+    val visualState = resolveChannelD1VisualState(context.d1Progress, context.d1QuarantinedEntries.size)
+    if (visualState == ChannelD1VisualState.NONE) return
+
+    val badge = resolveD1HeaderBadgePresentation(visualState, context)
+    Surface(
+        shape = CircleShape,
+        color = badge.bg,
+        contentColor = badge.fg,
+        modifier = Modifier.testTag("channel_d1_status_badge"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(imageVector = badge.icon, contentDescription = null, modifier = Modifier.size(12.dp))
+            Text(text = badge.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+private data class D1HeaderBadgePresentation(
+    val bg: androidx.compose.ui.graphics.Color,
+    val fg: androidx.compose.ui.graphics.Color,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val label: String,
+)
+
+@Composable
+private fun resolveD1HeaderBadgePresentation(
+    visualState: ChannelD1VisualState,
+    context: ChannelTranscriptContext,
+): D1HeaderBadgePresentation {
+    val progress = context.d1Progress
+    return when (visualState) {
+        ChannelD1VisualState.WARNING ->
+            D1HeaderBadgePresentation(
+                bg = MaterialTheme.colorScheme.errorContainer,
+                fg = MaterialTheme.colorScheme.onErrorContainer,
+                icon = Icons.Filled.Warning,
+                label =
+                    stringResource(
+                        R.string.workspaces_channel_d1_failed_badge,
+                        maxOf(progress?.failedLeaves?.toInt() ?: 0, context.d1QuarantinedEntries.size),
+                    ),
+            )
+        ChannelD1VisualState.VERIFIED ->
+            D1HeaderBadgePresentation(
+                bg = MaterialTheme.colorScheme.secondaryContainer,
+                fg = MaterialTheme.colorScheme.onSecondaryContainer,
+                icon = Icons.Filled.VerifiedUser,
+                label = stringResource(R.string.workspaces_channel_d1_verified_badge),
+            )
+        ChannelD1VisualState.VERIFYING,
+        ChannelD1VisualState.NONE,
+        ->
+            D1HeaderBadgePresentation(
+                bg = MaterialTheme.colorScheme.surfaceContainerHigh,
+                fg = MaterialTheme.colorScheme.onSurfaceVariant,
+                icon = Icons.Filled.Security,
+                label =
+                    stringResource(
+                        R.string.workspaces_channel_d1_verifying_badge,
+                        progress?.verifiedLeaves?.toInt() ?: 0,
+                        progress?.totalLeaves?.toInt() ?: 0,
+                    ),
+            )
+    }
+}
+
+@Composable
+private fun ChannelNotificationModeBadge(context: ChannelTranscriptContext) {
+    val mode =
+        context.notificationMode
+            ?: context.effectiveNotificationMode.takeIf { it != ChannelNotificationMode.ALL }
+            ?: return
+    if (mode == ChannelNotificationMode.ALL) return
+    val icon =
+        if (mode == ChannelNotificationMode.MUTED) Icons.Filled.NotificationsOff else Icons.Filled.Notifications
+    val label =
+        if (mode == ChannelNotificationMode.MUTED) {
+            stringResource(R.string.workspaces_channel_notif_badge_muted)
+        } else {
+            stringResource(R.string.workspaces_channel_notif_badge_mentions)
+        }
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("channel_notif_mode_badge"),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(12.dp))
+            Text(text = label, style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 
@@ -154,6 +265,7 @@ fun ChannelTranscriptBanners(
     onReconcileDrift: () -> Unit,
     modifier: Modifier = Modifier,
     onSignInApprovingMember: ((String) -> Unit)? = null,
+    onOpenChannelMembers: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -330,6 +442,47 @@ fun ChannelTranscriptBanners(
             }
 
             WorkspaceBindingStatus.Verified -> Unit
+        }
+
+        if (context.hasD1Warning) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.fillMaxWidth().testTag("channel_d1_quarantine_banner"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(imageVector = Icons.Filled.Warning, contentDescription = null)
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.workspaces_channel_d1_section_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text =
+                                stringResource(
+                                    R.string.workspaces_channel_d1_failed_detail,
+                                    context.d1Progress?.failedLeaves?.toInt() ?: 0,
+                                    context.d1QuarantinedEntries.size,
+                                ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (onOpenChannelMembers != null) {
+                        OutlinedButton(
+                            onClick = onOpenChannelMembers,
+                            modifier = Modifier.heightIn(min = 48.dp).testTag("channel_d1_inspect_cta"),
+                        ) {
+                            Text(text = stringResource(R.string.workspaces_channel_members_action))
+                        }
+                    }
+                }
+            }
         }
 
         if (context.hasActionableDrift) {

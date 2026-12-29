@@ -310,4 +310,41 @@
     <string name="workspaces_composer_unverified_binding">Posting is disabled until this channel\'s workspace binding is verified.</string>
     <string name="workspaces_retry_action">Retry</string>
     <string name="workspaces_create_action">Create</string>
+    <!-- Wave 2 Scalable MLS Channels: Paginated Roster, D-1 Verification, Push Modes -->
+    <string name="workspaces_channel_members_action">Channel members</string>
+    <string name="workspaces_channel_members_count_summary" tools:ignore="PluralsCandidate">%1$d members · %2$d devices</string>
+    <string name="workspaces_channel_members_loading">Loading channel roster…</string>
+    <string name="workspaces_channel_members_empty">No members found in this channel yet.</string>
+    <string name="workspaces_channel_members_load_more">Load more members</string>
+    <string name="workspaces_channel_members_refresh">Refresh roster</string>
+    <string name="workspaces_channel_members_restarted_notice">Roster changed while paging — reloaded from the latest snapshot.</string>
+    <string name="workspaces_channel_member_devices_count" tools:ignore="PluralsCandidate">%1$d devices</string>
+    <string name="workspaces_channel_member_role_admin">Admin</string>
+    <string name="workspaces_channel_member_role_moderator">Mod</string>
+    <string name="workspaces_channel_member_role_member">Member</string>
+    <string name="workspaces_channel_dormant_badge" tools:ignore="PluralsCandidate">%1$d dormant (60d+)</string>
+    <string name="workspaces_channel_dormant_summary_title" tools:ignore="PluralsCandidate">%1$d dormant devices (60d+ inactive)</string>
+    <string name="workspaces_channel_dormant_summary_body">Inactive device leaves stay out of your member count but can be pruned by admins or moderators to keep commits fast.</string>
+    <string name="workspaces_channel_dormant_cleanup_cta">Clean up dormant devices</string>
+    <string name="workspaces_channel_dormant_cleaning">Cleaning up…</string>
+    <string name="workspaces_channel_d1_verified_badge">Devices verified</string>
+    <string name="workspaces_channel_d1_verifying_badge" tools:ignore="PluralsCandidate">Verifying %1$d/%2$d</string>
+    <string name="workspaces_channel_d1_failed_badge" tools:ignore="PluralsCandidate">%1$d unverified</string>
+    <string name="workspaces_channel_d1_section_title">Device key verification</string>
+    <string name="workspaces_channel_d1_verified_detail" tools:ignore="PluralsCandidate">All %1$d channel devices match their published AT Protocol device keys.</string>
+    <string name="workspaces_channel_d1_progress_detail" tools:ignore="PluralsCandidate">%1$d of %2$d devices verified in the background (%3$d pending).</string>
+    <string name="workspaces_channel_d1_failed_detail" tools:ignore="PluralsCandidate">%1$d device keys could not be verified and %2$d messages are quarantined.</string>
+    <string name="workspaces_channel_d1_verify_more_cta">Verify next batch</string>
+    <string name="workspaces_channel_d1_verifying_cta">Verifying…</string>
+    <string name="workspaces_channel_notif_section_title">Channel notifications</string>
+    <string name="workspaces_channel_notif_action">Channel notifications</string>
+    <string name="workspaces_channel_notif_large_default_hint">Channels with more than 50 members default to Mentions only.</string>
+    <string name="workspaces_channel_notif_all_title">All messages</string>
+    <string name="workspaces_channel_notif_all_subtitle">Receive background push alerts for every message in this channel.</string>
+    <string name="workspaces_channel_notif_mentions_title">Mentions only</string>
+    <string name="workspaces_channel_notif_mentions_subtitle">Suppresses background push wakes; checks for mentions when Catbird syncs.</string>
+    <string name="workspaces_channel_notif_muted_title">Muted</string>
+    <string name="workspaces_channel_notif_muted_subtitle">Suppresses all push notifications for this channel on this device.</string>
+    <string name="workspaces_channel_notif_badge_mentions">Mentions</string>
+    <string name="workspaces_channel_notif_badge_muted">Muted</string>
 </resources>

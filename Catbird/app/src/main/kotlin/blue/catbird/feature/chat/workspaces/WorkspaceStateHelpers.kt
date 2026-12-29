@@ -192,6 +192,9 @@ internal fun buildChannelTranscriptContext(
         state.hostErrorByGroupDid[matchedWorkspace.groupDid]
             ?: (effectiveBindingStatus as? WorkspaceBindingStatus.HostUnreachable)?.reason
     val acting = resolveActingAsHandles(state.sessionState, matchedWorkspace.handle)
+    val rosterState = state.scaling.rosterByConversationId[conversationId]
+    val effectiveMemberCount = rosterState?.memberCount?.takeIf { it > 0 } ?: matchedWorkspace.memberCount.toInt()
+    val effectiveLeafCount = rosterState?.leafCount?.takeIf { it > 0 }
 
     return ChannelTranscriptContext(
         conversationId = conversationId,
@@ -214,5 +217,12 @@ internal fun buildChannelTranscriptContext(
         actingAsGroupHandle = acting.groupHandle,
         actingAsMemberHandle = acting.memberHandle,
         requiresApprovingMemberSignIn = acting.signInRequiredMember,
+        channelMemberCount = effectiveMemberCount,
+        channelLeafCount = effectiveLeafCount,
+        d1Progress = state.scaling.d1ProgressByConversationId[conversationId],
+        d1QuarantinedEntries = state.scaling.d1QuarantinedByConversationId[conversationId].orEmpty(),
+        isAdvancingD1 = conversationId in state.scaling.advancingD1ConversationIds,
+        notificationMode = state.scaling.notificationModeByConversationId[conversationId],
+        isUpdatingNotificationMode = conversationId in state.scaling.updatingNotificationModeIds,
     )
 }

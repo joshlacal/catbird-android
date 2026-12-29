@@ -25,6 +25,13 @@ object MlsWorkspaceBridge {
     const val REQUEST_WORKSPACE_ADMISSION_NSID: String = "blue.catbird.chat.requestWorkspaceAdmission"
     const val DEFAULT_CHANNELS_SKEY: String = "default"
     const val CHANNEL_MODE_MLS: String = "mls"
+    const val CHANNEL_DEFAULT_MENTIONS_MEMBER_THRESHOLD: Int = 50
+    const val CHANNEL_CONTENT_FREE_WAKE_LEAF_THRESHOLD: Int = 100
+    const val CHANNEL_DORMANT_LEAF_INACTIVE_DAYS: Int = 60
+    const val CHANNEL_D1_BACKLOG_BATCH_SIZE: UInt = 5u
+    const val CHANNEL_ROSTER_PAGE_LIMIT: UInt = 50u
+    const val MAX_ROSTER_SNAPSHOT_RESTARTS: Int = 5
+    const val MAX_DORMANT_LEAF_CLEANUP_BATCH: UInt = 64u
 
     /**
      * Incremental OAuth scopes requested only when the user opts into Workspaces (`Spec §9.3`, `ctl #2`).
@@ -340,6 +347,50 @@ object MlsWorkspaceBridge {
                 .lowercase(Locale.ROOT)
                 .ifBlank { "groups.catbird.blue" }
         return if (slug.isEmpty()) "" else "$slug.$suffix"
+    }
+}
+
+/**
+ * Pure Kotlin helpers for Wave 2 Scalable MLS Channels (`Spec §6.4–§6.5`):
+ * default notification mode (`> 50` members -> `Mentions`), `7A` background wake gating,
+ * and `409 SnapshotChanged` pagination restart classification.
+ */
+object MlsChannelScalingBridge {
+    /**
+     * Default per-channel push notification mode (`Spec §6.5`, `OQ-7`):
+     * channels with `> 50` members default to [ChannelNotificationMode.MENTIONS];
+     * smaller channels (`<= 50`) default to [ChannelNotificationMode.ALL].
+     */
+    fun defaultChannelNotificationMode(memberCount: Int): ChannelNotificationMode =
+        if (memberCount > MlsWorkspaceBridge.CHANNEL_DEFAULT_MENTIONS_MEMBER_THRESHOLD) {
+            ChannelNotificationMode.MENTIONS
+        } else {
+            ChannelNotificationMode.ALL
+        }
+
+    /** Under `7A` (zero server mention hints), only [ChannelNotificationMode.ALL] allows background application wakes. */
+    fun allowsBackgroundApplicationWake(mode: ChannelNotificationMode): Boolean = mode == ChannelNotificationMode.ALL
+
+    /**
+     * Returns `true` when [error] represents a `409 SnapshotChanged` response from
+     * `blue.catbird.chat.getConversationRoster` requiring cursor pagination restart from page 1.
+     */
+    fun isSnapshotChangedError(error: Throwable?): Boolean {
+        var current = error
+        var depth = 0
+        while (current != null && depth < 8) {
+            if (isSnapshotChangedCause(current)) return true
+            current = current.cause
+            depth += 1
+        }
+        return false
+    }
+
+    private fun isSnapshotChangedCause(error: Throwable): Boolean {
+        val msg = error.message.orEmpty()
+        val is409Transport = error is MlsFfiException.Transport && error.status == 409u.toUShort()
+        val is409InvalidState = error is MlsException.InvalidState && msg.contains("409")
+        return is409Transport || is409InvalidState || msg.contains("SnapshotChanged", ignoreCase = true)
     }
 }
 

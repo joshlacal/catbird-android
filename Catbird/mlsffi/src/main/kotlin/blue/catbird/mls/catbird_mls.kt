@@ -1453,6 +1453,30 @@ internal open class UniffiVTableCallbackInterfacePushKeystore(
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -1504,6 +1528,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_add_group_members(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`memberDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_channel_d1_verification_backlog(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`maxDids`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_read_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`candidateSeq`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_apply_realtime_event_frame(`ptr`: Pointer,`frameBytes`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1515,6 +1541,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approve_device_with_key(`ptr`: Pointer,`targetDeviceId`: RustBuffer.ByValue,`targetSignaturePublicKey`: RustBuffer.ByValue,`targetAuthGeneration`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_approving_member_did(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_auto_rotate_channel_invite_links_if_needed(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_available_key_package_count(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -1552,8 +1580,12 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_circle_story_seal(`ptr`: Pointer,`req`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_cleanup_dormant_channel_leaves(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`maxRemovals`: Int,uniffi_out_err: UniffiRustCallStatus, 
+    ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_close_conversation(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_committer_fulfillment_delay_ms(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_complete_otc_pairing(`ptr`: Pointer,`sixDigitCode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_confirm_circle_roster(`ptr`: Pointer,`request`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1576,12 +1608,22 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_export_conversation_integrity_evidence_json(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_fetch_channel_notification_mode(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_fetch_complete_conversation_roster(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_flush_labyrinth_queue(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_flush_labyrinth_queue_report(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_fulfill_pending_group_leaves(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Int
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_channel_notification_mode(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_channel_verification_progress(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_conversation_roster_page(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`cursor`: RustBuffer.ByValue,`limit`: RustBuffer.ByValue,`rosterVersion`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_group_metadata(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_get_read_state(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -1614,11 +1656,15 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_archived_threads(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_channel_d1_quarantined_entries(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_channel_messages_with_block_flags(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`beforeSeq`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_conversations(`ptr`: Pointer,`beforeUpdatedMs`: RustBuffer.ByValue,`limit`: Int,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_devices(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_dormant_channel_leaves(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_list_invite_links(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`includeRevoked`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -1727,6 +1773,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_send_voice_message(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`messageId`: RustBuffer.ByValue,`caption`: RustBuffer.ByValue,`voice`: RustBuffer.ByValue,`replyTo`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_session_mls_routing(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
+    fun uniffi_catbird_mls_fn_method_catbirdmlsclient_set_channel_notification_mode(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,`mode`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     fun uniffi_catbird_mls_fn_method_catbirdmlsclient_set_circle_history_policy(`ptr`: Pointer,`circleId`: RustBuffer.ByValue,`newMembersSeeHistory`: Byte,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -2124,6 +2172,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_add_group_members(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_channel_d1_verification_backlog(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_read_state(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_apply_realtime_event_frame(
@@ -2135,6 +2185,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approve_device_with_key(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_approving_member_did(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_auto_rotate_channel_invite_links_if_needed(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_available_key_package_count(
     ): Short
@@ -2172,7 +2224,11 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_story_seal(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_cleanup_dormant_channel_leaves(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_committer_fulfillment_delay_ms(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_complete_otc_pairing(
     ): Short
@@ -2196,11 +2252,21 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_export_conversation_integrity_evidence_json(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_fetch_channel_notification_mode(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_fetch_complete_conversation_roster(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue_report(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_fulfill_pending_group_leaves(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_channel_notification_mode(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_channel_verification_progress(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_conversation_roster_page(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata(
     ): Short
@@ -2234,11 +2300,15 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_archived_threads(
     ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_channel_d1_quarantined_entries(
+    ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_channel_messages_with_block_flags(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_conversations(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_devices(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_dormant_channel_leaves(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_invite_links(
     ): Short
@@ -2347,6 +2417,8 @@ internal interface UniffiLib : Library {
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_send_voice_message(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_session_mls_routing(
+    ): Short
+    fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_channel_notification_mode(
     ): Short
     fun uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_circle_history_policy(
     ): Short
@@ -2606,6 +2678,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_add_group_members() != 23784.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_channel_d1_verification_backlog() != 20701.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_advance_read_state() != 20127.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2622,6 +2697,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_approving_member_did() != 18412.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_auto_rotate_channel_invite_links_if_needed() != 34659.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_available_key_package_count() != 8031.toShort()) {
@@ -2678,7 +2756,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_circle_story_seal() != 61825.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_cleanup_dormant_channel_leaves() != 63089.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_close_conversation() != 41268.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_committer_fulfillment_delay_ms() != 23451.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_complete_otc_pairing() != 48145.toShort()) {
@@ -2714,6 +2798,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_export_conversation_integrity_evidence_json() != 65483.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_fetch_channel_notification_mode() != 61334.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_fetch_complete_conversation_roster() != 22990.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_flush_labyrinth_queue() != 33030.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2721,6 +2811,15 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_fulfill_pending_group_leaves() != 41285.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_channel_notification_mode() != 17263.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_channel_verification_progress() != 28417.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_conversation_roster_page() != 57286.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_get_group_metadata() != 40077.toShort()) {
@@ -2771,6 +2870,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_archived_threads() != 36545.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_channel_d1_quarantined_entries() != 7158.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_channel_messages_with_block_flags() != 28721.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -2778,6 +2880,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_devices() != 54823.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_dormant_channel_leaves() != 24986.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_list_invite_links() != 9735.toShort()) {
@@ -2940,6 +3045,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_session_mls_routing() != 45899.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_channel_notification_mode() != 19986.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_catbird_mls_checksum_method_catbirdmlsclient_set_circle_history_policy() != 23246.toShort()) {
@@ -3751,6 +3859,8 @@ public interface CatbirdMlsClientInterface {
     
     fun `addGroupMembers`(`conversationId`: kotlin.String, `memberDids`: List<kotlin.String>): ConversationRow
     
+    fun `advanceChannelD1VerificationBacklog`(`conversationId`: kotlin.String, `maxDids`: kotlin.UInt?): ChannelVerificationProgress
+    
     fun `advanceReadState`(`conversationId`: kotlin.String, `candidateSeq`: kotlin.ULong): MailboxReadStateRecord
     
     fun `applyRealtimeEventFrame`(`frameBytes`: kotlin.ByteArray): kotlin.UInt
@@ -3766,6 +3876,8 @@ public interface CatbirdMlsClientInterface {
     fun `approveDeviceWithKey`(`targetDeviceId`: kotlin.String, `targetSignaturePublicKey`: kotlin.ByteArray, `targetAuthGeneration`: kotlin.Long)
     
     fun `approvingMemberDid`(): kotlin.String?
+    
+    fun `autoRotateChannelInviteLinksIfNeeded`(`conversationId`: kotlin.String): List<InviteLinkInfo>
     
     /**
      * This device's unused key-package count, read with a signed own-device inventory request.
@@ -3820,7 +3932,11 @@ public interface CatbirdMlsClientInterface {
     
     fun `circleStorySeal`(`req`: CircleStorySealRequest): CircleStorySealResult
     
+    fun `cleanupDormantChannelLeaves`(`conversationId`: kotlin.String, `maxRemovals`: kotlin.UInt): kotlin.UInt
+    
     fun `closeConversation`(`conversationId`: kotlin.String)
+    
+    fun `committerFulfillmentDelayMs`(`conversationId`: kotlin.String): kotlin.ULong
     
     fun `completeOtcPairing`(`sixDigitCode`: kotlin.String): OtcPairingCompletion
     
@@ -3852,11 +3968,21 @@ public interface CatbirdMlsClientInterface {
     
     fun `exportConversationIntegrityEvidenceJson`(`conversationId`: kotlin.String): kotlin.String
     
+    fun `fetchChannelNotificationMode`(`conversationId`: kotlin.String): ChannelNotificationMode
+    
+    fun `fetchCompleteConversationRoster`(`conversationId`: kotlin.String): PaginatedRosterPage
+    
     fun `flushLabyrinthQueue`(): kotlin.UInt
     
     fun `flushLabyrinthQueueReport`(): LabyrinthFlushReport
     
     fun `fulfillPendingGroupLeaves`(): kotlin.UInt
+    
+    fun `getChannelNotificationMode`(`conversationId`: kotlin.String): ChannelNotificationMode
+    
+    fun `getChannelVerificationProgress`(`conversationId`: kotlin.String): ChannelVerificationProgress
+    
+    fun `getConversationRosterPage`(`conversationId`: kotlin.String, `cursor`: kotlin.String?, `limit`: kotlin.UInt?, `rosterVersion`: kotlin.Long?): PaginatedRosterPage
     
     fun `getGroupMetadata`(`conversationId`: kotlin.String): GroupMetadataRow?
     
@@ -3890,11 +4016,15 @@ public interface CatbirdMlsClientInterface {
     
     fun `listArchivedThreads`(): ArchivedThreadList
     
+    fun `listChannelD1QuarantinedEntries`(`conversationId`: kotlin.String): List<ChannelD1QuarantineRecord>
+    
     fun `listChannelMessagesWithBlockFlags`(`conversationId`: kotlin.String, `beforeSeq`: kotlin.Long?, `limit`: kotlin.UInt): List<ChannelMessageRow>
     
     fun `listConversations`(`beforeUpdatedMs`: kotlin.Long?, `limit`: kotlin.UInt): List<ConversationRow>
     
     fun `listDevices`(): List<RegisteredDeviceInfo>
+    
+    fun `listDormantChannelLeaves`(`conversationId`: kotlin.String): List<ChannelRosterLeaf>
     
     fun `listInviteLinks`(`conversationId`: kotlin.String, `includeRevoked`: kotlin.Boolean): List<InviteLinkInfo>
     
@@ -4022,6 +4152,8 @@ public interface CatbirdMlsClientInterface {
     fun `sendVoiceMessage`(`conversationId`: kotlin.String, `messageId`: kotlin.String, `caption`: kotlin.String?, `voice`: OutgoingVoiceAttachment, `replyTo`: OutgoingReplyReference?): MessageRow
     
     fun `sessionMlsRouting`(): MlsSessionRouting
+    
+    fun `setChannelNotificationMode`(`conversationId`: kotlin.String, `mode`: ChannelNotificationMode): ChannelNotificationMode
     
     /**
      * Set whether accounts added from now on see earlier posts.
@@ -4250,6 +4382,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsFfiException::class)override fun `advanceChannelD1VerificationBacklog`(`conversationId`: kotlin.String, `maxDids`: kotlin.UInt?): ChannelVerificationProgress {
+            return FfiConverterTypeChannelVerificationProgress.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_advance_channel_d1_verification_backlog(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterOptionalUInt.lower(`maxDids`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsFfiException::class)override fun `advanceReadState`(`conversationId`: kotlin.String, `candidateSeq`: kotlin.ULong): MailboxReadStateRecord {
             return FfiConverterTypeMailboxReadStateRecord.lift(
     callWithPointer {
@@ -4322,6 +4467,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCall() { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_approving_member_did(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `autoRotateChannelInviteLinksIfNeeded`(`conversationId`: kotlin.String): List<InviteLinkInfo> {
+            return FfiConverterSequenceTypeInviteLinkInfo.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_auto_rotate_channel_invite_links_if_needed(
+        it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
     )
@@ -4577,6 +4735,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsFfiException::class)override fun `cleanupDormantChannelLeaves`(`conversationId`: kotlin.String, `maxRemovals`: kotlin.UInt): kotlin.UInt {
+            return FfiConverterUInt.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_cleanup_dormant_channel_leaves(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterUInt.lower(`maxRemovals`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsFfiException::class)override fun `closeConversation`(`conversationId`: kotlin.String)
         = 
     callWithPointer {
@@ -4586,6 +4757,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
 }
     }
     
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `committerFulfillmentDelayMs`(`conversationId`: kotlin.String): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_committer_fulfillment_delay_ms(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
     
 
     
@@ -4736,6 +4920,32 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsFfiException::class)override fun `fetchChannelNotificationMode`(`conversationId`: kotlin.String): ChannelNotificationMode {
+            return FfiConverterTypeChannelNotificationMode.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_fetch_channel_notification_mode(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `fetchCompleteConversationRoster`(`conversationId`: kotlin.String): PaginatedRosterPage {
+            return FfiConverterTypePaginatedRosterPage.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_fetch_complete_conversation_roster(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsFfiException::class)override fun `flushLabyrinthQueue`(): kotlin.UInt {
             return FfiConverterUInt.lift(
     callWithPointer {
@@ -4768,6 +4978,45 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsFfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_fulfill_pending_group_leaves(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `getChannelNotificationMode`(`conversationId`: kotlin.String): ChannelNotificationMode {
+            return FfiConverterTypeChannelNotificationMode.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_get_channel_notification_mode(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `getChannelVerificationProgress`(`conversationId`: kotlin.String): ChannelVerificationProgress {
+            return FfiConverterTypeChannelVerificationProgress.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_get_channel_verification_progress(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `getConversationRosterPage`(`conversationId`: kotlin.String, `cursor`: kotlin.String?, `limit`: kotlin.UInt?, `rosterVersion`: kotlin.Long?): PaginatedRosterPage {
+            return FfiConverterTypePaginatedRosterPage.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_get_conversation_roster_page(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterOptionalString.lower(`cursor`),FfiConverterOptionalUInt.lower(`limit`),FfiConverterOptionalLong.lower(`rosterVersion`),_status)
 }
     }
     )
@@ -4980,6 +5229,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     
 
     
+    @Throws(MlsFfiException::class)override fun `listChannelD1QuarantinedEntries`(`conversationId`: kotlin.String): List<ChannelD1QuarantineRecord> {
+            return FfiConverterSequenceTypeChannelD1QuarantineRecord.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_channel_d1_quarantined_entries(
+        it, FfiConverterString.lower(`conversationId`),_status)
+}
+    }
+    )
+    }
+    
+
+    
     @Throws(MlsFfiException::class)override fun `listChannelMessagesWithBlockFlags`(`conversationId`: kotlin.String, `beforeSeq`: kotlin.Long?, `limit`: kotlin.UInt): List<ChannelMessageRow> {
             return FfiConverterSequenceTypeChannelMessageRow.lift(
     callWithPointer {
@@ -5012,6 +5274,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsFfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_devices(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `listDormantChannelLeaves`(`conversationId`: kotlin.String): List<ChannelRosterLeaf> {
+            return FfiConverterSequenceTypeChannelRosterLeaf.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_list_dormant_channel_leaves(
+        it, FfiConverterString.lower(`conversationId`),_status)
 }
     }
     )
@@ -5726,6 +6001,19 @@ open class CatbirdMlsClient: Disposable, AutoCloseable, CatbirdMlsClientInterfac
     uniffiRustCallWithError(MlsFfiException) { _status ->
     UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_session_mls_routing(
         it, _status)
+}
+    }
+    )
+    }
+    
+
+    
+    @Throws(MlsFfiException::class)override fun `setChannelNotificationMode`(`conversationId`: kotlin.String, `mode`: ChannelNotificationMode): ChannelNotificationMode {
+            return FfiConverterTypeChannelNotificationMode.lift(
+    callWithPointer {
+    uniffiRustCallWithError(MlsFfiException) { _status ->
+    UniffiLib.INSTANCE.uniffi_catbird_mls_fn_method_catbirdmlsclient_set_channel_notification_mode(
+        it, FfiConverterString.lower(`conversationId`),FfiConverterTypeChannelNotificationMode.lower(`mode`),_status)
 }
     }
     )
@@ -9377,6 +9665,62 @@ public object FfiConverterTypeCategoryRecordDto: FfiConverterRustBuffer<Category
 
 
 /**
+ * Deterministic `O12` quarantine record for an inbound channel message whose sender leaf failed
+ * or conflicted with its PDS `blue.catbird.chat.device` proof (`Spec §6.4 #4`).
+ */
+data class ChannelD1QuarantineRecord (
+    var `conversationId`: kotlin.String, 
+    var `seq`: kotlin.Long, 
+    var `entryId`: kotlin.String, 
+    var `claimedSenderDid`: kotlin.String, 
+    var `claimedDeviceId`: kotlin.String, 
+    var `reason`: kotlin.String, 
+    var `recordedAtMs`: kotlin.Long
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChannelD1QuarantineRecord: FfiConverterRustBuffer<ChannelD1QuarantineRecord> {
+    override fun read(buf: ByteBuffer): ChannelD1QuarantineRecord {
+        return ChannelD1QuarantineRecord(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChannelD1QuarantineRecord) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterLong.allocationSize(value.`seq`) +
+            FfiConverterString.allocationSize(value.`entryId`) +
+            FfiConverterString.allocationSize(value.`claimedSenderDid`) +
+            FfiConverterString.allocationSize(value.`claimedDeviceId`) +
+            FfiConverterString.allocationSize(value.`reason`) +
+            FfiConverterLong.allocationSize(value.`recordedAtMs`)
+    )
+
+    override fun write(value: ChannelD1QuarantineRecord, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterLong.write(value.`seq`, buf)
+            FfiConverterString.write(value.`entryId`, buf)
+            FfiConverterString.write(value.`claimedSenderDid`, buf)
+            FfiConverterString.write(value.`claimedDeviceId`, buf)
+            FfiConverterString.write(value.`reason`, buf)
+            FfiConverterLong.write(value.`recordedAtMs`, buf)
+    }
+}
+
+
+
+/**
  * Channel message row annotated with local Bluesky block collapsing state (`Spec §6.1`).
  */
 data class ChannelMessageRow (
@@ -9566,6 +9910,171 @@ public object FfiConverterTypeChannelRecordDto: FfiConverterRustBuffer<ChannelRe
             FfiConverterBoolean.write(value.`archived`, buf)
             FfiConverterString.write(value.`createdAt`, buf)
             FfiConverterTypeWorkspaceBindingStatus.write(value.`bindingStatus`, buf)
+    }
+}
+
+
+
+/**
+ * One MLS device leaf returned by `blue.catbird.chat.getConversationRoster`.
+ */
+data class ChannelRosterLeaf (
+    var `userDid`: kotlin.String, 
+    var `deviceId`: kotlin.String, 
+    var `leafOrigin`: kotlin.String, 
+    var `keyId`: kotlin.String, 
+    var `deviceStatus`: kotlin.String, 
+    var `isDormant`: kotlin.Boolean
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChannelRosterLeaf: FfiConverterRustBuffer<ChannelRosterLeaf> {
+    override fun read(buf: ByteBuffer): ChannelRosterLeaf {
+        return ChannelRosterLeaf(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChannelRosterLeaf) = (
+            FfiConverterString.allocationSize(value.`userDid`) +
+            FfiConverterString.allocationSize(value.`deviceId`) +
+            FfiConverterString.allocationSize(value.`leafOrigin`) +
+            FfiConverterString.allocationSize(value.`keyId`) +
+            FfiConverterString.allocationSize(value.`deviceStatus`) +
+            FfiConverterBoolean.allocationSize(value.`isDormant`)
+    )
+
+    override fun write(value: ChannelRosterLeaf, buf: ByteBuffer) {
+            FfiConverterString.write(value.`userDid`, buf)
+            FfiConverterString.write(value.`deviceId`, buf)
+            FfiConverterString.write(value.`leafOrigin`, buf)
+            FfiConverterString.write(value.`keyId`, buf)
+            FfiConverterString.write(value.`deviceStatus`, buf)
+            FfiConverterBoolean.write(value.`isDormant`, buf)
+    }
+}
+
+
+
+/**
+ * One logical participant returned by `blue.catbird.chat.getConversationRoster`.
+ */
+data class ChannelRosterParticipant (
+    var `userDid`: kotlin.String, 
+    var `role`: kotlin.String, 
+    var `status`: kotlin.String, 
+    var `leafCount`: kotlin.UInt, 
+    var `invitationTransitionId`: kotlin.String?, 
+    var `invitedByDid`: kotlin.String?, 
+    var `invitedByDeviceId`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChannelRosterParticipant: FfiConverterRustBuffer<ChannelRosterParticipant> {
+    override fun read(buf: ByteBuffer): ChannelRosterParticipant {
+        return ChannelRosterParticipant(
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChannelRosterParticipant) = (
+            FfiConverterString.allocationSize(value.`userDid`) +
+            FfiConverterString.allocationSize(value.`role`) +
+            FfiConverterString.allocationSize(value.`status`) +
+            FfiConverterUInt.allocationSize(value.`leafCount`) +
+            FfiConverterOptionalString.allocationSize(value.`invitationTransitionId`) +
+            FfiConverterOptionalString.allocationSize(value.`invitedByDid`) +
+            FfiConverterOptionalString.allocationSize(value.`invitedByDeviceId`)
+    )
+
+    override fun write(value: ChannelRosterParticipant, buf: ByteBuffer) {
+            FfiConverterString.write(value.`userDid`, buf)
+            FfiConverterString.write(value.`role`, buf)
+            FfiConverterString.write(value.`status`, buf)
+            FfiConverterUInt.write(value.`leafCount`, buf)
+            FfiConverterOptionalString.write(value.`invitationTransitionId`, buf)
+            FfiConverterOptionalString.write(value.`invitedByDid`, buf)
+            FfiConverterOptionalString.write(value.`invitedByDeviceId`, buf)
+    }
+}
+
+
+
+/**
+ * Live `D-1` background verification progress for a channel (`Spec §6.4 #4`).
+ *
+ * A channel is marked `fully_verified == true` ONLY once every leaf in the MLS tree (including
+ * silent pre-join leaves) has passed PDS `blue.catbird.chat.device` verification with zero
+ * pending and zero failed/conflicting proofs.
+ */
+data class ChannelVerificationProgress (
+    var `conversationId`: kotlin.String, 
+    var `totalLeaves`: kotlin.UInt, 
+    var `verifiedLeaves`: kotlin.UInt, 
+    var `pendingLeaves`: kotlin.UInt, 
+    var `failedLeaves`: kotlin.UInt, 
+    var `fullyVerified`: kotlin.Boolean, 
+    var `quarantinedLeafIdentities`: List<kotlin.String>
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChannelVerificationProgress: FfiConverterRustBuffer<ChannelVerificationProgress> {
+    override fun read(buf: ByteBuffer): ChannelVerificationProgress {
+        return ChannelVerificationProgress(
+            FfiConverterString.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterSequenceString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: ChannelVerificationProgress) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterUInt.allocationSize(value.`totalLeaves`) +
+            FfiConverterUInt.allocationSize(value.`verifiedLeaves`) +
+            FfiConverterUInt.allocationSize(value.`pendingLeaves`) +
+            FfiConverterUInt.allocationSize(value.`failedLeaves`) +
+            FfiConverterBoolean.allocationSize(value.`fullyVerified`) +
+            FfiConverterSequenceString.allocationSize(value.`quarantinedLeafIdentities`)
+    )
+
+    override fun write(value: ChannelVerificationProgress, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterUInt.write(value.`totalLeaves`, buf)
+            FfiConverterUInt.write(value.`verifiedLeaves`, buf)
+            FfiConverterUInt.write(value.`pendingLeaves`, buf)
+            FfiConverterUInt.write(value.`failedLeaves`, buf)
+            FfiConverterBoolean.write(value.`fullyVerified`, buf)
+            FfiConverterSequenceString.write(value.`quarantinedLeafIdentities`, buf)
     }
 }
 
@@ -14221,6 +14730,65 @@ public object FfiConverterTypeOwnJoinRequestInfo: FfiConverterRustBuffer<OwnJoin
 
 
 /**
+ * Snapshot-committed page returned by `blue.catbird.chat.getConversationRoster` (`Spec §6.4 #1`).
+ */
+data class PaginatedRosterPage (
+    var `conversationId`: kotlin.String, 
+    var `rosterVersion`: kotlin.Long, 
+    var `rosterHash`: kotlin.ByteArray, 
+    var `memberCount`: kotlin.UInt, 
+    var `leafCount`: kotlin.UInt, 
+    var `participants`: List<ChannelRosterParticipant>, 
+    var `leaves`: List<ChannelRosterLeaf>, 
+    var `nextCursor`: kotlin.String?
+) {
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePaginatedRosterPage: FfiConverterRustBuffer<PaginatedRosterPage> {
+    override fun read(buf: ByteBuffer): PaginatedRosterPage {
+        return PaginatedRosterPage(
+            FfiConverterString.read(buf),
+            FfiConverterLong.read(buf),
+            FfiConverterByteArray.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterSequenceTypeChannelRosterParticipant.read(buf),
+            FfiConverterSequenceTypeChannelRosterLeaf.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PaginatedRosterPage) = (
+            FfiConverterString.allocationSize(value.`conversationId`) +
+            FfiConverterLong.allocationSize(value.`rosterVersion`) +
+            FfiConverterByteArray.allocationSize(value.`rosterHash`) +
+            FfiConverterUInt.allocationSize(value.`memberCount`) +
+            FfiConverterUInt.allocationSize(value.`leafCount`) +
+            FfiConverterSequenceTypeChannelRosterParticipant.allocationSize(value.`participants`) +
+            FfiConverterSequenceTypeChannelRosterLeaf.allocationSize(value.`leaves`) +
+            FfiConverterOptionalString.allocationSize(value.`nextCursor`)
+    )
+
+    override fun write(value: PaginatedRosterPage, buf: ByteBuffer) {
+            FfiConverterString.write(value.`conversationId`, buf)
+            FfiConverterLong.write(value.`rosterVersion`, buf)
+            FfiConverterByteArray.write(value.`rosterHash`, buf)
+            FfiConverterUInt.write(value.`memberCount`, buf)
+            FfiConverterUInt.write(value.`leafCount`, buf)
+            FfiConverterSequenceTypeChannelRosterParticipant.write(value.`participants`, buf)
+            FfiConverterSequenceTypeChannelRosterLeaf.write(value.`leaves`, buf)
+            FfiConverterOptionalString.write(value.`nextCursor`, buf)
+    }
+}
+
+
+
+/**
  * Validated metadata extracted from a `#fragment` invite link URL without exposing `inviteSecret`.
  */
 data class ParsedInviteLinkDto (
@@ -16971,6 +17539,44 @@ public object FfiConverterTypeChannelHistoryPolicy: FfiConverterRustBuffer<Chann
     override fun allocationSize(value: ChannelHistoryPolicy) = 4UL
 
     override fun write(value: ChannelHistoryPolicy, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * Per-channel push notification subscription mode (`Spec §6.5`, `OQ-7`).
+ *
+ * Under `7A`, `All` receives normal blind background push wakes, while `Mentions` and `Muted`
+ * suppress background application wakes (relying on live or foreground sync, with zero mention
+ * hints sent to `mls-ds`). Default on channels with `> 50` members is `Mentions`.
+ */
+
+enum class ChannelNotificationMode {
+    
+    ALL,
+    MENTIONS,
+    MUTED;
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChannelNotificationMode: FfiConverterRustBuffer<ChannelNotificationMode> {
+    override fun read(buf: ByteBuffer) = try {
+        ChannelNotificationMode.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: ChannelNotificationMode) = 4UL
+
+    override fun write(value: ChannelNotificationMode, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -22952,6 +23558,34 @@ public object FfiConverterSequenceTypeCategoryRecordDto: FfiConverterRustBuffer<
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeChannelD1QuarantineRecord: FfiConverterRustBuffer<List<ChannelD1QuarantineRecord>> {
+    override fun read(buf: ByteBuffer): List<ChannelD1QuarantineRecord> {
+        val len = buf.getInt()
+        return List<ChannelD1QuarantineRecord>(len) {
+            FfiConverterTypeChannelD1QuarantineRecord.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChannelD1QuarantineRecord>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChannelD1QuarantineRecord.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChannelD1QuarantineRecord>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChannelD1QuarantineRecord.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeChannelMessageRow: FfiConverterRustBuffer<List<ChannelMessageRow>> {
     override fun read(buf: ByteBuffer): List<ChannelMessageRow> {
         val len = buf.getInt()
@@ -23026,6 +23660,62 @@ public object FfiConverterSequenceTypeChannelRecordDto: FfiConverterRustBuffer<L
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeChannelRecordDto.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeChannelRosterLeaf: FfiConverterRustBuffer<List<ChannelRosterLeaf>> {
+    override fun read(buf: ByteBuffer): List<ChannelRosterLeaf> {
+        val len = buf.getInt()
+        return List<ChannelRosterLeaf>(len) {
+            FfiConverterTypeChannelRosterLeaf.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChannelRosterLeaf>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChannelRosterLeaf.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChannelRosterLeaf>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChannelRosterLeaf.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeChannelRosterParticipant: FfiConverterRustBuffer<List<ChannelRosterParticipant>> {
+    override fun read(buf: ByteBuffer): List<ChannelRosterParticipant> {
+        val len = buf.getInt()
+        return List<ChannelRosterParticipant>(len) {
+            FfiConverterTypeChannelRosterParticipant.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<ChannelRosterParticipant>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeChannelRosterParticipant.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<ChannelRosterParticipant>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeChannelRosterParticipant.write(it, buf)
         }
     }
 }

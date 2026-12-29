@@ -2,9 +2,12 @@ package blue.catbird.feature.chat.workspaces
 
 import androidx.compose.runtime.Immutable
 import blue.catbird.mls.CategoryRecordDto
+import blue.catbird.mls.ChannelD1QuarantineRecord
 import blue.catbird.mls.ChannelHistoryPolicy
+import blue.catbird.mls.ChannelNotificationMode
 import blue.catbird.mls.ChannelPostPolicy
 import blue.catbird.mls.ChannelRecordDto
+import blue.catbird.mls.ChannelVerificationProgress
 import blue.catbird.mls.JoinedGroupWithoutChannels
 import blue.catbird.mls.MemberRole
 import blue.catbird.mls.MlsSdkManager
@@ -97,7 +100,25 @@ data class ChannelTranscriptContext(
     val actingAsMemberHandle: String? = null,
     val requiresApprovingMemberSignIn: String? = null,
     val postPolicyRejectionCount: Int = 0,
+    val channelMemberCount: Int? = null,
+    val channelLeafCount: Int? = null,
+    val d1Progress: ChannelVerificationProgress? = null,
+    val d1QuarantinedEntries: List<ChannelD1QuarantineRecord> = emptyList(),
+    val isAdvancingD1: Boolean = false,
+    val notificationMode: ChannelNotificationMode? = null,
+    val isUpdatingNotificationMode: Boolean = false,
 ) {
+    val effectiveNotificationMode: ChannelNotificationMode
+        get() = effectiveChannelNotificationMode(notificationMode, channelMemberCount ?: 0)
+
+    val hasD1Warning: Boolean
+        get() = (d1Progress?.failedLeaves ?: 0u) > 0u || d1QuarantinedEntries.isNotEmpty()
+
+    val isD1Verifying: Boolean
+        get() {
+            val progress = d1Progress ?: return false
+            return !progress.fullyVerified && progress.pendingLeaves > 0u && !hasD1Warning
+        }
     val isPrivateSpace: Boolean
         get() = !channelSpaceUri.endsWith("/${MlsWorkspaceBridge.DEFAULT_CHANNELS_SKEY}")
 
@@ -164,6 +185,7 @@ data class WorkspaceUiState(
     val showCreateJoinSheet: Boolean = false,
     val activeCreateJoinTab: CreateJoinWorkspaceTab = CreateJoinWorkspaceTab.CREATE,
     val showWorkspaceSettingsSheet: Boolean = false,
+    val scaling: ChannelScalingUiState = ChannelScalingUiState(),
     val errorMessage: String? = null,
     val snackbarMessage: String? = null,
 ) {

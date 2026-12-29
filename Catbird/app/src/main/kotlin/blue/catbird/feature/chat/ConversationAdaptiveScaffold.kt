@@ -31,6 +31,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.feature.chat.bluesky.BskyConversationScreen
+import blue.catbird.feature.chat.workspaces.ChannelMemberDrawerSheet
+import blue.catbird.feature.chat.workspaces.ChannelMemberDrawerState
 import blue.catbird.feature.chat.workspaces.ChannelTranscriptContext
 import blue.catbird.feature.chat.workspaces.CreateJoinWorkspaceSheet
 import blue.catbird.feature.chat.workspaces.WorkspaceChannelListScreen
@@ -40,6 +42,7 @@ import blue.catbird.feature.chat.workspaces.WorkspaceSessionState
 import blue.catbird.feature.chat.workspaces.WorkspaceSettingsSheet
 import blue.catbird.feature.chat.workspaces.WorkspaceUiState
 import blue.catbird.feature.chat.workspaces.WorkspaceViewModel
+import blue.catbird.feature.chat.workspaces.effectiveChannelNotificationMode
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.ui.adaptive.CatbirdListDetailScaffold
 import blue.catbird.ui.components.CatbirdEmptyState
@@ -352,6 +355,12 @@ private fun ConversationAdaptiveDetailContent(
                 onReconcileChannelDrift = {
                     workspaceViewModel.reconcileChannelByConversationId(selectedConversation.conversationId)
                 },
+                onOpenChannelMembers =
+                    if (openChannelContext != null) {
+                        { workspaceViewModel.openChannelMemberDrawer(selectedConversation.conversationId) }
+                    } else {
+                        null
+                    },
                 onSignInApprovingMember = onSignInApprovingMember,
             )
         }
@@ -417,6 +426,42 @@ private fun ConversationAdaptiveWorkspaceSheets(
                 workspaceViewModel.reconcileChannel(activeSettingsWorkspace, channel)
             },
             onDismiss = workspaceViewModel::dismissWorkspaceSettingsSheet,
+        )
+    }
+
+    val activeDrawerConvoId = workspaceState.scaling.activeMemberDrawerConversationId
+    if (activeDrawerConvoId != null) {
+        val drawerContext = workspaceViewModel.channelContextFor(activeDrawerConvoId)
+        val drawerRoster =
+            workspaceState.scaling.rosterByConversationId[activeDrawerConvoId]
+                ?: ChannelMemberDrawerState(
+                    conversationId = activeDrawerConvoId,
+                    memberCount = drawerContext?.channelMemberCount ?: 0,
+                    leafCount = drawerContext?.channelLeafCount ?: 0,
+                )
+        val drawerNotificationMode =
+            drawerContext?.effectiveNotificationMode
+                ?: effectiveChannelNotificationMode(
+                    explicitOrCached = workspaceState.scaling.notificationModeByConversationId[activeDrawerConvoId],
+                    memberCount = drawerRoster.memberCount,
+                )
+        ChannelMemberDrawerSheet(
+            channelName = drawerContext?.channelName ?: activeDrawerConvoId,
+            canManageRoster = drawerContext?.canManageRoster == true,
+            rosterState = drawerRoster,
+            d1Progress = workspaceState.scaling.d1ProgressByConversationId[activeDrawerConvoId],
+            d1QuarantinedEntries = workspaceState.scaling.d1QuarantinedByConversationId[activeDrawerConvoId].orEmpty(),
+            isAdvancingD1 = activeDrawerConvoId in workspaceState.scaling.advancingD1ConversationIds,
+            notificationMode = drawerNotificationMode,
+            isUpdatingNotificationMode = activeDrawerConvoId in workspaceState.scaling.updatingNotificationModeIds,
+            onRefreshRoster = { workspaceViewModel.refreshChannelRoster(activeDrawerConvoId) },
+            onLoadMoreRoster = { workspaceViewModel.loadMoreChannelRoster(activeDrawerConvoId) },
+            onAdvanceD1Verification = { workspaceViewModel.advanceChannelD1Verification(activeDrawerConvoId) },
+            onSelectNotificationMode = { mode ->
+                workspaceViewModel.setChannelNotificationMode(activeDrawerConvoId, mode)
+            },
+            onCleanupDormantLeaves = { workspaceViewModel.cleanupDormantChannelLeaves(activeDrawerConvoId) },
+            onDismiss = workspaceViewModel::dismissChannelMemberDrawer,
         )
     }
 }

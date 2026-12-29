@@ -52,10 +52,15 @@ def default_sdk_root():
 
 
 def _inside(path, root):
-    try:
-        return Path(os.path.realpath(path)).relative_to(os.path.realpath(root))
-    except ValueError:
-        return None
+    for candidate_path, candidate_root in (
+        (os.path.abspath(path), os.path.abspath(root)),
+        (os.path.realpath(path), os.path.realpath(root)),
+    ):
+        try:
+            return Path(candidate_path).relative_to(candidate_root)
+        except ValueError:
+            continue
+    return None
 
 
 def portable_path(raw, workspace_root, sdk_root):

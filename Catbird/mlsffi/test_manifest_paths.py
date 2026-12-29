@@ -131,6 +131,19 @@ class ManifestPathsTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1)
         self.assertEqual(path.read_text(), text)
 
+    def test_symlinked_sibling_checkout_stays_relative_to_workspace_root(self):
+        external_sibling = Path(self.tmp.name).resolve() / "shared-labyrinth"
+        external_sibling.mkdir()
+        (external_sibling / "Cargo.toml").write_text("[package]\nname = \"labyrinth\"\n")
+        (self.workspace / "labyrinth").symlink_to(external_sibling)
+        original = receipt(self.workspace, self.sdk)
+        result = relativize_receipt(original, self.workspace, self.sdk)
+        self.assertEqual(
+            result["diagnostics"]["path_package_manifests"]["path#labyrinth@0.1.0"],
+            "labyrinth/Cargo.toml",
+        )
+        self.assertEqual(list(forbidden_strings(result)), [])
+
 
 if __name__ == "__main__":
     unittest.main()

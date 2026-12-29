@@ -5,12 +5,14 @@ import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.IoDispatcher
+import blue.catbird.mls.ChannelNotificationMode
 import blue.catbird.mls.ChannelRecordDto
 import blue.catbird.mls.EnableChannelsInput
 import blue.catbird.mls.JoinChannelInput
 import blue.catbird.mls.JoinedGroupWithoutChannels
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.MlsWorkspaceBridge
 import blue.catbird.mls.UpdateChannelCategoryInput
 import blue.catbird.mls.WorkspaceJoinOutcome
 import blue.catbird.mls.WorkspaceSummary
@@ -66,6 +68,20 @@ class WorkspaceViewModel private constructor(
 
     private val _uiState = MutableStateFlow(initialUiState())
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
+
+    private val scalingActions =
+        ChannelScalingActions(
+            mlsClient = mlsClient,
+            uiState = _uiState,
+            launchIo = ::launchWorkspaceIo,
+        )
+
+    private val reconciliationActions =
+        WorkspaceReconciliationActions(
+            mlsClient = mlsClient,
+            uiState = _uiState,
+            launchIo = ::launchWorkspaceIo,
+        )
 
     init {
         if (autoStartObservers) {
@@ -450,12 +466,16 @@ class WorkspaceViewModel private constructor(
         }
     }
 
-    /** Auto-checks `GroupRosterReconciler` drift when an Admin/Moderator opens a verified joined `#channel`. */
+    /** Auto-checks drift, background `D-1` verification, and push mode when opening a `#channel`. */
     fun onChannelOpened(conversationId: String) {
         val pair = findWorkspaceAndChannel(conversationId) ?: return
         val state = _uiState.value
-        if (conversationId in state.joinedConversationIds && conversationId !in state.driftReportsByConversationId) {
-            maybeAutoInspectChannelDrift(pair.first, pair.second)
+        if (conversationId in state.joinedConversationIds) {
+            if (conversationId !in state.driftReportsByConversationId) {
+                maybeAutoInspectChannelDrift(pair.first, pair.second)
+            }
+            scalingActions.refreshD1Verification(conversationId, autoAdvanceBacklog = true)
+            scalingActions.loadNotificationMode(conversationId)
         }
     }
 
@@ -533,91 +553,18 @@ class WorkspaceViewModel private constructor(
     fun inspectChannelDrift(
         workspace: WorkspaceSummary,
         channel: ChannelRecordDto,
-    ) {
-        launchWorkspaceIo(
-            onError = { e ->
-                Timber.w(e, "Failed to inspect channel drift for %s", channel.conversationId)
-                _uiState.update { current ->
-                    current.copy(
-                        hostErrorByGroupDid =
-                            current.hostErrorByGroupDid + (workspace.groupDid to mapWorkspaceError(e, "Host unreachable")),
-                    )
-                }
-            },
-        ) {
-            val report =
-                mlsClient.inspectWorkspaceChannelDrift(
-                    groupDid = workspace.groupDid,
-                    hostOrigin = workspace.hostOrigin,
-                    hostDid = workspace.hostDid,
-                    channelSpaceUri = channel.spaceUri,
-                    channelRkey = channel.rkey,
-                    conversationId = channel.conversationId,
-                )
-            _uiState.update { current ->
-                current.copy(driftReportsByConversationId = current.driftReportsByConversationId + (channel.conversationId to report))
-            }
-        }
-    }
+    ) = reconciliationActions.inspectChannelDrift(workspace, channel)
 
     fun reconcileChannel(
         workspace: WorkspaceSummary,
         channel: ChannelRecordDto,
-    ) {
-        launchWorkspaceIo(
-            onStart = { it.copy(reconcilingConversationIds = it.reconcilingConversationIds + channel.conversationId) },
-            onError = { e ->
-                Timber.e(e, "Failed to reconcile channel %s", channel.conversationId)
-                _uiState.update { current ->
-                    current.copy(
-                        reconcilingConversationIds = current.reconcilingConversationIds - channel.conversationId,
-                        errorMessage = mapWorkspaceError(e, "Couldn't sync roster for #${channel.name}."),
-                    )
-                }
-            },
-        ) {
-            val outcome =
-                mlsClient.reconcileWorkspaceChannel(
-                    groupDid = workspace.groupDid,
-                    hostOrigin = workspace.hostOrigin,
-                    hostDid = workspace.hostDid,
-                    channelSpaceUri = channel.spaceUri,
-                    channelRkey = channel.rkey,
-                    conversationId = channel.conversationId,
-                )
-            _uiState.update { current ->
-                current.copy(
-                    driftReportsByConversationId = current.driftReportsByConversationId - channel.conversationId,
-                    reconcilingConversationIds = current.reconcilingConversationIds - channel.conversationId,
-                    snackbarMessage =
-                        "Synced #${channel.name}: removed ${outcome.removedDids.size}, updated ${outcome.updatedRoles.size} roles",
-                )
-            }
-        }
-    }
+    ) = reconciliationActions.reconcileChannel(workspace, channel)
 
     fun reconcileEjection(
         workspace: WorkspaceSummary,
         ejectedDid: String,
         ejectedPriorRoles: List<String>? = null,
-    ) {
-        launchChannelMutation("Couldn't complete ejection cleanup.") {
-            val outcomes =
-                mlsClient.reconcileWorkspaceEjection(
-                    groupDid = workspace.groupDid,
-                    hostOrigin = workspace.hostOrigin,
-                    hostDid = workspace.hostDid,
-                    ejectedDid = ejectedDid,
-                    ejectedPriorRoles = ejectedPriorRoles,
-                )
-            _uiState.update { current ->
-                current.copy(
-                    isMutatingChannel = false,
-                    snackbarMessage = "Rotated ${outcomes.size} workspace channels after ejection",
-                )
-            }
-        }
-    }
+    ) = reconciliationActions.reconcileEjection(workspace, ejectedDid, ejectedPriorRoles)
 
     /** Reconciles the channel matching [conversationId] directly from the transcript banner CTA. */
     fun reconcileChannelByConversationId(conversationId: String) {
@@ -630,6 +577,45 @@ class WorkspaceViewModel private constructor(
         val pair = findWorkspaceAndChannel(conversationId) ?: return
         inspectChannelDrift(pair.first, pair.second)
     }
+
+    // -- Wave 2 Scalable MLS Channels (`Spec §6.2–§6.5`) --
+
+    fun openChannelMemberDrawer(conversationId: String) {
+        _uiState.update { it.copy(scaling = it.scaling.copy(activeMemberDrawerConversationId = conversationId)) }
+        scalingActions.refreshRoster(conversationId)
+        scalingActions.refreshD1Verification(conversationId, autoAdvanceBacklog = true)
+        scalingActions.loadNotificationMode(conversationId)
+    }
+
+    fun dismissChannelMemberDrawer() {
+        _uiState.update { it.copy(scaling = it.scaling.copy(activeMemberDrawerConversationId = null)) }
+    }
+
+    fun refreshChannelRoster(conversationId: String) = scalingActions.refreshRoster(conversationId)
+
+    fun loadMoreChannelRoster(conversationId: String) = scalingActions.loadMoreRoster(conversationId)
+
+    fun refreshChannelD1Verification(
+        conversationId: String,
+        autoAdvanceBacklog: Boolean = false,
+    ) = scalingActions.refreshD1Verification(conversationId, autoAdvanceBacklog)
+
+    fun advanceChannelD1Verification(
+        conversationId: String,
+        maxDids: UInt = MlsWorkspaceBridge.CHANNEL_D1_BACKLOG_BATCH_SIZE,
+    ) = scalingActions.advanceD1Verification(conversationId, maxDids)
+
+    fun loadChannelNotificationMode(conversationId: String) = scalingActions.loadNotificationMode(conversationId)
+
+    fun setChannelNotificationMode(
+        conversationId: String,
+        mode: ChannelNotificationMode,
+    ) = scalingActions.setNotificationMode(conversationId, mode)
+
+    fun cleanupDormantChannelLeaves(
+        conversationId: String,
+        maxRemovals: UInt = MlsWorkspaceBridge.MAX_DORMANT_LEAF_CLEANUP_BATCH,
+    ) = scalingActions.cleanupDormantLeaves(conversationId, maxRemovals)
 
     /** Builds a [ChannelTranscriptContext] for [conversationId], or `null` for DMs / standalone groups. */
     fun observeChannelContext(conversationId: String): Flow<ChannelTranscriptContext?> =

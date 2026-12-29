@@ -20,8 +20,12 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.feature.chat.WorkspaceAdaptiveLayoutShell
 import blue.catbird.mls.CategoryRecordDto
 import blue.catbird.mls.ChannelHistoryPolicy
+import blue.catbird.mls.ChannelNotificationMode
 import blue.catbird.mls.ChannelPostPolicy
 import blue.catbird.mls.ChannelRecordDto
+import blue.catbird.mls.ChannelRosterLeaf
+import blue.catbird.mls.ChannelRosterParticipant
+import blue.catbird.mls.ChannelVerificationProgress
 import blue.catbird.mls.JoinedGroupWithoutChannels
 import blue.catbird.mls.MemberRole
 import blue.catbird.mls.WorkspaceBindingStatus
@@ -359,6 +363,63 @@ class WorkspaceScreenshotCaptureTest {
         }
         composeTestRule.onNodeWithTag("workspace_three_column_layout").assertIsDisplayed()
         maybeSaveScreenshot("w1-7-tablet-three-column.png")
+    }
+
+    @Test
+    fun capturePhoneChannelMemberDrawerAndScalingUi() {
+        val rosterState =
+            ChannelMemberDrawerState(
+                conversationId = "convo-engineering",
+                rosterVersion = 14L,
+                memberCount = 420,
+                leafCount = 612,
+                participants =
+                    listOf(
+                        ChannelRosterParticipant("did:plc:alice0000000000000000001", "admin", "active", 2u, null, null, null),
+                        ChannelRosterParticipant("did:plc:bob000000000000000000002", "moderator", "active", 2u, null, null, null),
+                        ChannelRosterParticipant("did:plc:carol0000000000000000003", "member", "active", 1u, null, null, null),
+                    ),
+                leaves =
+                    listOf(
+                        ChannelRosterLeaf("did:plc:alice0000000000000000001", "dev-1", "member", "k1", "active", false),
+                        ChannelRosterLeaf("did:plc:bob000000000000000000002", "dev-old", "member", "k2", "dormant", true),
+                    ),
+                nextCursor = "cursor-page-2",
+            )
+        val progress =
+            ChannelVerificationProgress(
+                conversationId = "convo-engineering",
+                totalLeaves = 612u,
+                verifiedLeaves = 480u,
+                pendingLeaves = 132u,
+                failedLeaves = 0u,
+                fullyVerified = false,
+                quarantinedLeafIdentities = emptyList(),
+            )
+        composeTestRule.setContent {
+            CatbirdTheme(dynamicColor = false, accessibilityPreferences = AccessibilityPreferences(reduceMotion = true)) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxSize()) {
+                    ChannelMemberDrawerContent(
+                        channelName = "engineering",
+                        canManageRoster = true,
+                        rosterState = rosterState,
+                        d1Progress = progress,
+                        d1QuarantinedEntries = emptyList(),
+                        isAdvancingD1 = false,
+                        notificationMode = ChannelNotificationMode.MENTIONS,
+                        isUpdatingNotificationMode = false,
+                        onRefreshRoster = {},
+                        onLoadMoreRoster = {},
+                        onAdvanceD1Verification = {},
+                        onSelectNotificationMode = {},
+                        onCleanupDormantLeaves = {},
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithTag("channel_member_drawer").assertIsDisplayed()
+        maybeSaveScreenshot("w2-4-phone-channel-member-drawer.png")
     }
 }
 

@@ -16,6 +16,7 @@ class DeviceLimitReachedException(
  * Thin clean-slate adapter delegating Kotlin [MLSClient] call sites to
  * [MlsSdkManager] (`CatbirdMlsClient` + `WorkspaceClient`).
  */
+@Suppress("TooManyFunctions")
 @Singleton
 class MLSClient
     @Inject
@@ -217,4 +218,55 @@ class MLSClient
         ) {
             sdkManager.cacheWorkspaceHostHint(groupDid, hostOrigin, hostDid)
         }
+
+        // -- Wave 2 Scalable MLS Channels (`Spec §6.2–§6.5`) --
+
+        suspend fun getConversationRosterPage(
+            conversationId: String,
+            cursor: String? = null,
+            limit: UInt? = MlsWorkspaceBridge.CHANNEL_ROSTER_PAGE_LIMIT,
+            rosterVersion: Long? = null,
+        ): PaginatedRosterPage =
+            sdkManager.getConversationRosterPage(
+                conversationId = conversationId,
+                cursor = cursor,
+                limit = limit,
+                rosterVersion = rosterVersion,
+            )
+
+        suspend fun fetchCompleteConversationRoster(conversationId: String): PaginatedRosterPage =
+            sdkManager.fetchCompleteConversationRoster(conversationId)
+
+        suspend fun getChannelVerificationProgress(conversationId: String): ChannelVerificationProgress =
+            sdkManager.getChannelVerificationProgress(conversationId)
+
+        suspend fun advanceChannelD1VerificationBacklog(
+            conversationId: String,
+            maxDids: UInt? = MlsWorkspaceBridge.CHANNEL_D1_BACKLOG_BATCH_SIZE,
+        ): ChannelVerificationProgress = sdkManager.advanceChannelD1VerificationBacklog(conversationId, maxDids)
+
+        suspend fun listChannelD1QuarantinedEntries(conversationId: String): List<ChannelD1QuarantineRecord> =
+            sdkManager.listChannelD1QuarantinedEntries(conversationId)
+
+        suspend fun getChannelNotificationMode(conversationId: String): ChannelNotificationMode =
+            sdkManager.getChannelNotificationMode(conversationId)
+
+        suspend fun setChannelNotificationMode(
+            conversationId: String,
+            mode: ChannelNotificationMode,
+        ): ChannelNotificationMode = sdkManager.setChannelNotificationMode(conversationId, mode)
+
+        suspend fun fetchChannelNotificationMode(conversationId: String): ChannelNotificationMode =
+            sdkManager.fetchChannelNotificationMode(conversationId)
+
+        suspend fun listDormantChannelLeaves(conversationId: String): List<ChannelRosterLeaf> =
+            sdkManager.listDormantChannelLeaves(conversationId)
+
+        suspend fun cleanupDormantChannelLeaves(
+            conversationId: String,
+            maxRemovals: UInt = MlsWorkspaceBridge.MAX_DORMANT_LEAF_CLEANUP_BATCH,
+        ): UInt = sdkManager.cleanupDormantChannelLeaves(conversationId, maxRemovals)
+
+        suspend fun autoRotateChannelInviteLinksIfNeeded(conversationId: String): List<InviteLinkInfo> =
+            sdkManager.autoRotateChannelInviteLinksIfNeeded(conversationId)
     }

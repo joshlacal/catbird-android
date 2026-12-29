@@ -1504,6 +1504,29 @@ class MlsSdkManager private constructor(
             }
         }
 
+    /**
+     * Triggers a non-blocking foreground `getEntries` sync when a content-free push wake
+     * (`> 100` leaves or omitted ciphertext) arrives while the main app client is active.
+     */
+    internal fun onContentFreePushWake(
+        recipientHash: String,
+        conversationId: String,
+    ) {
+        val matchesActive =
+            synchronized(clientLock) {
+                activeClient != null &&
+                    activeClientDid?.let(::accountDidHashHex)?.equals(recipientHash, ignoreCase = true) == true
+            }
+        if (!matchesActive) return
+        lifecycleActionExecutor.execute {
+            runCatching {
+                sync(refreshState = true)
+            }.onFailure { err ->
+                Timber.d(err, "Content-free push wake catch-up sync deferred for %s", conversationId)
+            }
+        }
+    }
+
     fun observeMessages(conversationId: String): Flow<List<MessageEntity>> {
         val owner = currentDidOrNull()
         return conversationChanges
@@ -3701,6 +3724,79 @@ class MlsSdkManager private constructor(
             runCatching { client.cacheWorkspaceHostHint(groupDid, hostOrigin, hostDid) }
                 .onFailure { Timber.w(it, "Failed to cache workspace host hint for %s", groupDid) }
         }
+    }
+
+    // -- Wave 2 Scalable MLS Channels (`Spec §6.2–§6.5`) --
+
+    private fun requireActiveClient(): CatbirdMlsClient =
+        clientOrNull()
+            ?: throw IllegalStateException("Encrypted chat client is not initialized.")
+
+    fun getConversationRosterPage(
+        conversationId: String,
+        cursor: String? = null,
+        limit: UInt? = null,
+        rosterVersion: Long? = null,
+    ): PaginatedRosterPage =
+        requireActiveClient().getConversationRosterPage(
+            conversationId = conversationId,
+            cursor = cursor,
+            limit = limit,
+            rosterVersion = rosterVersion,
+        )
+
+    fun fetchCompleteConversationRoster(conversationId: String): PaginatedRosterPage =
+        requireActiveClient().fetchCompleteConversationRoster(conversationId)
+
+    fun getChannelVerificationProgress(conversationId: String): ChannelVerificationProgress =
+        requireActiveClient().getChannelVerificationProgress(conversationId)
+
+    fun advanceChannelD1VerificationBacklog(
+        conversationId: String,
+        maxDids: UInt? = MlsWorkspaceBridge.CHANNEL_D1_BACKLOG_BATCH_SIZE,
+    ): ChannelVerificationProgress =
+        requireActiveClient().advanceChannelD1VerificationBacklog(
+            conversationId = conversationId,
+            maxDids = maxDids,
+        )
+
+    fun listChannelD1QuarantinedEntries(conversationId: String): List<ChannelD1QuarantineRecord> {
+        val client = clientOrNull() ?: return emptyList()
+        return client.listChannelD1QuarantinedEntries(conversationId)
+    }
+
+    fun getChannelNotificationMode(conversationId: String): ChannelNotificationMode =
+        requireActiveClient().getChannelNotificationMode(conversationId)
+
+    fun setChannelNotificationMode(
+        conversationId: String,
+        mode: ChannelNotificationMode,
+    ): ChannelNotificationMode {
+        requirePersonalSessionGuard()
+        return requireActiveClient().setChannelNotificationMode(conversationId, mode)
+    }
+
+    fun fetchChannelNotificationMode(conversationId: String): ChannelNotificationMode =
+        requireActiveClient().fetchChannelNotificationMode(conversationId)
+
+    fun listDormantChannelLeaves(conversationId: String): List<ChannelRosterLeaf> =
+        requireActiveClient().listDormantChannelLeaves(conversationId)
+
+    fun cleanupDormantChannelLeaves(
+        conversationId: String,
+        maxRemovals: UInt = MlsWorkspaceBridge.MAX_DORMANT_LEAF_CLEANUP_BATCH,
+    ): UInt {
+        requirePersonalSessionGuard()
+        val removed = requireActiveClient().cleanupDormantChannelLeaves(conversationId, maxRemovals)
+        if (removed > 0u) {
+            refreshConversations()
+        }
+        return removed
+    }
+
+    fun autoRotateChannelInviteLinksIfNeeded(conversationId: String): List<InviteLinkInfo> {
+        requirePersonalSessionGuard()
+        return requireActiveClient().autoRotateChannelInviteLinksIfNeeded(conversationId)
     }
 
     private fun updateWorkspacesCache(workspaces: List<WorkspaceSummary>) {
