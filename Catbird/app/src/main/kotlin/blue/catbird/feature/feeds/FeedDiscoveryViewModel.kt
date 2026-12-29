@@ -23,6 +23,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -45,6 +46,7 @@ data class FeedDiscoveryUiState(
     val searchQuery: String = "",
     val isSearching: Boolean = false,
     val isLoading: Boolean = false,
+    val isRefreshing: Boolean = false,
     val isLoadingMore: Boolean = false,
     val error: UiError? = null,
     val searchError: UiError? = null,
@@ -80,6 +82,8 @@ class FeedDiscoveryViewModel
         val events: SharedFlow<FeedDiscoveryEvent> = _events.asSharedFlow()
 
         private var searchJob: Job? = null
+        private var loadPopularJob: Job? = null
+        private var loadMorePopularJob: Job? = null
 
         init {
             observeSavedFeedUris()
@@ -193,100 +197,119 @@ class FeedDiscoveryViewModel
                 }
         }
 
-        fun loadPopularFeeds() {
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoading = true, error = null, loadMoreError = null) }
-                try {
-                    val response =
-                        client.app.bsky.unspecced.getPopularFeedGenerators(
-                            AppBskyUnspeccedGetPopularFeedGeneratorsParameters(limit = 15),
-                        )
-                    val feeds = response.data?.feeds ?: emptyList()
-                    val savedUris =
-                        preferencesRepository.preferences.value.savedFeeds
-                            .map { it.value }
-                            .toSet()
-                    val filtered =
-                        feeds.filter { gen ->
-                            gen.uri.value !in savedUris && !isFeedFiltered(gen)
+        fun loadPopularFeeds(isRefresh: Boolean = false) {
+            val current = _uiState.value
+            if (loadPopularJob?.isActive == true || current.isLoading || current.isRefreshing) return
+            loadMorePopularJob?.cancel()
+            loadMorePopularJob = null
+            _uiState.update {
+                it.copy(
+                    isLoading = !isRefresh,
+                    isRefreshing = isRefresh,
+                    isLoadingMore = false,
+                    error = null,
+                    loadMoreError = null,
+                )
+            }
+            loadPopularJob =
+                viewModelScope.launch {
+                    try {
+                        val response =
+                            client.app.bsky.unspecced.getPopularFeedGenerators(
+                                AppBskyUnspeccedGetPopularFeedGeneratorsParameters(limit = 15),
+                            )
+                        ensureActive()
+                        val filtered = filterPopularFeeds(response.data?.feeds ?: emptyList())
+                        _uiState.update {
+                            it.copy(
+                                popularFeeds = filtered,
+                                cursor = response.data?.cursor,
+                                isLoading = false,
+                                isRefreshing = false,
+                                error = null,
+                                loadMoreError = null,
+                            )
                         }
-                    _uiState.update {
-                        it.copy(
-                            popularFeeds = filtered,
-                            cursor = response.data?.cursor,
-                            isLoading = false,
-                            error = null,
-                            loadMoreError = null,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "loadPopularFeeds failed")
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error =
-                                UiErrorMapper.map(
-                                    throwable = e,
-                                    fallbackTitle = "Couldn't load feeds",
-                                    fallbackMessage = "We couldn't load popular feeds right now. Please try again.",
-                                ),
-                        )
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w(e, "loadPopularFeeds failed")
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                isRefreshing = false,
+                                error =
+                                    UiErrorMapper.map(
+                                        throwable = e,
+                                        fallbackTitle = "Couldn't load feeds",
+                                        fallbackMessage = "We couldn't load popular feeds right now. Please try again.",
+                                    ),
+                            )
+                        }
                     }
                 }
-            }
         }
 
         fun loadMorePopular() {
             val current = _uiState.value
             val nextCursor = current.cursor ?: return
-            if (current.isLoadingMore || current.searchQuery.isNotBlank()) return
+            val isBusy =
+                loadPopularJob?.isActive == true ||
+                    loadMorePopularJob?.isActive == true ||
+                    current.isLoading ||
+                    current.isRefreshing ||
+                    current.isLoadingMore
+            if (isBusy || current.searchQuery.isNotBlank()) return
 
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
-                try {
-                    val response =
-                        client.app.bsky.unspecced.getPopularFeedGenerators(
-                            AppBskyUnspeccedGetPopularFeedGeneratorsParameters(
-                                limit = 15,
-                                cursor = nextCursor,
-                            ),
-                        )
-                    val newFeeds = response.data?.feeds ?: emptyList()
-                    val savedUris =
-                        preferencesRepository.preferences.value.savedFeeds
-                            .map { it.value }
-                            .toSet()
-                    val filtered =
-                        newFeeds.filter { gen ->
-                            gen.uri.value !in savedUris && !isFeedFiltered(gen)
-                        }
-                    _uiState.update {
-                        it.copy(
-                            popularFeeds = it.popularFeeds + filtered,
-                            cursor = response.data?.cursor,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Timber.w(e, "loadMorePopular failed")
-                    _uiState.update {
-                        it.copy(
-                            isLoadingMore = false,
-                            loadMoreError =
-                                UiErrorMapper.map(
-                                    throwable = e,
-                                    fallbackTitle = "Couldn't load more feeds",
-                                    fallbackMessage = "Couldn't load more feeds",
+            _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+            loadMorePopularJob =
+                viewModelScope.launch {
+                    try {
+                        val response =
+                            client.app.bsky.unspecced.getPopularFeedGenerators(
+                                AppBskyUnspeccedGetPopularFeedGeneratorsParameters(
+                                    limit = 15,
+                                    cursor = nextCursor,
                                 ),
-                        )
+                            )
+                        ensureActive()
+                        val filtered = filterPopularFeeds(response.data?.feeds ?: emptyList())
+                        val updatedCursor = response.data?.cursor?.takeUnless { it == nextCursor }
+                        _uiState.update {
+                            it.copy(
+                                popularFeeds = (it.popularFeeds + filtered).distinctBy { gen -> gen.uri.value },
+                                cursor = updatedCursor,
+                                isLoadingMore = false,
+                                loadMoreError = null,
+                            )
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Timber.w(e, "loadMorePopular failed")
+                        _uiState.update {
+                            it.copy(
+                                isLoadingMore = false,
+                                loadMoreError =
+                                    UiErrorMapper.map(
+                                        throwable = e,
+                                        fallbackTitle = "Couldn't load more feeds",
+                                        fallbackMessage = "Couldn't load more feeds",
+                                    ),
+                            )
+                        }
                     }
                 }
-            }
+        }
+
+        private fun filterPopularFeeds(feeds: List<AppBskyFeedDefsGeneratorView>): List<AppBskyFeedDefsGeneratorView> {
+            val savedUris =
+                preferencesRepository.preferences.value.savedFeeds
+                    .map { it.value }
+                    .toSet()
+            return feeds
+                .filter { gen -> gen.uri.value !in savedUris && !isFeedFiltered(gen) }
+                .distinctBy { it.uri.value }
         }
 
         fun pinOrSaveFeed(feedUri: String) {

@@ -48,7 +48,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -75,6 +74,7 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.CatbirdInlineErrorBanner
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
@@ -161,9 +161,10 @@ fun FeedDiscoveryScreen(
             )
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = { viewModel.loadPopularFeeds() },
+        CatbirdPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            isInitialLoading = uiState.isLoading && uiState.popularFeeds.isEmpty(),
+            onRefresh = { viewModel.loadPopularFeeds(isRefresh = true) },
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -350,7 +351,19 @@ fun FeedDiscoveryScreen(
                             }
                         }
 
-                        if (!uiState.isLoading && uiState.popularFeeds.isEmpty()) {
+                        if (uiState.isLoading && uiState.popularFeeds.isEmpty()) {
+                            item(key = "popular-loading") {
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .padding(32.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    CircularProgressIndicator()
+                                }
+                            }
+                        } else if (!uiState.isLoading && !uiState.isRefreshing && uiState.popularFeeds.isEmpty()) {
                             item(key = "popular-empty") {
                                 CatbirdEmptyState(
                                     title = "No feeds available",

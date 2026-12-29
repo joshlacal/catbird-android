@@ -62,4 +62,6 @@
     <string name="profile_status_invalid">Estado: No válido</string>
     <string name="profile_this_account_has_a_valid_verification">Esta cuenta tiene un estado de verificación válido.</string>
     <string name="profile_learn_more_about_verification_on_bluesky">Más información sobre la verificación en Bluesky</string>
+    <string name="profile_avatar_description">Avatar de perfil de %1$s</string>
+    <string name="profile_banner_description">Banner de perfil de %1$s</string>
 </resources>
