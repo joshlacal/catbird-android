@@ -98,17 +98,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache pip packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pip
-          key: pip-pytest-${{ runner.os }}-3.12
-
-      - name: Install pytest
-        run: python3 -m pip install --upgrade pytest
-
       - name: Run mlsffi Python test suite
-        run: python3 -m pytest -v
+        run: python3 -m unittest discover -s . -p 'test_*.py' -v
 
       - name: Verify mlsffi receipt path portability
         run: python3 manifest_paths.py check
@@ -178,6 +169,7 @@ jobs:
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
             :verifySiblingPins \
             :petrel-kotlin:compileKotlin \
+            :petrel-ozone-kotlin:compileKotlin \
             :petrel-catbird-kotlin:compileKotlin
 
   android-build-and-lint:

@@ -113,6 +113,7 @@ data class FeedAuthor(
     val avatarUrl: String?,
     val following: Boolean = false,
     val verification: VerificationState? = null,
+    val status: LiveStatus? = null,
 )
 
 /** Reference to the parent/root of a reply, including URIs for thread grouping. */

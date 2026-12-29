@@ -29,6 +29,8 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
@@ -58,8 +60,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -75,13 +81,19 @@ import blue.catbird.feature.profile.verification.VerificationsDialog
 import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationDecision
 import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.components.BlockConfirmDialog
-import blue.catbird.ui.components.ImageLightbox
 import blue.catbird.ui.components.KnownFollowersRow
 import blue.catbird.ui.components.LiveAvatar
 import blue.catbird.ui.components.LocalHideVerificationBadges
 import blue.catbird.ui.components.VerificationBadge
 import blue.catbird.ui.insets.CatbirdWindowInsets
+import blue.catbird.ui.lightbox.LightboxImage
+import blue.catbird.ui.lightbox.LightboxPrefetcher
+import blue.catbird.ui.lightbox.LightboxRequest
+import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.lightbox.lightboxSharedBounds
+import blue.catbird.ui.lightbox.lightboxSharedElementKey
 import blue.catbird.ui.moderation.LabelsAppliedPill
 import blue.catbird.ui.moderation.PostAlerts
 import coil3.compose.AsyncImage
@@ -146,12 +158,14 @@ fun ProfileHeader(
     labelerLikeCount: Int = 0,
     isLabelerSubscribed: Boolean = false,
     isStartingChat: Boolean = false,
+    canSubscribeToActivity: Boolean = false,
     onFollow: () -> Unit,
     onUnfollow: () -> Unit,
     onUnblock: () -> Unit,
     onEditProfile: () -> Unit,
     onInviteFriends: () -> Unit,
     onMessage: () -> Unit,
+    onActivitySubscription: () -> Unit = {},
     onFollowersClick: () -> Unit,
     onFollowingClick: () -> Unit,
     onKnownFollowersClick: () -> Unit,
@@ -169,11 +183,18 @@ fun ProfileHeader(
     menu: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showAvatarLightbox by remember { mutableStateOf(false) }
-    var showBannerLightbox by remember { mutableStateOf(false) }
     var showLiveDialog by remember { mutableStateOf(false) }
     var showVerificationDialog by remember { mutableStateOf(false) }
     var showUnblockConfirmDialog by remember { mutableStateOf(false) }
+
+    val context = LocalContext.current
+    val lightbox = LocalLightboxController.current
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
+    val displayLabel = profile.displayName?.ifBlank { null } ?: profile.handle
+    val avatarDescription = stringResource(R.string.profile_avatar_description, displayLabel)
+    val bannerDescription = stringResource(R.string.profile_banner_description, displayLabel)
+    val avatarSourceKey = "profile-avatar:${profile.did}"
+    val bannerSourceKey = "profile-banner:${profile.did}"
 
     val avatarUi = moderation.ui(ModerationContext.AVATAR)
     val bannerUi = moderation.ui(ModerationContext.BANNER)
@@ -191,20 +212,6 @@ fun ProfileHeader(
         remember(profile.verification, effectiveHideBadges) {
             badgeState(profile.verification, hideBadges = effectiveHideBadges)
         }
-
-    if (showAvatarLightbox && profile.avatarUrl != null) {
-        ImageLightbox(
-            imageUrl = profile.avatarUrl,
-            onDismiss = { showAvatarLightbox = false },
-        )
-    }
-
-    if (showBannerLightbox && profile.bannerUrl != null) {
-        ImageLightbox(
-            imageUrl = profile.bannerUrl,
-            onDismiss = { showBannerLightbox = false },
-        )
-    }
 
     if (showLiveDialog && resolvedLiveStatus.status != null) {
         LiveStatusDialog(
@@ -265,20 +272,50 @@ fun ProfileHeader(
                     .height(headerContainerHeight),
         ) {
             // Banner (3:1 aspect approx, 150dp)
+            val bannerUrl = profile.bannerUrl
+            val canOpenBanner = !(bannerUi.blur && bannerUi.noOverride) && bannerUrl != null
             Box(
                 modifier =
                     Modifier
                         .fillMaxWidth()
                         .height(bannerHeight)
-                        .clickable(
-                            enabled = !(bannerUi.blur && bannerUi.noOverride) && profile.bannerUrl != null,
-                            onClick = { showBannerLightbox = true },
+                        .then(
+                            if (bannerUrl != null) {
+                                Modifier.lightboxSharedBounds(
+                                    key = lightboxSharedElementKey(bannerSourceKey, bannerUrl, 0),
+                                    reduceMotion = reduceMotion,
+                                )
+                            } else {
+                                Modifier
+                            },
+                        ).clickable(
+                            enabled = canOpenBanner,
+                            role = Role.Button,
+                            onClick = {
+                                if (bannerUrl != null) {
+                                    LightboxPrefetcher.prefetch(context, listOf(bannerUrl))
+                                    lightbox.open(
+                                        LightboxRequest(
+                                            images =
+                                                listOf(
+                                                    LightboxImage(
+                                                        fullsizeUri = bannerUrl,
+                                                        thumbUri = bannerUrl,
+                                                        alt = bannerDescription,
+                                                    ),
+                                                ),
+                                            initialIndex = 0,
+                                            sourceKey = bannerSourceKey,
+                                        ),
+                                    )
+                                }
+                            },
                         ),
             ) {
-                if (profile.bannerUrl != null) {
+                if (bannerUrl != null) {
                     AsyncImage(
-                        model = profile.bannerUrl,
-                        contentDescription = "Profile banner",
+                        model = bannerUrl,
+                        contentDescription = bannerDescription,
                         modifier =
                             Modifier
                                 .fillMaxSize()
@@ -322,6 +359,7 @@ fun ProfileHeader(
             }
 
             // Avatar overlapping banner bottom-left
+            val avatarUrl = profile.avatarUrl
             Box(
                 modifier =
                     Modifier
@@ -329,19 +367,46 @@ fun ProfileHeader(
                         .padding(start = 16.dp),
             ) {
                 LiveAvatar(
-                    avatarUrl = profile.avatarUrl,
+                    avatarUrl = avatarUrl,
                     sizeDp = 80.dp,
                     isLive = resolvedLiveStatus.isActive,
-                    displayName = profile.displayName?.ifBlank { null } ?: profile.handle,
+                    displayName = displayLabel,
                     isLabeler = isLabeler,
+                    showSurfaceCutoutBorder = true,
                     modifier =
                         Modifier
-                            .then(if (avatarUi.blur) Modifier.blur(24.dp) else Modifier),
+                            .semantics {
+                                contentDescription = avatarDescription
+                                role = Role.Button
+                            }.then(
+                                if (avatarUrl != null) {
+                                    Modifier.lightboxSharedBounds(
+                                        key = lightboxSharedElementKey(avatarSourceKey, avatarUrl, 0),
+                                        reduceMotion = reduceMotion,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            ).then(if (avatarUi.blur) Modifier.blur(24.dp) else Modifier),
                     onClick = {
                         if (resolvedLiveStatus.isActive) {
                             showLiveDialog = true
-                        } else if (!(avatarUi.blur && avatarUi.noOverride) && profile.avatarUrl != null) {
-                            showAvatarLightbox = true
+                        } else if (!(avatarUi.blur && avatarUi.noOverride) && avatarUrl != null) {
+                            LightboxPrefetcher.prefetch(context, listOf(avatarUrl))
+                            lightbox.open(
+                                LightboxRequest(
+                                    images =
+                                        listOf(
+                                            LightboxImage(
+                                                fullsizeUri = avatarUrl,
+                                                thumbUri = avatarUrl,
+                                                alt = avatarDescription,
+                                            ),
+                                        ),
+                                    initialIndex = 0,
+                                    sourceKey = avatarSourceKey,
+                                ),
+                            )
                         }
                     },
                 )
@@ -461,6 +526,47 @@ fun ProfileHeader(
                     }
 
                     else -> {
+                        // Activity notifications bell button if allowed
+                        if (canSubscribeToActivity) {
+                            val isActivitySubscribed = profile.viewer.activitySubscription?.isActive == true
+                            val bellContainerColor =
+                                if (isActivitySubscribed) {
+                                    MaterialTheme.colorScheme.secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                }
+                            val bellIconTint =
+                                if (isActivitySubscribed) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            IconButton(
+                                onClick = onActivitySubscription,
+                                modifier =
+                                    Modifier
+                                        .size(48.dp)
+                                        .background(bellContainerColor, CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector =
+                                        if (isActivitySubscribed) {
+                                            Icons.Default.NotificationsActive
+                                        } else {
+                                            Icons.Default.Notifications
+                                        },
+                                    contentDescription =
+                                        if (isActivitySubscribed) {
+                                            stringResource(R.string.profile_edit_activity_notifications)
+                                        } else {
+                                            stringResource(R.string.profile_get_activity_notifications)
+                                        },
+                                    modifier = Modifier.size(18.dp),
+                                    tint = bellIconTint,
+                                )
+                            }
+                        }
+
                         // Message button if allowed
                         if (
                             canShowProfileMessageButton(
