@@ -121,6 +121,7 @@ jobs:
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
             :verifySiblingPins \
             :petrel-kotlin:compileKotlin \
+            :petrel-ozone-kotlin:compileKotlin \
             :petrel-catbird-kotlin:compileKotlin
 
   android-build-and-lint:
