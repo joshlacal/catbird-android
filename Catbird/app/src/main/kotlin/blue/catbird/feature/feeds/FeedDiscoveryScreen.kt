@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
@@ -38,19 +39,27 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,8 +90,38 @@ fun FeedDiscoveryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val feedPinnedMessage = stringResource(R.string.feed_pinned_to_your_feeds)
+    val feedSaveFailedMessage = stringResource(R.string.feed_save_failed)
+    val retryLabel = stringResource(R.string.common_retry)
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is FeedDiscoveryEvent.Saved -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    snackbarHostState.showSnackbar(
+                        message = feedPinnedMessage,
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+                is FeedDiscoveryEvent.SaveFailed -> {
+                    snackbarHostState.currentSnackbarData?.dismiss()
+                    val result =
+                        snackbarHostState.showSnackbar(
+                            message = event.error.message.ifBlank { feedSaveFailedMessage },
+                            actionLabel = retryLabel,
+                            duration = SnackbarDuration.Long,
+                        )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.pinOrSaveFeed(event.feedUri)
+                    }
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(listState, uiState.popularFeeds.size, uiState.searchQuery) {
         snapshotFlow {
             val totalItems = listState.layoutInfo.totalItemsCount
             val lastVisible =
@@ -91,13 +130,20 @@ fun FeedDiscoveryScreen(
                     ?.index ?: 0
             totalItems > 0 && lastVisible >= totalItems - 3
         }.collect { shouldLoadMore ->
-            if (shouldLoadMore && !uiState.isLoadingMore && uiState.cursor != null) {
+            val hasMorePopular = uiState.cursor != null && uiState.searchQuery.isBlank()
+            val canLoadMore =
+                !uiState.isLoading &&
+                    !uiState.isRefreshing &&
+                    !uiState.isLoadingMore &&
+                    uiState.loadMoreError == null
+            if (shouldLoadMore && hasMorePopular && canLoadMore) {
                 viewModel.loadMorePopular()
             }
         }
     }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = {
@@ -162,10 +208,27 @@ fun FeedDiscoveryScreen(
                     )
                 }
 
-                if (uiState.searchQuery.isNotBlank()) {
+                val trimmedSearchQuery = uiState.searchQuery.trim()
+                if (trimmedSearchQuery.isNotEmpty()) {
                     // Search results state
                     val searchError = uiState.searchError
-                    if (uiState.isSearching) {
+                    if (trimmedSearchQuery.length == 1) {
+                        item(key = "search-min-chars") {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.feed_search_min_chars),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    } else if (uiState.isSearching) {
                         item(key = "search-loading") {
                             Box(
                                 modifier =
@@ -187,8 +250,8 @@ fun FeedDiscoveryScreen(
                     } else if (uiState.searchResults.isEmpty()) {
                         item(key = "search-empty") {
                             CatbirdEmptyState(
-                                title = "No feeds found",
-                                message = "No results found for \"${uiState.searchQuery}\". Try a different search term.",
+                                title = stringResource(R.string.feed_no_feeds_found),
+                                message = stringResource(R.string.feed_no_feeds_found_message, trimmedSearchQuery),
                                 icon = Icons.Default.Search,
                             )
                         }
@@ -197,10 +260,13 @@ fun FeedDiscoveryScreen(
                             items = uiState.searchResults,
                             key = { "search-${it.uri.value}" },
                         ) { generator ->
+                            val uri = generator.uri.value
                             FeedGeneratorRow(
                                 generator = generator,
-                                onClick = { onFeedClick(generator.uri.value) },
-                                onSaveClick = { viewModel.pinOrSaveFeed(generator.uri.value) },
+                                onClick = { onFeedClick(uri) },
+                                onSaveClick = { viewModel.pinOrSaveFeed(uri) },
+                                isSaved = uri in uiState.savedFeedUris,
+                                isSaving = uri in uiState.savingFeedUris,
                             )
                         }
                     }
@@ -289,6 +355,7 @@ fun FeedDiscoveryScreen(
                             }
                         }
 
+                        val isPopularIdle = !uiState.isLoading && !uiState.isRefreshing
                         if (uiState.isLoading && uiState.popularFeeds.isEmpty()) {
                             item(key = "popular-loading") {
                                 Box(
@@ -301,7 +368,7 @@ fun FeedDiscoveryScreen(
                                     CircularProgressIndicator()
                                 }
                             }
-                        } else if (!uiState.isLoading && !uiState.isRefreshing && uiState.popularFeeds.isEmpty()) {
+                        } else if (isPopularIdle && uiState.popularFeeds.isEmpty() && uiState.cursor == null) {
                             item(key = "popular-empty") {
                                 CatbirdEmptyState(
                                     title = "No feeds available",
@@ -322,10 +389,13 @@ fun FeedDiscoveryScreen(
                                 items = uiState.popularFeeds,
                                 key = { "popular-${it.uri.value}" },
                             ) { generator ->
+                                val uri = generator.uri.value
                                 FeedGeneratorRow(
                                     generator = generator,
-                                    onClick = { onFeedClick(generator.uri.value) },
-                                    onSaveClick = { viewModel.pinOrSaveFeed(generator.uri.value) },
+                                    onClick = { onFeedClick(uri) },
+                                    onSaveClick = { viewModel.pinOrSaveFeed(uri) },
+                                    isSaved = uri in uiState.savedFeedUris,
+                                    isSaving = uri in uiState.savingFeedUris,
                                 )
                             }
                         }
@@ -341,6 +411,53 @@ fun FeedDiscoveryScreen(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                        }
+                    } else if (uiState.loadMoreError != null) {
+                        item(key = "load-more-error") {
+                            Row(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.feed_couldnt_load_more_feeds),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = { viewModel.loadMorePopular() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.common_retry),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (uiState.cursor != null && !uiState.isLoading && !uiState.isRefreshing) {
+                        item(key = "load-more-button") {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                TextButton(
+                                    onClick = { viewModel.loadMorePopular() },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.common_more),
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                             }
                         }
                     }
@@ -388,6 +505,8 @@ fun FeedGeneratorRow(
     generator: AppBskyFeedDefsGeneratorView,
     onClick: () -> Unit,
     onSaveClick: () -> Unit = {},
+    isSaved: Boolean = false,
+    isSaving: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Card(
@@ -438,19 +557,82 @@ fun FeedGeneratorRow(
                         )
                     }
 
+                    Spacer(modifier = Modifier.width(8.dp))
+
+                    val chipContainerColor =
+                        if (isSaved) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        }
+                    val chipContentColor =
+                        if (isSaved) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    val savingDescription = stringResource(R.string.feed_saving_feed)
+
                     Surface(
                         onClick = onSaveClick,
+                        enabled = !isSaved && !isSaving,
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.size(48.dp),
+                        color = chipContainerColor,
+                        contentColor = chipContentColor,
+                        modifier =
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .then(
+                                    if (isSaving) {
+                                        Modifier.semantics { contentDescription = savingDescription }
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Default.Add,
-                                contentDescription = "Save feed",
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(20.dp),
-                            )
+                        Row(
+                            modifier =
+                                Modifier
+                                    .heightIn(min = 36.dp)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            when {
+                                isSaving -> {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(16.dp),
+                                        strokeWidth = 2.dp,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                isSaved -> {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.feed_saved),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                else -> {
+                                    Icon(
+                                        imageVector = Icons.Default.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.common_save),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
