@@ -21,8 +21,6 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -53,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
+import blue.catbird.theme.LocalCatbirdMaterials
+import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.AppLocales
@@ -168,30 +168,7 @@ fun LanguageSettingsScreen(
                         }
                     }
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                            ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Text(
-                                text = stringResource(R.string.languages_rollout_notice),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
+                    LanguageRolloutNoticeCard()
                 }
             }
 
@@ -271,15 +248,9 @@ fun LanguageSettingsScreen(
 
             if (uiState.contentLanguages.isEmpty()) {
                 item {
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            ),
+                    CatbirdSurfaceCard(
+                        modifier = Modifier.padding(16.dp),
+                        material = LocalCatbirdMaterials.current.glassSubtle,
                     ) {
                         Text(
                             text = stringResource(R.string.languages_content_all_shown),
@@ -395,5 +366,36 @@ fun LanguageSettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun LanguageRolloutNoticeCard() {
+    val rolloutMaterial = LocalCatbirdMaterials.current.glassSubtle
+    CatbirdSurfaceCard(
+        containerColor =
+            if (rolloutMaterial.isOpaqueFallback) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+            },
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.languages_rollout_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
     }
 }

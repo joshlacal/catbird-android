@@ -1,6 +1,5 @@
 package blue.catbird.feature.lists
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,9 +23,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,9 +56,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.CatbirdPullToRefreshBox
+import blue.catbird.ui.components.CatbirdSurfaceCard
+import blue.catbird.ui.components.CatbirdWavyProgressIndicator
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,18 +90,6 @@ fun ListsScreen(
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
                     }
                 },
-                actions = {
-                    FilledTonalButton(
-                        onClick = { showCreateSheet = true },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.lists_new), fontWeight = FontWeight.SemiBold)
-                    }
-                },
             )
         },
         floatingActionButton = {
@@ -129,7 +116,7 @@ fun ListsScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator()
+                        CatbirdWavyProgressIndicator()
                     }
                 }
                 is ListsUiState.Error -> {
@@ -169,10 +156,9 @@ fun ListsScreen(
                                         .padding(24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Surface(
+                                CatbirdSurfaceCard(
                                     shape = RoundedCornerShape(24.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    material = LocalCatbirdMaterials.current.glassSubtle,
                                 ) {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -314,17 +300,11 @@ private fun CurateListCard(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    Card(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onClick),
+    CatbirdSurfaceCard(
+        onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(20.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+        material = LocalCatbirdMaterials.current.glassSubtle,
     ) {
         Row(
             modifier =
