@@ -1,7 +1,6 @@
 package blue.catbird.feature.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,8 +29,6 @@ import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -64,8 +61,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.prefs.model.LabelPreference
 import blue.catbird.services.moderation.LabelerView
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.theme.expressiveSectionHeaderStyle
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import coil3.compose.AsyncImage
 
@@ -193,10 +192,16 @@ fun ModerationHomeScreen(
 
             if (uiState.unavailableLabelerDids.isNotEmpty()) {
                 item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
+                    val material = LocalCatbirdMaterials.current.glassSubtle
+                    CatbirdSurfaceCard(
                         shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)),
+                        containerColor =
+                            if (material.isOpaqueFallback) {
+                                MaterialTheme.colorScheme.errorContainer
+                            } else {
+                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.5f)
+                            },
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ) {
                         Row(
                             modifier =
@@ -305,13 +310,10 @@ private fun LabelerItemCard(
     labeler: LabelerView,
     onClick: () -> Unit,
 ) {
-    Card(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onClick),
+    CatbirdSurfaceCard(
+        onClick = onClick,
         shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+        material = LocalCatbirdMaterials.current.glassSubtle,
     ) {
         Row(
             modifier =

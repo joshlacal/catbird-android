@@ -50,7 +50,7 @@
     <string name="misc_unencrypted_circle_enable_encrypted_chat_backup">Unencrypted Circle — enable Encrypted Chat &amp; Backup to encrypt</string>
     <string name="misc_set_up_encrypted_backup">Set Up Encrypted Backup</string>
     <string name="misc_invite_members_by_handle_or_name">Invite members by handle or name</string>
-    <string name="misc_wrap_key_invite">"  Wrap Key &amp; Invite (%1$s)"</string>
+    <string name="misc_wrap_key_invite">Invite (%1$s)</string>
     <string name="misc_current_members">Current Members (%1$s)</string>
     <string name="misc_owner">@%1$s · Owner</string>
     <string name="misc_manage">Manage \"%1$s\"</string>
@@ -82,6 +82,8 @@
     <string name="misc_circle_reply_in">Reply in %1$s</string>
     <string name="misc_circle_post_to">Post to %1$s</string>
     <string name="misc_circle_default_name">Circle</string>
+    <string name="misc_circle_encrypting">Encrypting…</string>
+    <string name="misc_circle_posting">Posting…</string>
     <string name="misc_sign_in_again">Sign in again</string>
     <string name="misc_session_expired_body">Your session expired. Sign in again to continue where you left off. Your drafts and queued posts are safely saved.</string>
 </resources>

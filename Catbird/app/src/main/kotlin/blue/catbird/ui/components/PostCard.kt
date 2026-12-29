@@ -1903,17 +1903,6 @@ private fun VideoEmbed(
     )
 }
 
-/** Extracts a display domain (host without leading www.) from a URL. */
-private fun extractDomain(uri: String): String =
-    try {
-        java.net
-            .URI(uri)
-            .host
-            ?.removePrefix("www.") ?: ""
-    } catch (_: Exception) {
-        ""
-    }
-
 internal fun formatRelativeTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""
     if (isoTimestamp.length < 10 || isoTimestamp[4] != '-') return isoTimestamp

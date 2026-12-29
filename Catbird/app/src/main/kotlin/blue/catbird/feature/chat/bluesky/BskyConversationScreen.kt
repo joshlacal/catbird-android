@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -24,6 +26,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -83,6 +86,8 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +96,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.chat.BskyConvoSession
 import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.feature.chat.ChatCompositionProbe
@@ -637,6 +643,13 @@ fun BskyConversationScreen(
             reactions = msg.reactions,
             members = uiState.members,
             onDismiss = { selectedMessageForReactionsDetailId = null },
+            onMemberClick =
+                onNavigateToProfile?.let { navigate ->
+                    { did ->
+                        selectedMessageForReactionsDetailId = null
+                        navigate(did)
+                    }
+                },
         )
     }
 
@@ -725,29 +738,68 @@ fun BskyConversationScreen(
     }
 
     if (showMembersSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        CatbirdModalBottomSheet(
-            onDismissRequest = { showMembersSheet = false },
-            sheetState = sheetState,
-        ) {
-            Column(
+        BskyMembersSheet(
+            members = uiState.members,
+            onDismiss = { showMembersSheet = false },
+            onMemberClick =
+                onNavigateToProfile?.let { navigate ->
+                    { did ->
+                        showMembersSheet = false
+                        navigate(did)
+                    }
+                },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BskyMembersSheet(
+    members: List<BlueskyProfile>,
+    onDismiss: () -> Unit,
+    onMemberClick: ((String) -> Unit)? = null,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    CatbirdModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.chat_group_members),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+
+            LazyColumn(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 24.dp),
+                        .weight(1f, fill = false)
+                        .testTag("bsky_members_list"),
+                contentPadding = PaddingValues(bottom = 24.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.chat_group_members),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                )
+                items(
+                    items = members,
+                    key = { it.did },
+                ) { member ->
+                    val rowModifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .then(
+                                if (onMemberClick != null) {
+                                    Modifier
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                        }.clickable { onMemberClick(member.did) }
+                                } else {
+                                    Modifier
+                                },
+                            ).padding(horizontal = 24.dp, vertical = 8.dp)
 
-                uiState.members.forEach { member ->
                     Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 8.dp),
+                        modifier = rowModifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -756,15 +808,19 @@ fun BskyConversationScreen(
                             displayName = member.effectiveDisplayName,
                             size = 40.dp,
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = member.effectiveDisplayName,
                                 style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "@${member.handle}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

@@ -131,6 +131,7 @@ fun ReactionsDetailSheet(
     reactions: List<BlueskyReaction>,
     members: List<BlueskyProfile>,
     onDismiss: () -> Unit,
+    onMemberClick: ((String) -> Unit)? = null,
 ) {
     val detailItems =
         remember(reactions, members) {
@@ -149,5 +150,6 @@ fun ReactionsDetailSheet(
     ChatReactionsDetailSheet(
         reactions = detailItems,
         onDismiss = onDismiss,
+        onMemberClick = onMemberClick,
     )
 }

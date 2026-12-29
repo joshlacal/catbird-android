@@ -1065,34 +1065,6 @@ class ProfileViewModel
             }
         }
 
-        fun togglePin(post: FeedPost) {
-            val currentPinnedUri = uiState.value.profile?.pinnedPostUri
-            val isTargetPinned = post.isPinned || post.uri == currentPinnedUri
-
-            postShadowManager.update(post.uri) { it.copy(pinned = !isTargetPinned) }
-            if (!isTargetPinned && currentPinnedUri != null && currentPinnedUri != post.uri) {
-                postShadowManager.update(currentPinnedUri) { it.copy(pinned = false) }
-            }
-
-            viewModelScope.launch {
-                val uriToPin = if (!isTargetPinned) post.uri else null
-                val cidToPin = if (!isTargetPinned) post.cid else null
-                profileRepository
-                    .setPinnedPost(uriToPin, cidToPin)
-                    .onSuccess {
-                        _events.emit(ProfileEvent.Toast(if (!isTargetPinned) "Post pinned" else "Post unpinned"))
-                        loadTab(ProfileTab.POSTS, reset = true)
-                        loadProfile()
-                    }.onFailure {
-                        postShadowManager.update(post.uri) { s -> s.copy(pinned = isTargetPinned) }
-                        if (currentPinnedUri != null) {
-                            postShadowManager.update(currentPinnedUri) { s -> s.copy(pinned = true) }
-                        }
-                        _events.emit(ProfileEvent.Error("Couldn't update pinned post"))
-                    }
-            }
-        }
-
         fun toggleLabelerSubscribe() {
             val p = uiState.value.profile ?: return
             val isSubscribed = uiState.value.isLabelerSubscribed
