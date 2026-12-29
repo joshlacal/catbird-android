@@ -65,6 +65,7 @@ PACKAGED_MANIFEST="$SCRIPT_DIR/native-packaged-manifest.json"
 if [[ -f "$SOURCE_DIR/scripts/native-artifact-manifest.py" && -f "$PACKAGED_MANIFEST" ]]; then
     # Same optional toolchain pin regenerate.sh sourced before the build.
     if [[ -f "$SOURCE_DIR/scripts/rust-env.sh" ]]; then
+        # shellcheck source=/dev/null
         source "$SOURCE_DIR/scripts/rust-env.sh"
     fi
     NDK_DIR="${CATBIRD_ANDROID_NDK_DIR:?regenerate.sh did not export the Android NDK path}"
