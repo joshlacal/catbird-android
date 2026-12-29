@@ -199,12 +199,13 @@ fun LiveStatusDialog(
                 if (onReport != null) {
                     Spacer(modifier = Modifier.height(4.dp))
 
-                    Text(
-                        text = stringResource(R.string.profile_report_stream),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.clickable(onClick = onReport),
-                    )
+                    TextButton(onClick = onReport) {
+                        Text(
+                            text = stringResource(R.string.profile_report_stream),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
             }
         },

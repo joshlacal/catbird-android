@@ -273,4 +273,44 @@ class PostCardLiveAvatarTest {
 
         assertEquals(1, clicks)
     }
+
+    @Test
+    fun `PostCard live dialog omits Report stream even when onReportClick is set`() {
+        var reportClicks = 0
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                PostCard(
+                    post = samplePost(authorLiveStatus = sampleLiveStatus()),
+                    onReportClick = { reportClicks += 1 },
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithContentDescription("Avatar for Alice", useUnmergedTree = true)
+            .performClick()
+
+        composeTestRule.onNodeWithText("Live Stream").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Report stream").assertDoesNotExist()
+        assertEquals(0, reportClicks)
+    }
+
+    @Test
+    fun `LIVE badge disappears when mainClock advances past expiresAt`() {
+        val expiringSoon = sampleLiveStatus(expiresAt = Instant.now().plusSeconds(5))
+
+        composeTestRule.setContent {
+            CatbirdTheme {
+                PostCard(post = samplePost(authorLiveStatus = expiringSoon))
+            }
+        }
+
+        composeTestRule.onNodeWithText("LIVE", useUnmergedTree = true).assertIsDisplayed()
+
+        composeTestRule.mainClock.advanceTimeBy(6_000L)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("LIVE", useUnmergedTree = true).assertDoesNotExist()
+    }
 }

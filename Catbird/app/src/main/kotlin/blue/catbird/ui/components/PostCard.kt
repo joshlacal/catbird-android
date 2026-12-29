@@ -104,7 +104,6 @@ import blue.catbird.domain.model.RichTextFacet
 import blue.catbird.domain.model.VerificationState
 import blue.catbird.domain.model.adjustDisplayCount
 import blue.catbird.feature.profile.live.LiveStatusDialog
-import blue.catbird.services.live.LiveStatusResolver
 import blue.catbird.services.media.MediaShareService
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.theme.CatbirdMotion
@@ -140,7 +139,6 @@ import java.time.Instant
 
 private val NoOpAction: () -> Unit = {}
 private val NoOpItemAction: (Any?) -> Unit = {}
-private val postLiveStatusResolver = LiveStatusResolver()
 
 data class PostCardData(
     val authorName: String,
@@ -369,15 +367,13 @@ fun PostCard(
     hasContext: Boolean = false,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
-    var showLiveDialog by remember(post.postUri, post.authorDid) { mutableStateOf(false) }
+    var showLiveDialog by remember(post.postUri, post.authorDid, post.authorLiveStatus) { mutableStateOf(false) }
     val resolvedLiveStatus =
-        remember(post.authorDid, post.authorLiveStatus, post.moderationListUi) {
-            postLiveStatusResolver.resolve(
-                actorDid = post.authorDid,
-                status = post.authorLiveStatus,
-                filtered = post.moderationListUi?.filter == true,
-            )
-        }
+        rememberAvatarLiveStatus(
+            actorDid = post.authorDid,
+            status = post.authorLiveStatus,
+            filtered = post.moderationListUi?.filter == true,
+        )
     val context = LocalContext.current
     val shareScope = rememberCoroutineScope()
     val postActionController = LocalPostActionController.current
@@ -434,13 +430,6 @@ fun PostCard(
                 onAuthorClick()
             },
             onDismiss = { showLiveDialog = false },
-            onReport =
-                onReportClick?.let { report ->
-                    {
-                        showLiveDialog = false
-                        report()
-                    }
-                },
         )
     }
     ModeratedPostColumn(post, modifier) {
@@ -1414,13 +1403,11 @@ private fun QuoteEmbedAuthorRow(
     largeText: Boolean,
 ) {
     val resolvedLiveStatus =
-        remember(quote.author.did, quote.author.status) {
-            postLiveStatusResolver.resolve(
-                actorDid = quote.author.did,
-                status = quote.author.status,
-                filtered = false,
-            )
-        }
+        rememberAvatarLiveStatus(
+            actorDid = quote.author.did,
+            status = quote.author.status,
+            filtered = false,
+        )
     Row(verticalAlignment = if (largeText) Alignment.Top else Alignment.CenterVertically) {
         LiveAvatar(
             avatarUrl = quote.author.avatarUrl,

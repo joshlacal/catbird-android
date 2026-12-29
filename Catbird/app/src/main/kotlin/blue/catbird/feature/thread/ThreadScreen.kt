@@ -99,7 +99,6 @@ import blue.catbird.feature.profile.live.LiveStatusDialog
 import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.petrel.generated.AppBskyFeedPost
 import blue.catbird.services.interactions.PostShareService
-import blue.catbird.services.live.LiveStatusResolver
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.moderation.PostModeration
 import blue.catbird.services.notifications.AutomatedFunnelLabelPolicy
@@ -127,6 +126,7 @@ import blue.catbird.ui.components.PostMenuSheet
 import blue.catbird.ui.components.PostShareMenu
 import blue.catbird.ui.components.authoredCaption
 import blue.catbird.ui.components.computePostMenuVisibility
+import blue.catbird.ui.components.rememberAvatarLiveStatus
 import blue.catbird.ui.components.toPostMenuTarget
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
@@ -142,7 +142,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val AVATAR_SIZE_ROOT = 48.dp
-private val threadLiveStatusResolver = LiveStatusResolver()
 
 private val rootTimestampFormatter: DateTimeFormatter =
     DateTimeFormatter.ofPattern("h:mm a · MMM d, yyyy", Locale.getDefault())
@@ -780,14 +779,12 @@ private fun RootPostItem(
     val context = LocalContext.current
     val authorLiveStatus = remember(post.author.status) { post.author.status?.toDomainLiveStatus() }
     val resolvedLiveStatus =
-        remember(post.author.did, authorLiveStatus, isFiltered) {
-            threadLiveStatusResolver.resolve(
-                actorDid = post.author.did.toString(),
-                status = authorLiveStatus,
-                filtered = isFiltered,
-            )
-        }
-    var showLiveDialog by remember(postUri) { mutableStateOf(false) }
+        rememberAvatarLiveStatus(
+            actorDid = post.author.did.toString(),
+            status = authorLiveStatus,
+            filtered = isFiltered,
+        )
+    var showLiveDialog by remember(postUri, authorLiveStatus) { mutableStateOf(false) }
 
     if (showLiveDialog && resolvedLiveStatus.isActive && resolvedLiveStatus.status != null) {
         LiveStatusDialog(
@@ -1202,14 +1199,12 @@ private fun ThreadRowItem(
     val context = LocalContext.current
     val authorLiveStatus = remember(post.author.status) { post.author.status?.toDomainLiveStatus() }
     val resolvedLiveStatus =
-        remember(post.author.did, authorLiveStatus, isFiltered) {
-            threadLiveStatusResolver.resolve(
-                actorDid = post.author.did.toString(),
-                status = authorLiveStatus,
-                filtered = isFiltered,
-            )
-        }
-    var showLiveDialog by remember(postUri) { mutableStateOf(false) }
+        rememberAvatarLiveStatus(
+            actorDid = post.author.did.toString(),
+            status = authorLiveStatus,
+            filtered = isFiltered,
+        )
+    var showLiveDialog by remember(postUri, authorLiveStatus) { mutableStateOf(false) }
 
     if (showLiveDialog && resolvedLiveStatus.isActive && resolvedLiveStatus.status != null) {
         LiveStatusDialog(

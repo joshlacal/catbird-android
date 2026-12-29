@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,7 +37,45 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import blue.catbird.R
+import blue.catbird.domain.model.LiveStatus
+import blue.catbird.domain.model.ResolvedLiveStatus
+import blue.catbird.services.live.LiveStatusResolver
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.Instant
+
+private val avatarLiveStatusResolver = LiveStatusResolver()
+
+@Composable
+internal fun rememberAvatarLiveStatus(
+    actorDid: String,
+    status: LiveStatus?,
+    filtered: Boolean = false,
+): ResolvedLiveStatus {
+    var resolved by remember(actorDid, status, filtered) {
+        mutableStateOf(
+            avatarLiveStatusResolver.resolve(
+                actorDid = actorDid,
+                status = status,
+                filtered = filtered,
+            ),
+        )
+    }
+
+    val expiresAt = resolved.status?.expiresAt
+    LaunchedEffect(actorDid, filtered, resolved) {
+        if (resolved.isActive && expiresAt != null) {
+            val remainingMs = Duration.between(Instant.now(), expiresAt).toMillis()
+            if (remainingMs > 0L) {
+                delay(remainingMs)
+            }
+            resolved = resolved.copy(isActive = false)
+        }
+    }
+
+    return resolved
+}
 
 @Composable
 fun LiveAvatar(
