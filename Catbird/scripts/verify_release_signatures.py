@@ -37,7 +37,8 @@ DEFAULT_STOREPASS_ENV = "CATBIRD_RELEASE_STORE_PASSWORD"
 
 _HEX_64_RE = re.compile(r"^[0-9a-f]{64}$")
 _APKSIGNER_SHA256_RE = re.compile(
-    r"^\s*Signer\s+#\d+\s+certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]+)\s*$"
+    # Build Tools 37 prints the APK signature scheme in place of a signer number.
+    r"^\s*(?:Signer\s+#\d+|V\d+\.\d+\s+Signer:)\s+certificate\s+SHA-256\s+digest:\s*([0-9a-fA-F:]+)\s*$"
 )
 _KEYTOOL_SHA256_RE = re.compile(r"^\s*SHA256:\s*([0-9a-fA-F:]+)\s*$")
 _PEM_BLOCK_RE = re.compile(

@@ -101,6 +101,22 @@ class VerifyReleaseSignaturesUnitTest(unittest.TestCase):
     def _mock_tools(self):
         return contextlib.ExitStack()
 
+    def test_scheme_prefixed_signer_uses_the_certificate_digest(self):
+        output = (
+            f"Verifies\nV3.0 Signer: certificate SHA-256 digest: {SAMPLE_DIGEST_A}\n"
+            f"V3.0 Signer: public key SHA-256 digest: {SAMPLE_DIGEST_B}\n"
+        )
+        self.assertEqual(vrs.parse_apksigner_sha256(output), SAMPLE_DIGEST_A)
+
+    def test_mismatched_scheme_prefixed_signers_are_rejected(self):
+        output = SAMPLE_APKSIGNER_OK + f"V3.0 Signer: certificate SHA-256 digest: {SAMPLE_DIGEST_B}\n"
+        with self.assertRaises(vrs.VerificationError):
+            vrs.parse_apksigner_sha256(output)
+
+    def test_public_key_digest_alone_is_rejected(self):
+        with self.assertRaises(vrs.VerificationError):
+            vrs.parse_apksigner_sha256(f"Verifies\nV3.0 Signer: public key SHA-256 digest: {SAMPLE_DIGEST_A}\n")
+
     def test_valid_signatures_without_keystore_prints_digests_and_github_output(self):
         gh_out = self.tmp / "github_output.txt"
 
