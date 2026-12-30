@@ -463,4 +463,38 @@ class CircleConcurrencyAndCacheTest {
             assertTrue(runCatching { waiter.await() }.isFailure && runCatching { reader.open(view, circle) }.isFailure)
             assertEquals(1, closeKeysCalls.get())
         }
+
+    @Test
+    fun authorPdsCacheSharesCanonicalDidsAndInvalidatesOnAccountChange() =
+        runTest {
+            val hits = Array(4) { AtomicInteger(0) }
+            val transport = CircleReadTransport(mockk(relaxed = true), mockk(relaxed = true), buildFakePublicHttpClient(hits)) { 1_000L }
+            val pds = "https://author.example.com".toHttpUrl()
+
+            val (first, second) =
+                listOf(
+                    async { transport.authorPds(owner) },
+                    async { transport.authorPds("$owner#atproto") },
+                ).awaitAll()
+            assertEquals(pds, first)
+            assertEquals(pds, second)
+            assertEquals(1, hits[1].get())
+
+            transport.clearVolatileCaches()
+            assertEquals(pds, transport.authorPds(owner))
+            assertEquals(1, hits[1].get())
+
+            runCatching { transport.bind(owner) }
+            runCatching { transport.bind("$owner#atproto") }
+            assertEquals(pds, transport.authorPds(owner))
+            assertEquals(1, hits[1].get())
+
+            runCatching { transport.bind("did:plc:otheraccount999999999") }
+            assertEquals(pds, transport.authorPds(owner))
+            assertEquals(2, hits[1].get())
+
+            transport.clearPdsCache()
+            assertEquals(pds, transport.authorPds(owner))
+            assertEquals(3, hits[1].get())
+        }
 }
