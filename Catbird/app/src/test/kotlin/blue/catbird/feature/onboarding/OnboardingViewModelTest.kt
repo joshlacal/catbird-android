@@ -546,12 +546,12 @@ class OnboardingViewModelTest {
         }
 
     @Test
-    fun `16 selected interests execute in bounded parallel waves of 4 in 400ms virtual time`() =
+    fun `24 selected interests execute in bounded parallel waves of 4 in 600ms virtual time`() =
         runTest(testDispatcher) {
             val inFlight = AtomicInteger(0)
             val peakInFlight = AtomicInteger(0)
             val allCategoryIds = DEFAULT_INTEREST_CATEGORIES.map { it.id }
-            assertEquals(16, allCategoryIds.size)
+            assertEquals(24, allCategoryIds.size)
 
             coEvery { searchRepository.getSuggestedUsersForExplore(any(), any()) } coAnswers {
                 val category = firstArg<String>()
@@ -585,7 +585,7 @@ class OnboardingViewModelTest {
 
             val state = vm.uiState.value
             assertEquals(OnboardingViewModel.MAX_CONCURRENT_SUGGESTION_REQUESTS, peakInFlight.get())
-            assertEquals(400L, elapsedMs)
+            assertEquals(600L, elapsedMs)
             assertEquals(allCategoryIds.map { "did:plc:$it" }, state.suggestedAccounts.map { it.did })
             assertFalse(state.isLoading)
             assertNull(state.error)

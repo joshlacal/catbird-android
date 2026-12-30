@@ -212,4 +212,10 @@
 
     <!-- Notification channels -->
     <string name="notification_channel_system_description">バックグラウンド同期とセキュリティのメンテナンス</string>
+
+    <!-- Interests settings -->
+    <string name="settings_detail_your_interests">興味・関心</string>
+    <string name="settings_detail_your_interests_subtitle">トピックを選んでDiscoverや探索のおすすめをカスタマイズ</string>
+    <string name="settings_interests_description">興味のあるトピックを選ぶと、Discoverフィードや探索のおすすめがあなたに合わせて調整されます。変更は自動的に保存されます。</string>
+    <string name="settings_interests_empty_tip">上のトピックをいくつか選ぶと、よりパーソナライズされたフィード、アカウント、スターターパックのおすすめが表示されます。いつでも変更できます。</string>
 </resources>
