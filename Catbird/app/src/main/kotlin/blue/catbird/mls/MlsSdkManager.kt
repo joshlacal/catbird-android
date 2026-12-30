@@ -305,6 +305,7 @@ class MlsSdkManager private constructor(
     private val latestControlSeqByConvo = mutableMapOf<String, Long>()
     private val _membersByConvoFlow = MutableStateFlow<Map<String, List<MemberEntity>>>(emptyMap())
     private val _reactionsByConvoFlow = MutableStateFlow<Map<String, List<ReactionEntity>>>(emptyMap())
+    private val reactionsIndexByConvo = mutableMapOf<String, LinkedHashMap<ReactionKey, ReactionEntity>>()
     private val _membershipEventsByConvoFlow =
         MutableStateFlow<Map<String, List<MembershipEventEntity>>>(emptyMap())
 
@@ -1145,6 +1146,7 @@ class MlsSdkManager private constructor(
         messageReads.clear()
         latestControlSeqByConvo.clear()
         _messagesByConvoFlow.value = emptyMap()
+        reactionsIndexByConvo.clear()
         _reactionsByConvoFlow.value = emptyMap()
         conversationChanges.update { it + 1 }
     }
@@ -1486,6 +1488,7 @@ class MlsSdkManager private constructor(
                 else -> displayEntities += entity
             }
         }
+        val parsedReactions = parseReactionOperations(conversationId, reactionRows)
         return synchronized(clientLock) {
             if (activeClient !== client || !canonicalDidEquals(activeDid, did)) {
                 return@synchronized emptyList()
@@ -1493,7 +1496,7 @@ class MlsSdkManager private constructor(
             if (messageReads[conversationId] === read) {
                 messageReads.remove(conversationId)
                 if (rows != null) {
-                    if (reactionRows.isNotEmpty()) hydrateReactionsFromRows(conversationId, reactionRows)
+                    applyParsedReactionsLocked(conversationId, parsedReactions)
                     latestControlSeq?.let { latestControlSeqByConvo[conversationId] = it }
                     _messagesByConvoFlow.update { it + (conversationId to displayEntities) }
                 }
@@ -1502,32 +1505,53 @@ class MlsSdkManager private constructor(
         }
     }
 
-    private fun hydrateReactionsFromRows(
+    internal data class ReactionKey(
+        val messageId: String,
+        val emoji: String,
+        val canonicalSenderDid: String,
+    )
+
+    internal fun parseReactionOperations(
         conversationId: String,
         rows: List<MessageRow>,
-    ) {
-        val current = _reactionsByConvoFlow.value[conversationId].orEmpty().toMutableList()
+    ): LinkedHashMap<ReactionKey, ReactionEntity?> {
+        if (rows.isEmpty()) return LinkedHashMap(0)
         val ordered = rows.sortedWith(compareBy<MessageRow> { it.seq }.thenBy { it.createdAtMs })
+        val operations = LinkedHashMap<ReactionKey, ReactionEntity?>(ordered.size)
         for (row in ordered) {
-            val obj =
-                runCatching { payloadJsonSerializer.parseToJsonElement(row.plaintextJson).jsonObject }.getOrNull()
-                    ?: continue
-            val targetMessageId =
-                (obj["messageId"] ?: obj["targetMessageId"])
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-                    ?.takeIf { it.isNotBlank() } ?: continue
-            val emoji = obj["emoji"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            val (key, entity) = parseReactionRow(conversationId, row) ?: continue
+            operations.remove(key)
+            operations[key] = entity
+        }
+        return operations
+    }
+
+    private fun parseReactionRow(
+        conversationId: String,
+        row: MessageRow,
+    ): Pair<ReactionKey, ReactionEntity?>? {
+        val obj =
+            runCatching { payloadJsonSerializer.parseToJsonElement(row.plaintextJson).jsonObject }.getOrNull()
+        val targetMessageId =
+            obj
+                ?.let { it["messageId"] ?: it["targetMessageId"] }
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+        val emoji =
+            obj
+                ?.get("emoji")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+        val canonicalSender = stripDidFragment(row.senderDid).takeIf { it.isNotBlank() }
+        return if (targetMessageId != null && emoji != null && canonicalSender != null) {
             val action = obj["action"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "add"
-            val canonicalSender = stripDidFragment(row.senderDid)
-            if (canonicalSender.isBlank()) continue
-            current.removeAll {
-                it.messageId == targetMessageId &&
-                    it.emoji == emoji &&
-                    canonicalDidEquals(it.senderDid, canonicalSender)
-            }
-            if (action != "remove") {
-                current +=
+            val key = ReactionKey(targetMessageId, emoji, canonicalSender)
+            val entity =
+                if (action == "remove") {
+                    null
+                } else {
                     ReactionEntity(
                         id = row.seq.takeIf { it > 0L } ?: row.createdAtMs,
                         messageId = targetMessageId,
@@ -1537,9 +1561,26 @@ class MlsSdkManager private constructor(
                         action = "add",
                         createdAt = Date(row.createdAtMs),
                     )
+                }
+            key to entity
+        } else {
+            null
+        }
+    }
+
+    internal fun applyParsedReactionsLocked(
+        conversationId: String,
+        operations: Map<ReactionKey, ReactionEntity?>,
+    ) {
+        if (operations.isEmpty()) return
+        val index = reactionsIndexByConvo.getOrPut(conversationId) { LinkedHashMap() }
+        for ((key, entity) in operations) {
+            index.remove(key)
+            if (entity != null) {
+                index[key] = entity
             }
         }
-        _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to current)
+        _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to index.values.toList())
     }
 
     @WorkerThread
@@ -1775,27 +1816,29 @@ class MlsSdkManager private constructor(
             }.toString()
         runCatching { clientOrNull()?.sendMessage(conversationId, UUID.randomUUID().toString().lowercase(), reactionJson) }
             .onSuccess { if (it != null) scheduleBackgroundOutboxDrain() }
-        val existing = _reactionsByConvoFlow.value[conversationId].orEmpty()
-        val withoutOwnMatch =
-            existing.filterNot {
-                it.messageId == messageId && canonicalDidEquals(it.senderDid, did) && it.emoji == emoji
-            }
-        val next =
+        val key = ReactionKey(messageId = messageId, emoji = emoji, canonicalSenderDid = did)
+        val optimisticEntity =
             if (remove) {
-                withoutOwnMatch
+                null
             } else {
-                withoutOwnMatch +
-                    ReactionEntity(
-                        id = System.nanoTime(),
-                        messageId = messageId,
-                        conversationId = conversationId,
-                        senderDid = did,
-                        emoji = emoji,
-                        action = "add",
-                        createdAt = Date(),
-                    )
+                ReactionEntity(
+                    id = System.nanoTime(),
+                    messageId = messageId,
+                    conversationId = conversationId,
+                    senderDid = did,
+                    emoji = emoji,
+                    action = "add",
+                    createdAt = Date(),
+                )
             }
-        _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to next)
+        synchronized(clientLock) {
+            val index = reactionsIndexByConvo.getOrPut(conversationId) { LinkedHashMap() }
+            index.remove(key)
+            if (optimisticEntity != null) {
+                index[key] = optimisticEntity
+            }
+            _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to index.values.toList())
+        }
     }
 
     fun createConversation(
