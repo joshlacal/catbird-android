@@ -315,8 +315,13 @@ class PostActionCoordinator
                 onSuccess = { PostActionFeedback.Success("Sent to chat") },
                 onFailure = { e ->
                     Timber.e(e, "sendPostToMlsChat failed for convo %s", conversationId)
-                    PostActionFeedback.Error(e.message ?: "Failed to send post to chat")
+                    PostActionFeedback.Error(e.message ?: "Failed to send to chat")
                 },
             )
         }
     }
+
+suspend fun PostActionCoordinator.sendLinkToMlsChat(
+    conversationId: String,
+    shareUrl: String,
+): PostActionFeedback = sendPostToMlsChat(conversationId = conversationId, shareUrl = shareUrl)

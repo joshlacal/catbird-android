@@ -818,13 +818,20 @@ fun CatbirdNavHost(
                                     nullable = true
                                     defaultValue = null
                                 },
+                                navArgument("pendingText") {
+                                    type = NavType.StringType
+                                    nullable = true
+                                    defaultValue = null
+                                },
                             ),
                     ) { backStackEntry ->
                         val convoId = backStackEntry.arguments?.getString("convoId") ?: ""
                         val pendingEmbedUri = backStackEntry.arguments?.getString("pendingEmbedUri")
+                        val pendingText = backStackEntry.arguments?.getString("pendingText")
                         BskyConversationScreen(
                             convoId = convoId,
                             pendingEmbedUri = pendingEmbedUri,
+                            pendingText = pendingText,
                             onBack = { navController.popBackStack() },
                             onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
                             onNavigateToThread = { uri -> navController.navigate(Routes.thread(uri)) },

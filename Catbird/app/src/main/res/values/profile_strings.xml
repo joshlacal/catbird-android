@@ -18,9 +18,7 @@
     <string name="profile_followers">followers</string>
     <string name="profile_following">following</string>
     <string name="profile_posts">posts</string>
-    <string name="profile_note_about_sharing">Note about sharing</string>
     <string name="profile_this_profile_is_only_visible_to">This profile is only visible to logged-in users. People who aren\'t signed in won\'t be able to see it.</string>
-    <string name="profile_share_anyway">Share anyway</string>
     <string name="profile_share_profile">Share profile</string>
     <string name="profile_search_posts">Search posts</string>
     <string name="profile_edit_activity_notifications">Edit activity notifications</string>
