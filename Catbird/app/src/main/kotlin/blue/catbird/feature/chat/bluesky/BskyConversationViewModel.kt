@@ -616,6 +616,7 @@ class BskyConversationViewModel
                 convoId = convoId,
                 myDid = myDid,
                 messages = _uiState.value.messages,
+                isGroup = _uiState.value.isGroup,
                 otherMemberDid = _uiState.value.otherMemberDid,
                 members = _uiState.value.members,
             )
@@ -711,21 +712,32 @@ internal fun resolveConversationReportSubject(
     convoId: String,
     myDid: String,
     messages: List<BlueskyMessage>,
+    isGroup: Boolean,
     otherMemberDid: String?,
     members: List<BlueskyProfile>,
-): ReportSubject.ConvoMessage? =
-    if (convoId.isBlank()) {
+): ReportSubject.ConvoMessage? {
+    val nonSelfMemberDids =
+        members
+            .asSequence()
+            .map { it.did }
+            .filter { it.isNotBlank() && it != myDid }
+            .distinct()
+            .toList()
+    val reportableMessages =
+        messages.filter { msg ->
+            isReportableOtherMessage(msg, myDid)
+        }
+    val hasMultipleOtherSenders =
+        reportableMessages
+            .asSequence()
+            .map { it.senderDid }
+            .distinct()
+            .count() > 1
+    val isAmbiguousTarget = isGroup || nonSelfMemberDids.size > 1 || hasMultipleOtherSenders
+    return if (convoId.isBlank() || isAmbiguousTarget) {
         null
     } else {
-        val latestOtherMessage =
-            messages.lastOrNull { msg ->
-                !msg.isFromMe &&
-                    msg.senderDid != myDid &&
-                    !msg.isDeleted &&
-                    !msg.isPending &&
-                    msg.id.isNotBlank() &&
-                    msg.senderDid.isNotBlank()
-            }
+        val latestOtherMessage = reportableMessages.lastOrNull()
         if (latestOtherMessage != null) {
             ReportSubject.ConvoMessage(
                 convoId = convoId,
@@ -735,7 +747,7 @@ internal fun resolveConversationReportSubject(
         } else {
             val fallbackDid =
                 otherMemberDid?.takeIf { it.isNotBlank() && it != myDid }
-                    ?: members.firstOrNull { it.did.isNotBlank() && it.did != myDid }?.did
+                    ?: nonSelfMemberDids.singleOrNull()
             fallbackDid?.let { did ->
                 ReportSubject.ConvoMessage(
                     convoId = convoId,
@@ -745,3 +757,14 @@ internal fun resolveConversationReportSubject(
             }
         }
     }
+}
+
+private fun isReportableOtherMessage(
+    msg: BlueskyMessage,
+    myDid: String,
+): Boolean {
+    val isFromOther = !msg.isFromMe && msg.senderDid != myDid
+    val isDelivered = !msg.isDeleted && !msg.isPending
+    val hasIds = msg.id.isNotBlank() && msg.senderDid.isNotBlank()
+    return isFromOther && isDelivered && hasIds
+}

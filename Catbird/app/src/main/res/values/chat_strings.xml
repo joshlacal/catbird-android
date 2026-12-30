@@ -185,4 +185,5 @@
     <string name="chat_unread_state">Unread</string>
     <string name="chat_thank_you_for_submitting_this_report_group">Thank you for submitting this report. Would you like to leave the conversation?</string>
     <string name="chat_report_no_target">Unable to report this conversation because there are no other participants or messages to report.</string>
+    <string name="chat_report_group_select_message">Press and hold a specific message in this group to report it.</string>
 </resources>

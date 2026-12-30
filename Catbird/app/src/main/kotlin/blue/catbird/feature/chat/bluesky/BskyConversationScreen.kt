@@ -239,13 +239,20 @@ fun BskyConversationScreen(
     val highlightState = rememberMessageHighlightState()
 
     val noReportableTargetMessage = stringResource(R.string.chat_report_no_target)
+    val groupReportSelectMessage = stringResource(R.string.chat_report_group_select_message)
     val openConversationReport: () -> Unit = {
         val subject = viewModel.resolveConversationReportSubject()
         if (subject != null) {
             activeReportSubject = subject
         } else {
+            val guidanceMessage =
+                if (uiState.isGroup) {
+                    groupReportSelectMessage
+                } else {
+                    noReportableTargetMessage
+                }
             coroutineScope.launch {
-                snackbarHostState.showSnackbar(noReportableTargetMessage)
+                snackbarHostState.showSnackbar(guidanceMessage)
             }
         }
     }

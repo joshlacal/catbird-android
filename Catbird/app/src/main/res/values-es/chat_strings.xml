@@ -187,4 +187,5 @@
     <string name="chat_unread_state">Sin leer</string>
     <string name="chat_thank_you_for_submitting_this_report_group">Gracias por enviar esta denuncia. ¿Quieres salir de la conversación?</string>
     <string name="chat_report_no_target">No se puede denunciar esta conversación porque no hay otros participantes ni mensajes para denunciar.</string>
+    <string name="chat_report_group_select_message">Mantén presionado un mensaje específico de este grupo para denunciarlo.</string>
 </resources>

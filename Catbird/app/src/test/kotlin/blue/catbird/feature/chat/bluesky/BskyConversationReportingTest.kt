@@ -295,10 +295,35 @@ class BskyConversationReportingTest {
     }
 
     @Test
-    fun `group conversation report opens ReportWizardSheet and hides Block in AfterReportDialog`() {
-        coEvery {
+    fun `group conversation report with reversed member order shows guidance without submitting arbitrary participant`() {
+        val context = composeRule.activity
+
+        mountScreen(
+            members =
+                listOf(
+                    BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                    BlueskyProfile("did:plc:bob", "bob.bsky.social", "Bob", null),
+                    BlueskyProfile("did:plc:alice", "alice.bsky.social", "Alice", null),
+                ),
+            messages = emptyList(),
+        )
+
+        composeRule.onNodeWithContentDescription("More").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_conversation)).performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_group_select_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.thread_mod_why_are_you_reporting_this)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_submitted)).assertDoesNotExist()
+        coVerify(exactly = 0) {
             moderationRepository.createReport(any(), any(), any(), any(), any())
-        } returns Result.success(Unit)
+        }
+    }
+
+    @Test
+    fun `group conversation report with unrelated latest reply shows guidance instead of reporting latest sender`() {
         val context = composeRule.activity
 
         mountScreen(
@@ -308,7 +333,147 @@ class BskyConversationReportingTest {
                     BlueskyProfile("did:plc:alice", "alice.bsky.social", "Alice", null),
                     BlueskyProfile("did:plc:bob", "bob.bsky.social", "Bob", null),
                 ),
-            messages = emptyList(),
+            messages =
+                listOf(
+                    BlueskyMessage(
+                        id = "msg-bob",
+                        rev = "3",
+                        senderDid = "did:plc:bob",
+                        text = "Unrelated latest reply",
+                        sentAt = Date(1_700_000_003_000L),
+                        isFromMe = false,
+                    ),
+                    BlueskyMessage(
+                        id = "msg-deleted",
+                        rev = "2",
+                        senderDid = "did:plc:alice",
+                        text = "",
+                        sentAt = Date(1_700_000_002_000L),
+                        isFromMe = false,
+                        isDeleted = true,
+                    ),
+                    BlueskyMessage(
+                        id = "msg-alice",
+                        rev = "1",
+                        senderDid = "did:plc:alice",
+                        text = "Abusive group message",
+                        sentAt = Date(1_700_000_001_000L),
+                        isFromMe = false,
+                    ),
+                ),
+        )
+
+        composeRule.onNodeWithContentDescription("More").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_conversation)).performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_group_select_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.thread_mod_why_are_you_reporting_this)).assertDoesNotExist()
+        coVerify(exactly = 0) {
+            moderationRepository.createReport(any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `explicit message selection in group reports chosen message and hides Block in AfterReportDialog`() {
+        coEvery {
+            moderationRepository.createReport(any(), any(), any(), any(), any())
+        } returns Result.success(Unit)
+        val context = composeRule.activity
+
+        mountScreen(
+            members =
+                listOf(
+                    BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                    BlueskyProfile("did:plc:bob", "bob.bsky.social", "Bob", null),
+                    BlueskyProfile("did:plc:alice", "alice.bsky.social", "Alice", null),
+                ),
+            messages =
+                listOf(
+                    BlueskyMessage(
+                        id = "msg-bob",
+                        rev = "2",
+                        senderDid = "did:plc:bob",
+                        text = "Unrelated latest reply",
+                        sentAt = Date(1_700_000_002_000L),
+                        isFromMe = false,
+                    ),
+                    BlueskyMessage(
+                        id = "msg-alice",
+                        rev = "1",
+                        senderDid = "did:plc:alice",
+                        text = "Abusive group message",
+                        sentAt = Date(1_700_000_001_000L),
+                        isFromMe = false,
+                    ),
+                ),
+        )
+
+        composeRule.onNodeWithText("Abusive group message").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_message)).performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+        selectSpamReason()
+        composeRule.onNodeWithText(context.getString(R.string.thread_mod_submit_report)).performScrollTo().performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        coVerify(exactly = 1) {
+            moderationRepository.createReport(
+                reasonType = ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONMISLEADINGSPAM,
+                subject =
+                    ReportSubject.ConvoMessage(
+                        convoId = "convo-1",
+                        messageId = "msg-alice",
+                        senderDid = "did:plc:alice",
+                    ),
+                reason = null,
+                labelerDid = null,
+                modToolMeta = null,
+            )
+        }
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_submitted)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.lists_block)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.chat_leave)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.common_done)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `one-to-one conversation report with only own and deleted messages falls back to partner convoRef`() {
+        coEvery {
+            moderationRepository.createReport(any(), any(), any(), any(), any())
+        } returns Result.success(Unit)
+        val context = composeRule.activity
+
+        mountScreen(
+            members =
+                listOf(
+                    BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                    BlueskyProfile("did:plc:other", "other.bsky.social", "Other", null),
+                ),
+            messages =
+                listOf(
+                    BlueskyMessage(
+                        id = "msg-del",
+                        rev = "2",
+                        senderDid = "did:plc:other",
+                        text = "",
+                        sentAt = Date(1_700_000_002_000L),
+                        isFromMe = false,
+                        isDeleted = true,
+                    ),
+                    BlueskyMessage(
+                        id = "msg-me",
+                        rev = "1",
+                        senderDid = "did:plc:me",
+                        text = "Hello",
+                        sentAt = Date(1_700_000_001_000L),
+                        isFromMe = true,
+                    ),
+                ),
         )
 
         composeRule.onNodeWithContentDescription("More").performClick()
@@ -328,7 +493,7 @@ class BskyConversationReportingTest {
                     ReportSubject.ConvoMessage(
                         convoId = "convo-1",
                         messageId = "",
-                        senderDid = "did:plc:alice",
+                        senderDid = "did:plc:other",
                     ),
                 reason = null,
                 labelerDid = null,
@@ -336,9 +501,7 @@ class BskyConversationReportingTest {
             )
         }
         composeRule.onNodeWithText(context.getString(R.string.chat_report_submitted)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.lists_block)).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(R.string.chat_leave)).assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_done)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.lists_block)).assertIsDisplayed()
     }
 
     @Test

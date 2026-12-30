@@ -576,11 +576,20 @@ class BskyConversationViewModelTest {
         }
 
     @Test
-    fun `resolveConversationReportSubject falls back to convoRef in 1-to-1 chat without other-member messages`() =
+    fun `resolveConversationReportSubject falls back to convoRef in 1-to-1 chat with only own and deleted messages`() =
         runTest {
             fakeRepository.conversations = listOf(makeConvo("convo-1"))
             fakeRepository.messages =
                 listOf(
+                    BlueskyMessage(
+                        id = "m2",
+                        rev = "2",
+                        senderDid = "did:plc:other",
+                        text = "",
+                        sentAt = Date(),
+                        isFromMe = false,
+                        isDeleted = true,
+                    ),
                     makeMessage("m1", "Only my message", isFromMe = true),
                 )
 
@@ -596,82 +605,6 @@ class BskyConversationViewModelTest {
                 vm.resolveConversationReportSubject(),
             )
         }
-
-    @Test
-    fun `resolveConversationReportSubject resolves latest message in group chat even when otherMemberDid is null`() {
-        val groupMembers =
-            listOf(
-                BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
-                BlueskyProfile("did:plc:alice", "alice.bsky.social", "Alice", null),
-                BlueskyProfile("did:plc:bob", "bob.bsky.social", "Bob", null),
-            )
-        val messages =
-            listOf(
-                BlueskyMessage("m1", "1", "did:plc:alice", "Hi", Date(), isFromMe = false),
-                BlueskyMessage("m2", "2", "did:plc:bob", "Abusive", Date(), isFromMe = false),
-                BlueskyMessage("m3", "3", "did:plc:me", "Stop", Date(), isFromMe = true),
-            )
-
-        val subject =
-            resolveConversationReportSubject(
-                convoId = "group-1",
-                myDid = "did:plc:me",
-                messages = messages,
-                otherMemberDid = null,
-                members = groupMembers,
-            )
-
-        assertEquals(
-            ReportSubject.ConvoMessage(
-                convoId = "group-1",
-                messageId = "m2",
-                senderDid = "did:plc:bob",
-            ),
-            subject,
-        )
-    }
-
-    @Test
-    fun `resolveConversationReportSubject falls back to non-self member convoRef in group chat without messages`() {
-        val groupMembers =
-            listOf(
-                BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
-                BlueskyProfile("did:plc:alice", "alice.bsky.social", "Alice", null),
-                BlueskyProfile("did:plc:bob", "bob.bsky.social", "Bob", null),
-            )
-
-        val subject =
-            resolveConversationReportSubject(
-                convoId = "group-1",
-                myDid = "did:plc:me",
-                messages = emptyList(),
-                otherMemberDid = null,
-                members = groupMembers,
-            )
-
-        assertEquals(
-            ReportSubject.ConvoMessage(
-                convoId = "group-1",
-                messageId = "",
-                senderDid = "did:plc:alice",
-            ),
-            subject,
-        )
-    }
-
-    @Test
-    fun `resolveConversationReportSubject returns null for empty conversation with no reportable target`() {
-        val subject =
-            resolveConversationReportSubject(
-                convoId = "empty-1",
-                myDid = "did:plc:me",
-                messages = emptyList(),
-                otherMemberDid = null,
-                members = listOf(BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null)),
-            )
-
-        assertNull(subject)
-    }
 
     @Test
     fun `clearError clears active uiState error`() =
