@@ -37,7 +37,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -66,15 +65,13 @@ import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import blue.catbird.R
 import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
-import blue.catbird.security.BiometricPromptHelper
-import blue.catbird.security.findFragmentActivity
 import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.delight.CatbirdFeedback
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
-import blue.catbird.ui.security.AppLockOverlay
+import blue.catbird.ui.security.ConversationLockOverlay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -307,50 +304,28 @@ internal fun rememberMessageHighlightState(clearDelayMs: Long = 1500L): MessageH
 @Composable
 internal fun Modifier.nestedScaffoldImePadding(): Modifier = this.applyNestedScaffoldImePadding()
 
-/** Guards a conversation behind biometric auth, rendering [AppLockOverlay] until unlocked. */
+/** Guards a conversation behind biometric auth, rendering [ConversationLockOverlay] until unlocked. */
 @Composable
 internal fun ConversationBiometricLockGate(
     conversationId: String,
     isMls: Boolean,
+    showBackButton: Boolean = false,
+    onBack: () -> Unit = {},
     content: @Composable () -> Unit,
 ) {
-    val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
     val biometricAuthManager = rememberBiometricAuthManager()
     val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
         .collectAsStateWithLifecycle()
     val isConversationLocked =
         !isChatUnlocked && biometricAuthManager?.isConversationLocked(conversationId, isMls = isMls) == true
-    var isAuthenticatingUnlock by remember { mutableStateOf(false) }
-
-    val triggerChatUnlock: () -> Unit = {
-        val activity = context.findFragmentActivity()
-        if (activity != null && !isAuthenticatingUnlock) {
-            isAuthenticatingUnlock = true
-            coroutineScope.launch {
-                try {
-                    val result =
-                        BiometricPromptHelper.authenticate(
-                            activity = activity,
-                            title = "Unlock chat",
-                            subtitle = "Confirm biometric or device credential",
-                        )
-                    if (result is BiometricPromptHelper.AuthResult.Success) {
-                        biometricAuthManager?.unlockChat()
-                    }
-                } finally {
-                    isAuthenticatingUnlock = false
-                }
-            }
-        }
-    }
-
-    LaunchedEffect(isConversationLocked, conversationId) {
-        if (isConversationLocked) triggerChatUnlock()
-    }
 
     if (isConversationLocked) {
-        AppLockOverlay(onUnlockClick = triggerChatUnlock)
+        ConversationLockOverlay(
+            conversationId = conversationId,
+            biometricAuthManager = biometricAuthManager,
+            showBackButton = showBackButton,
+            onBack = onBack,
+        )
     } else {
         content()
     }

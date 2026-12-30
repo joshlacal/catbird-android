@@ -1,5 +1,7 @@
 package blue.catbird.e2e.tier2
 
+import android.app.KeyguardManager
+import android.content.Context
 import android.os.Build
 import blue.catbird.e2e.infra.E2ETestContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -10,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -25,6 +28,8 @@ class Tier2Boundary21To24Test {
     @Before
     fun setUp() {
         testContext = E2ETestContext()
+        val keyguardManager = testContext.context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        shadowOf(keyguardManager).setIsDeviceSecure(true)
     }
 
     @After

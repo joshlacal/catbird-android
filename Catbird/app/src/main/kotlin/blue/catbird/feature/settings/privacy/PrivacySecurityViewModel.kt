@@ -42,7 +42,6 @@ data class PrivacySecurityUiState(
     val isAppLockEnabled: Boolean = false,
     val appLockTimeout: AppLockTimeout = AppLockTimeout.IMMEDIATELY,
     val lockScope: LockScope = LockScope.ENTIRE_APP,
-    val isMlsChatLockEnabled: Boolean = false,
     val biometricStatus: BiometricStatus = BiometricStatus.Available,
 )
 
@@ -268,6 +267,11 @@ class PrivacySecurityViewModel
 
         fun setAppLockEnabled(enabled: Boolean) {
             settingsRepository.isAppLockEnabled = enabled
+            if (enabled) {
+                biometricAuthManager.lockChat()
+            } else {
+                biometricAuthManager.unlockApp()
+            }
             _uiState.update { it.copy(isAppLockEnabled = enabled) }
         }
 
@@ -278,12 +282,10 @@ class PrivacySecurityViewModel
 
         fun setLockScope(scope: LockScope) {
             settingsRepository.lockScope = scope
+            if (scope == LockScope.PRIVATE_CHATS_ONLY && settingsRepository.isAppLockEnabled) {
+                biometricAuthManager.lockChat()
+            }
             _uiState.update { it.copy(lockScope = scope) }
-        }
-
-        fun setMlsChatLockEnabled(enabled: Boolean) {
-            settingsRepository.isMlsChatLockEnabled = enabled
-            _uiState.update { it.copy(isMlsChatLockEnabled = enabled) }
         }
     }
 
@@ -299,7 +301,6 @@ private fun observeAppLockSettings(
             isAppLockEnabled = settingsRepository.isAppLockEnabled,
             appLockTimeout = settingsRepository.appLockTimeout,
             lockScope = settingsRepository.lockScope,
-            isMlsChatLockEnabled = settingsRepository.isMlsChatLockEnabled,
         )
     }
 
@@ -308,14 +309,12 @@ private fun observeAppLockSettings(
             settingsRepository.observeIsAppLockEnabled(),
             settingsRepository.observeAppLockTimeout(),
             settingsRepository.observeLockScope(),
-            settingsRepository.observeIsMlsChatLockEnabled(),
-        ) { enabled, timeout, lockScope, mlsLock ->
+        ) { enabled, timeout, lockScope ->
             uiState.update {
                 it.copy(
                     isAppLockEnabled = enabled,
                     appLockTimeout = timeout,
                     lockScope = lockScope,
-                    isMlsChatLockEnabled = mlsLock,
                 )
             }
         }.collect {}

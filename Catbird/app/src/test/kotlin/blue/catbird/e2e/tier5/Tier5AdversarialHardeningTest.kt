@@ -1,5 +1,7 @@
 package blue.catbird.e2e.tier5
 
+import android.app.KeyguardManager
+import android.content.Context
 import android.os.Build
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -50,6 +52,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 import javax.crypto.KeyGenerator
@@ -672,6 +675,8 @@ class Tier5AdversarialHardeningTest {
      */
     @Test
     fun testADV5_1_SubMillisecondGracePeriodTimeoutBoundaryTesting() {
+        val keyguardManager = testContext.context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        shadowOf(keyguardManager).setIsDeviceSecure(true)
         val settingsRepo: SettingsRepository =
             mockk(relaxed = true) {
                 every { isAppLockEnabled } returns true
@@ -724,11 +729,12 @@ class Tier5AdversarialHardeningTest {
      */
     @Test
     fun testADV5_3_PrivateChatScopingIsolationOnAppResume() {
+        val keyguardManager = testContext.context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        shadowOf(keyguardManager).setIsDeviceSecure(true)
         val settingsRepo: SettingsRepository =
             mockk(relaxed = true) {
                 every { isAppLockEnabled } returns true
                 every { lockScope } returns LockScope.PRIVATE_CHATS_ONLY
-                every { isMlsChatLockEnabled } returns true
                 every { appLockTimeout } returns AppLockTimeout.IMMEDIATELY
             }
 
@@ -739,17 +745,19 @@ class Tier5AdversarialHardeningTest {
         // Main feed is unlocked
         assertFalse("Main app/feed must be accessible under PRIVATE_CHATS_ONLY scope", authManager.isAppLocked.value)
 
-        // Private MLS conversation is locked
+        // Private MLS conversation and Bluesky DM are both locked
         assertTrue("Private MLS conversation must be locked on resume", authManager.isConversationLocked("conv_mls_sec", isMls = true))
-
-        // Public non-MLS conversation is not locked
-        assertFalse("Public non-MLS conversation should not be locked", authManager.isConversationLocked("conv_public", isMls = false))
+        assertTrue("Bluesky DM must be locked on resume", authManager.isConversationLocked("conv_public", isMls = false))
 
         // Unlock chat
         authManager.unlockChat()
         assertFalse(
             "Private MLS conversation must be unlocked after authentication",
             authManager.isConversationLocked("conv_mls_sec", isMls = true),
+        )
+        assertFalse(
+            "Bluesky DM must be unlocked after authentication",
+            authManager.isConversationLocked("conv_public", isMls = false),
         )
     }
 

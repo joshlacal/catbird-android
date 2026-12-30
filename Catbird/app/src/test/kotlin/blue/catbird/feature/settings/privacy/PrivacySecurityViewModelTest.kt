@@ -53,7 +53,6 @@ class PrivacySecurityViewModelTest {
     private lateinit var appLockEnabledFlow: MutableStateFlow<Boolean>
     private lateinit var appLockTimeoutFlow: MutableStateFlow<AppLockTimeout>
     private lateinit var lockScopeFlow: MutableStateFlow<LockScope>
-    private lateinit var mlsChatLockEnabledFlow: MutableStateFlow<Boolean>
 
     @Before
     fun setUp() {
@@ -79,7 +78,6 @@ class PrivacySecurityViewModelTest {
         appLockEnabledFlow = MutableStateFlow(false)
         appLockTimeoutFlow = MutableStateFlow(AppLockTimeout.IMMEDIATELY)
         lockScopeFlow = MutableStateFlow(LockScope.ENTIRE_APP)
-        mlsChatLockEnabledFlow = MutableStateFlow(false)
 
         every { accountRepository.accountInfo } returns accountInfoFlow
         every { accountManager.currentDid } returns currentDidFlow
@@ -92,9 +90,6 @@ class PrivacySecurityViewModelTest {
         every { settingsRepository.lockScope } answers { lockScopeFlow.value }
         every { settingsRepository.lockScope = any() } answers { lockScopeFlow.value = firstArg() }
         every { settingsRepository.observeLockScope() } returns lockScopeFlow
-        every { settingsRepository.isMlsChatLockEnabled } answers { mlsChatLockEnabledFlow.value }
-        every { settingsRepository.isMlsChatLockEnabled = any() } answers { mlsChatLockEnabledFlow.value = firstArg() }
-        every { settingsRepository.observeIsMlsChatLockEnabled() } returns mlsChatLockEnabledFlow
         every { biometricAuthManager.checkBiometricAvailability() } returns BiometricStatus.Available
         coEvery { accountRepository.refreshSessionInfo() } returns AccountResult.Success(accountInfoFlow.value!!)
         coEvery { notificationDeclarationRepository.get("did:plc:alice") } returns AccountResult.Success("followers")
@@ -321,17 +316,33 @@ class PrivacySecurityViewModelTest {
         }
 
     @Test
-    fun `setMlsChatLockEnabled persists MLS chat lock preference and updates uiState`() =
+    fun `setAppLockEnabled syncs biometric lock state`() =
         runTest {
             val viewModel = createViewModel()
             advanceUntilIdle()
-            assertFalse(viewModel.uiState.value.isMlsChatLockEnabled)
 
-            viewModel.setMlsChatLockEnabled(true)
+            viewModel.setAppLockEnabled(true)
+            advanceUntilIdle()
+            verify { biometricAuthManager.lockChat() }
+
+            viewModel.setAppLockEnabled(false)
+            advanceUntilIdle()
+            verify { biometricAuthManager.unlockApp() }
+        }
+
+    @Test
+    fun `setLockScope to private chats locks chats immediately when App Lock is enabled`() =
+        runTest {
+            appLockEnabledFlow.value = true
+            val viewModel = createViewModel()
             advanceUntilIdle()
 
-            assertTrue(viewModel.uiState.value.isMlsChatLockEnabled)
-            verify { settingsRepository.isMlsChatLockEnabled = true }
+            viewModel.setLockScope(LockScope.PRIVATE_CHATS_ONLY)
+            advanceUntilIdle()
+
+            assertEquals(LockScope.PRIVATE_CHATS_ONLY, viewModel.uiState.value.lockScope)
+            verify { settingsRepository.lockScope = LockScope.PRIVATE_CHATS_ONLY }
+            verify { biometricAuthManager.lockChat() }
         }
 
     @Test
@@ -343,14 +354,12 @@ class PrivacySecurityViewModelTest {
             appLockEnabledFlow.value = true
             appLockTimeoutFlow.value = AppLockTimeout.FIFTEEN_MINUTES
             lockScopeFlow.value = LockScope.PRIVATE_CHATS_ONLY
-            mlsChatLockEnabledFlow.value = true
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
             assertTrue(state.isAppLockEnabled)
             assertEquals(AppLockTimeout.FIFTEEN_MINUTES, state.appLockTimeout)
             assertEquals(LockScope.PRIVATE_CHATS_ONLY, state.lockScope)
-            assertTrue(state.isMlsChatLockEnabled)
         }
 
     @Test

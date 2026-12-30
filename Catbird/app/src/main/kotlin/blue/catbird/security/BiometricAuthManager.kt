@@ -10,6 +10,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -40,43 +41,59 @@ class BiometricAuthManager
         private val _isChatUnlocked = MutableStateFlow(false)
         val isChatUnlocked: StateFlow<Boolean> = _isChatUnlocked.asStateFlow()
 
+        private val _biometricStatus = MutableStateFlow<BiometricStatus>(BiometricStatus.Available)
+        val biometricStatus: StateFlow<BiometricStatus> = _biometricStatus.asStateFlow()
+
         private var lastBackgroundTimestamp: Long = 0L
+
+        init {
+            refreshBiometricStatus()
+        }
 
         fun checkBiometricAvailability(): BiometricStatus {
             val authenticators = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
-            return when (biometricManager.canAuthenticate(authenticators)) {
-                BiometricManager.BIOMETRIC_SUCCESS -> BiometricStatus.Available
-                BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> BiometricStatus.NotEnrolled
-                BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> BiometricStatus.NoHardware
-                BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> BiometricStatus.HardwareUnavailable
-                BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> BiometricStatus.SecurityUpdateRequired
-                else -> BiometricStatus.HardwareUnavailable
-            }
+            val status =
+                when (biometricManager.canAuthenticate(authenticators)) {
+                    BiometricManager.BIOMETRIC_SUCCESS -> BiometricStatus.Available
+                    BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> BiometricStatus.NotEnrolled
+                    BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> BiometricStatus.NoHardware
+                    BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> BiometricStatus.HardwareUnavailable
+                    BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> BiometricStatus.SecurityUpdateRequired
+                    else -> BiometricStatus.HardwareUnavailable
+                }
+            _biometricStatus.value = status
+            return status
         }
+
+        fun refreshBiometricStatus(): BiometricStatus = checkBiometricAvailability()
+
+        fun isCredentialEnrollmentMissing(status: BiometricStatus = checkBiometricAvailability()): Boolean =
+            status == BiometricStatus.NotEnrolled || status == BiometricStatus.NoHardware
 
         fun onAppBackgrounded(timestamp: Long = System.currentTimeMillis()) {
             lastBackgroundTimestamp = timestamp
         }
 
         fun onAppForegrounded(timestamp: Long = System.currentTimeMillis()) {
+            val status = refreshBiometricStatus()
             if (!settingsRepository.isAppLockEnabled) {
                 _isAppLocked.value = false
                 return
             }
+            if (isCredentialEnrollmentMissing(status)) {
+                Timber.w("Device screen lock or biometric credentials unavailable (%s); preserving App Lock", status)
+            }
 
             val elapsed = timestamp - lastBackgroundTimestamp
             val gracePeriodMs = settingsRepository.appLockTimeout.durationMs
+            val shouldRelock = lastBackgroundTimestamp == 0L || elapsed > gracePeriodMs
 
             if (settingsRepository.lockScope == LockScope.PRIVATE_CHATS_ONLY) {
                 _isAppLocked.value = false
-                if (lastBackgroundTimestamp == 0L || elapsed > gracePeriodMs) {
+                if (shouldRelock) {
                     lockChat()
                 }
-                return
-            }
-
-            // If fresh start (lastBackgroundTimestamp == 0) or elapsed exceeds grace period
-            if (lastBackgroundTimestamp == 0L || elapsed > gracePeriodMs) {
+            } else if (shouldRelock) {
                 _isAppLocked.value = true
             }
         }
@@ -87,10 +104,12 @@ class BiometricAuthManager
         }
 
         fun lockApp() {
-            if (settingsRepository.isAppLockEnabled) {
-                _isAppLocked.value = true
-                _isChatUnlocked.value = false
+            refreshBiometricStatus()
+            if (!settingsRepository.isAppLockEnabled) {
+                return
             }
+            _isAppLocked.value = true
+            _isChatUnlocked.value = false
         }
 
         fun unlockChat() {
@@ -102,12 +121,12 @@ class BiometricAuthManager
         }
 
         fun isConversationLocked(
-            conversationId: String,
-            isMls: Boolean,
+            @Suppress("UNUSED_PARAMETER") conversationId: String,
+            @Suppress("UNUSED_PARAMETER") isMls: Boolean = false,
         ): Boolean {
-            if (!settingsRepository.isAppLockEnabled) return false
-            if (settingsRepository.lockScope == LockScope.ENTIRE_APP) return false // Handled at entire app level
-            if (settingsRepository.isMlsChatLockEnabled && isMls) return !_isChatUnlocked.value
-            return settingsRepository.lockedConversationIds.contains(conversationId) && !_isChatUnlocked.value
+            val isPrivateChatsScope =
+                settingsRepository.isAppLockEnabled &&
+                    settingsRepository.lockScope == LockScope.PRIVATE_CHATS_ONLY
+            return isPrivateChatsScope && !_isChatUnlocked.value
         }
     }

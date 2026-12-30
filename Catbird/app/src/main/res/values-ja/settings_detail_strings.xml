@@ -311,6 +311,8 @@
     <string name="settings_detail_haptics_enabled">触覚フィードバック有効</string>
     <string name="settings_detail_test_transition">トランジションをテスト</string>
     <string name="settings_detail_lock_scope">ロック対象</string>
+    <string name="settings_detail_lock_scope_entire_app_summary">Catbird アプリ全体を保護します</string>
+    <string name="settings_detail_lock_scope_private_chats_summary">暗号化チャットとダイレクトメッセージを保護します</string>
     <string name="settings_detail_auto_lock_timeout">自動ロックまでの時間</string>
     <string name="settings_appearance_back">戻る</string>
     <string name="settings_appearance_specimen_headline">フィードの朝</string>
