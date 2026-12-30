@@ -161,9 +161,65 @@ class DangerZoneViewModelTest {
         }
 
     @Test
+    fun `switch between verification and confirmation cancels the old delete action`() =
+        runTest {
+            coEvery { accountRepository.requestAccountDelete("did:plc:alice") } returns AccountResult.Success(Unit)
+            val vm = DangerZoneViewModel(accountRepository, authRepository)
+            vm.resetDelete()
+            vm.sendDeleteCode()
+            advanceUntilIdle()
+            vm.advanceToConfirm("ABCDE", "password123")
+            assertEquals(DeleteStep.CONFIRM, vm.uiState.value.deleteStep)
+
+            authState.value = AuthState.Authenticated("did:plc:bob")
+            vm.confirmDelete("ABCDE", "password123") { error("Stale dialog completed") }
+            advanceUntilIdle()
+
+            assertNotNull(vm.uiState.value.error)
+            assertFalse(vm.uiState.value.deletePending)
+            coVerify(exactly = 0) { authRepository.deleteEncryptedChatDataBeforeAccountDeletion(any()) }
+            coVerify(exactly = 0) { accountRepository.deleteAccount(any(), any(), any()) }
+            coVerify(exactly = 0) { authRepository.purgeLocalAccountData(any()) }
+        }
+
+    @Test
+    fun `deactivation and deletion code cannot switch target accounts`() =
+        runTest {
+            val vm = DangerZoneViewModel(accountRepository, authRepository)
+            vm.resetDelete()
+            authState.value = AuthState.Authenticated("did:plc:bob")
+            vm.sendDeleteCode()
+            vm.advanceToConfirm("ABCDE", "password123")
+            vm.clearError()
+            vm.deactivate { error("Stale dialog completed") }
+            advanceUntilIdle()
+
+            assertNotNull(vm.uiState.value.error)
+            assertEquals(DeleteStep.SEND_CODE, vm.uiState.value.deleteStep)
+            coVerify(exactly = 0) { accountRepository.requestAccountDelete(any()) }
+            coVerify(exactly = 0) { accountRepository.deactivateAccount(any()) }
+            coVerify(exactly = 0) { authRepository.purgeLocalAccountData(any()) }
+        }
+
+    @Test
+    fun `logout before confirmation cancels the old delete action`() =
+        runTest {
+            val vm = DangerZoneViewModel(accountRepository, authRepository)
+            vm.resetDelete()
+            vm.advanceToConfirm("ABCDE", "password123")
+            authState.value = AuthState.Unauthenticated
+            vm.confirmDelete("ABCDE", "password123") { error("Stale dialog completed") }
+            advanceUntilIdle()
+
+            assertNotNull(vm.uiState.value.error)
+            coVerify(exactly = 0) { authRepository.deleteEncryptedChatDataBeforeAccountDeletion(any()) }
+            coVerify(exactly = 0) { accountRepository.deleteAccount(any(), any(), any()) }
+        }
+
+    @Test
     fun `sendDeleteCode advances deleteStep to VERIFY_CODE`() =
         runTest {
-            coEvery { accountRepository.requestAccountDelete() } returns AccountResult.Success(Unit)
+            coEvery { accountRepository.requestAccountDelete("did:plc:alice") } returns AccountResult.Success(Unit)
 
             val vm = DangerZoneViewModel(accountRepository, authRepository)
             vm.sendDeleteCode()

@@ -43,6 +43,9 @@ class DangerZoneViewModel
         private val accountRepository: AccountRepository,
         private val authRepository: AuthRepository,
     ) : ViewModel() {
+        // AccountScopedShell replaces this model on a switch. A confirmation can still
+        // arrive in the frame before that happens. Never retarget a dialog to the new account.
+        private val screenDid = signedInDid
         private val _uiState = MutableStateFlow(DangerZoneUiState())
         val uiState: StateFlow<DangerZoneUiState> = _uiState.asStateFlow()
 
@@ -75,9 +78,17 @@ class DangerZoneViewModel
          * [AuthRepository.authState]. Not the session store's selection and not the account
          * details shown here, either of which can name another saved account.
          */
-        private fun signedInDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
+        private val signedInDid: String?
+            get() = (authRepository.authState.value as? AuthState.Authenticated)?.did
+
+        private fun activeDialogDid(): String? {
+            if (screenDid != null && signedInDid == screenDid) return screenDid
+            _uiState.value = _uiState.value.copy(error = "Account session error.")
+            return null
+        }
 
         fun clearError() {
+            if (activeDialogDid() == null) return
             _uiState.value = _uiState.value.copy(error = null)
         }
 
@@ -95,11 +106,7 @@ class DangerZoneViewModel
 
         fun deactivate(onDone: () -> Unit) {
             if (_uiState.value.deactivatePending) return
-            val did = signedInDid()
-            if (did == null) {
-                _uiState.value = _uiState.value.copy(error = "Account session error.")
-                return
-            }
+            val did = activeDialogDid() ?: return
             _uiState.value =
                 _uiState.value.copy(
                     deactivatePending = true,
@@ -162,9 +169,10 @@ class DangerZoneViewModel
 
         fun sendDeleteCode() {
             if (_uiState.value.deletePending) return
+            val did = activeDialogDid() ?: return
             _uiState.value = _uiState.value.copy(deletePending = true, error = null)
             viewModelScope.launch {
-                val result = accountRepository.requestAccountDelete()
+                val result = accountRepository.requestAccountDelete(did)
                 when (result) {
                     is AccountResult.Success -> {
                         _uiState.value =
@@ -188,19 +196,13 @@ class DangerZoneViewModel
             code: String,
             password: String,
         ) {
-            if (code.isBlank()) {
-                _uiState.value = _uiState.value.copy(error = "Please enter the deletion code.")
-                return
-            }
-            if (password.length < 8) {
-                _uiState.value = _uiState.value.copy(error = "Password must be at least 8 characters.")
-                return
-            }
+            if (activeDialogDid() == null) return
             _uiState.value =
-                _uiState.value.copy(
-                    deleteStep = DeleteStep.CONFIRM,
-                    error = null,
-                )
+                when {
+                    code.isBlank() -> _uiState.value.copy(error = "Please enter the deletion code.")
+                    password.length < 8 -> _uiState.value.copy(error = "Password must be at least 8 characters.")
+                    else -> _uiState.value.copy(deleteStep = DeleteStep.CONFIRM, error = null)
+                }
         }
 
         private suspend fun eraseEncryptedChatDataBeforeDeletion(did: String): Boolean =
@@ -231,11 +233,7 @@ class DangerZoneViewModel
             onDone: () -> Unit,
         ) {
             if (_uiState.value.deletePending) return
-            val did = signedInDid()
-            if (did == null) {
-                _uiState.value = _uiState.value.copy(error = "Account session error.")
-                return
-            }
+            val did = activeDialogDid() ?: return
 
             _uiState.value =
                 _uiState.value.copy(
@@ -291,6 +289,7 @@ class DangerZoneViewModel
         }
 
         fun resetDelete() {
+            if (activeDialogDid() == null) return
             _uiState.value =
                 _uiState.value.copy(
                     deleteStep = DeleteStep.SEND_CODE,
