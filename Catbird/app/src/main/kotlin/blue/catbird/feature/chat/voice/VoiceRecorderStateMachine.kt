@@ -46,7 +46,11 @@ sealed interface VoiceSendOutcome {
     ) : VoiceSendOutcome
 
     data object Blocked : VoiceSendOutcome
+
+    data object Discarded : VoiceSendOutcome
 }
+
+class StaleVoiceClipOwnerException : IllegalStateException("Active account or conversation changed")
 
 val VoiceRecordingState.showsRecorderBar: Boolean
     get() =

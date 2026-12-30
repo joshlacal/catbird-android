@@ -17,6 +17,7 @@ import java.io.File
  * encrypted MLS audio embed message. Callers retain ownership of [pcmFile] so failed sends can
  * be retried without re-recording.
  */
+@Suppress("LongParameterList")
 suspend fun sendEncryptedVoiceMessage(
     sdkManager: MlsSdkManager,
     mlsClient: MLSClient,
@@ -25,19 +26,23 @@ suspend fun sendEncryptedVoiceMessage(
     sampleRate: Int,
     replyTo: MLSReplyRef? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    verifyActiveOwner: () -> Boolean = { true },
 ): MessageEntity =
     withContext(ioDispatcher) {
+        if (!verifyActiveOwner()) throw StaleVoiceClipOwnerException()
         val prepared =
             sdkManager.prepareVoiceMessage(
                 pcmPath = pcmFile.absolutePath,
                 sampleRate = sampleRate.toUInt(),
             )
+        if (!verifyActiveOwner()) throw StaleVoiceClipOwnerException()
         val uploaded =
             sdkManager.uploadConversationAttachment(
                 conversationId = conversationId,
                 plaintext = prepared.opusData,
                 mimeType = VOICE_CONTENT_TYPE,
             )
+        if (!verifyActiveOwner()) throw StaleVoiceClipOwnerException()
         val embed =
             MLSAudioEmbedData(
                 blobId = uploaded.locator,
@@ -55,7 +60,7 @@ suspend fun sendEncryptedVoiceMessage(
         )
     }
 
-@Suppress("TooGenericExceptionCaught")
+@Suppress("TooGenericExceptionCaught", "LongParameterList")
 suspend fun sendVoiceMessageResult(
     sdkManager: MlsSdkManager,
     mlsClient: MLSClient,
@@ -64,6 +69,7 @@ suspend fun sendVoiceMessageResult(
     sampleRate: Int,
     replyTo: MLSReplyRef?,
     ioDispatcher: CoroutineDispatcher,
+    verifyActiveOwner: () -> Boolean = { true },
 ): Result<MessageEntity> =
     try {
         Result.success(
@@ -75,6 +81,7 @@ suspend fun sendVoiceMessageResult(
                 sampleRate = sampleRate,
                 replyTo = replyTo,
                 ioDispatcher = ioDispatcher,
+                verifyActiveOwner = verifyActiveOwner,
             ),
         )
     } catch (cancel: CancellationException) {

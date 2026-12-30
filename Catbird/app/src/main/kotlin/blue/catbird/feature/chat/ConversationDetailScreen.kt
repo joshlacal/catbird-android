@@ -213,12 +213,20 @@ fun ConversationDetailScreen(
                 VoiceMessageRecorder(
                     context = context,
                     scope = coroutineScope,
+                    conversationId = conversationId,
+                    activeAccountDidProvider = { viewModel.currentUserDid },
                 )
             }
         val voicePreviewPlayer =
             remember(conversationId) {
                 VoicePreviewPlayer(scope = coroutineScope)
             }
+        val activeAccountDid = viewModel.currentUserDid
+        LaunchedEffect(activeAccountDid, conversationId) {
+            voicePreviewPlayer.stop()
+            voiceRecorder.discardIfOwnerChanged()
+            viewModel.discardStaleVoiceMessage()
+        }
         val recorderState by voiceRecorder.state.collectAsStateWithLifecycle()
         val voiceSendState by viewModel.voiceSendState.collectAsStateWithLifecycle()
         val voiceRecordingState =

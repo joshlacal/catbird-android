@@ -28,7 +28,18 @@ data class RecordedVoiceClip(
     val sampleRate: Int,
     val durationMs: Long,
     val waveformSamples: List<Float> = emptyList(),
-)
+    val ownerAccountDid: String = "",
+    val conversationId: String = "",
+) {
+    fun belongsTo(
+        accountDid: String,
+        conversationId: String,
+    ): Boolean =
+        accountDid.isNotBlank() &&
+            conversationId.isNotBlank() &&
+            ownerAccountDid == accountDid &&
+            this.conversationId == conversationId
+}
 
 /**
  * Captures 16-bit LE mono PCM audio using Android [AudioRecord] directly to a temporary
@@ -43,6 +54,8 @@ class VoiceMessageRecorder(
     context: Context,
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val conversationId: String = "",
+    private val activeAccountDidProvider: () -> String = { "" },
 ) {
     private val cacheDir = File(context.applicationContext.cacheDir, RECORDINGS_DIR_NAME)
     private val stateMachine = VoiceRecorderStateMachine()
@@ -55,9 +68,20 @@ class VoiceMessageRecorder(
     private var retainedClip: RecordedVoiceClip? = null
     private var activeSampleRate: Int = VOICE_SAMPLE_RATE_HZ
     private var startedAtMs: Long = 0L
+    private var activeOwnerAccountDid: String = ""
 
     /** Returns the currently retained clip while in [VoiceRecordingState.Reviewing]. */
-    fun retainedClip(): RecordedVoiceClip? = retainedClip
+    fun retainedClip(): RecordedVoiceClip? {
+        val clip = retainedClip
+        return when {
+            clip == null -> null
+            !isClipOwnedByActiveAccount(clip) -> {
+                discard()
+                null
+            }
+            else -> clip
+        }
+    }
 
     /**
      * Begins capturing microphone audio. Caller must hold `Manifest.permission.RECORD_AUDIO`.
@@ -92,6 +116,8 @@ class VoiceMessageRecorder(
 
         val file = activeTempFile
         activeTempFile = null
+        val ownerDid = activeOwnerAccountDid
+        activeOwnerAccountDid = ""
         val elapsedMs = (System.currentTimeMillis() - startedAtMs).coerceIn(0L, MAX_VOICE_DURATION_MS)
         val hasAudio = file != null && file.exists() && file.length() > 0L
         val canReview = hasAudio && stateMachine.stopForReview(isMaxDurationReached = false, durationMs = elapsedMs)
@@ -103,10 +129,18 @@ class VoiceMessageRecorder(
                     sampleRate = activeSampleRate,
                     durationMs = elapsedMs,
                     waveformSamples = waveform,
+                    ownerAccountDid = ownerDid,
+                    conversationId = conversationId,
                 )
-            retainedClip = clip
-            _state.value = stateMachine.state
-            clip
+            if (!isClipOwnedByActiveAccount(clip)) {
+                cleanupTempVoiceFile(file)
+                _state.value = stateMachine.discard()
+                null
+            } else {
+                retainedClip = clip
+                _state.value = stateMachine.state
+                clip
+            }
         } else {
             file?.let(::cleanupTempVoiceFile)
             if (stateMachine.state is VoiceRecordingState.Recording) {
@@ -132,6 +166,8 @@ class VoiceMessageRecorder(
 
         val file = activeTempFile
         activeTempFile = null
+        val ownerDid = activeOwnerAccountDid
+        activeOwnerAccountDid = ""
         val elapsedMs = (System.currentTimeMillis() - startedAtMs).coerceIn(0L, MAX_VOICE_DURATION_MS)
         val waveform = (stateMachine.state as? VoiceRecordingState.Recording)?.waveformSamples.orEmpty()
         val hasAudio = file != null && file.exists() && file.length() > 0L
@@ -143,10 +179,17 @@ class VoiceMessageRecorder(
                     sampleRate = activeSampleRate,
                     durationMs = elapsedMs,
                     waveformSamples = waveform,
+                    ownerAccountDid = ownerDid,
+                    conversationId = conversationId,
                 )
             retainedClip = null
             _state.value = stateMachine.reset()
-            clip
+            if (!isClipOwnedByActiveAccount(clip)) {
+                cleanupTempVoiceFile(file)
+                null
+            } else {
+                clip
+            }
         } else {
             file?.let(::cleanupTempVoiceFile)
             if (stateMachine.state is VoiceRecordingState.Recording) {
@@ -166,6 +209,10 @@ class VoiceMessageRecorder(
         val clip = retainedClip
         return when {
             clip == null || stateMachine.state !is VoiceRecordingState.Reviewing -> null
+            !isClipOwnedByActiveAccount(clip) -> {
+                discard()
+                null
+            }
             !clip.pcmFile.exists() || clip.pcmFile.length() <= 0L -> {
                 discard()
                 null
@@ -178,12 +225,24 @@ class VoiceMessageRecorder(
         }
     }
 
+    fun discardIfOwnerChanged() {
+        val recordingStale =
+            isRecordingFlag.get() &&
+                activeOwnerAccountDid.isNotBlank() &&
+                activeAccountDidProvider() != activeOwnerAccountDid
+        val retainedStale = retainedClip?.let { !isClipOwnedByActiveAccount(it) } == true
+        if (recordingStale || retainedStale) {
+            discard()
+        }
+    }
+
     fun discard() {
         isRecordingFlag.set(false)
         recordingJob?.cancel()
         recordingJob = null
         activeTempFile?.let(::cleanupTempVoiceFile)
         activeTempFile = null
+        activeOwnerAccountDid = ""
         clearRetainedClip()
         _state.value = stateMachine.discard()
     }
@@ -233,6 +292,7 @@ class VoiceMessageRecorder(
         activeTempFile = outputFile
         activeSampleRate = sampleRate
         startedAtMs = System.currentTimeMillis()
+        activeOwnerAccountDid = activeAccountDidProvider()
         isRecordingFlag.set(true)
         _state.value = stateMachine.startRecording(locked = locked)
 
@@ -271,16 +331,33 @@ class VoiceMessageRecorder(
         if (failureReason != null) {
             cleanupTempVoiceFile(outputFile)
             activeTempFile = null
+            activeOwnerAccountDid = ""
             isRecordingFlag.set(false)
             _state.value = stateMachine.onError(failureReason)
         } else if (reachedMaxDuration && isRecordingFlag.compareAndSet(true, false)) {
             val elapsedMs = (System.currentTimeMillis() - startedAtMs).coerceIn(0L, MAX_VOICE_DURATION_MS)
+            val ownerDid = activeOwnerAccountDid
             activeTempFile = null
+            activeOwnerAccountDid = ""
             val hasAudio = outputFile.exists() && outputFile.length() > 0L
             if (hasAudio && stateMachine.stopForReview(isMaxDurationReached = true, durationMs = elapsedMs)) {
                 val waveform = (stateMachine.state as? VoiceRecordingState.Reviewing)?.waveformSamples.orEmpty()
-                retainedClip = RecordedVoiceClip(outputFile, sampleRate, elapsedMs, waveform)
-                _state.value = stateMachine.state
+                val clip =
+                    RecordedVoiceClip(
+                        pcmFile = outputFile,
+                        sampleRate = sampleRate,
+                        durationMs = elapsedMs,
+                        waveformSamples = waveform,
+                        ownerAccountDid = ownerDid,
+                        conversationId = conversationId,
+                    )
+                if (!isClipOwnedByActiveAccount(clip)) {
+                    cleanupTempVoiceFile(outputFile)
+                    _state.value = stateMachine.discard()
+                } else {
+                    retainedClip = clip
+                    _state.value = stateMachine.state
+                }
             } else {
                 cleanupTempVoiceFile(outputFile)
                 if (stateMachine.state is VoiceRecordingState.Recording) {
@@ -289,6 +366,18 @@ class VoiceMessageRecorder(
                 _state.value = stateMachine.state
             }
         }
+    }
+
+    private fun isClipOwnedByActiveAccount(clip: RecordedVoiceClip): Boolean {
+        val currentDid = activeAccountDidProvider()
+        val accountMatches =
+            clip.ownerAccountDid.isBlank() ||
+                (currentDid.isNotBlank() && clip.ownerAccountDid == currentDid)
+        val conversationMatches =
+            clip.conversationId.isBlank() ||
+                conversationId.isBlank() ||
+                clip.conversationId == conversationId
+        return accountMatches && conversationMatches
     }
 
     private suspend fun captureLoop(

@@ -21,6 +21,7 @@ import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
 import blue.catbird.feature.chat.voice.RecordedVoiceClip
+import blue.catbird.feature.chat.voice.StaleVoiceClipOwnerException
 import blue.catbird.feature.chat.voice.VoiceMessagePlayer
 import blue.catbird.feature.chat.voice.VoicePlaybackState
 import blue.catbird.feature.chat.voice.VoiceRecordingState
@@ -270,6 +271,8 @@ class ConversationDetailViewModel
         private val voiceSendController =
             VoiceSendController(
                 scope = viewModelScope,
+                conversationId = conversationId,
+                currentAccountDid = ::currentUserDid,
                 performSend = ::executeVoiceSend,
             )
         val voiceSendState: StateFlow<VoiceRecordingState> get() = voiceSendController.state
@@ -932,6 +935,10 @@ class ConversationDetailViewModel
             voiceSendController.discard()
         }
 
+        fun discardStaleVoiceMessage() {
+            voiceSendController.discardIfOwnerChanged()
+        }
+
         private suspend fun executeVoiceSend(clip: RecordedVoiceClip): VoiceSendOutcome {
             val s = _uiState.value
             val blocked =
@@ -940,11 +947,20 @@ class ConversationDetailViewModel
                     s.quarantine != null -> "Conversation paused. Reset to continue."
                     else -> null
                 }
-            if (blocked != null) {
-                _uiState.update { it.copy(error = blocked) }
-                return VoiceSendOutcome.Blocked
+            return when {
+                !clip.belongsTo(currentUserDid, conversationId) -> VoiceSendOutcome.Discarded
+                blocked != null -> {
+                    _uiState.update { it.copy(error = blocked) }
+                    VoiceSendOutcome.Blocked
+                }
+                else -> performOwnedVoiceSend(clip, s.replyTarget)
             }
-            val reply = s.replyTarget
+        }
+
+        private suspend fun performOwnedVoiceSend(
+            clip: RecordedVoiceClip,
+            reply: ReplyTarget?,
+        ): VoiceSendOutcome {
             _uiState.update { it.copy(isSending = true, error = null, replyTarget = null) }
             val res =
                 try {
@@ -956,6 +972,7 @@ class ConversationDetailViewModel
                         clip.sampleRate,
                         reply?.let { MLSReplyRef(it.messageId) },
                         ioDispatcher,
+                        verifyActiveOwner = { clip.belongsTo(currentUserDid, conversationId) },
                     )
                 } catch (cancel: CancellationException) {
                     _uiState.update { it.copy(isSending = false) }
@@ -967,16 +984,21 @@ class ConversationDetailViewModel
                     VoiceSendOutcome.Sent
                 },
                 onFailure = { e ->
-                    val pa = MlsSdkManager.isPendingDeviceAccessError(e)
-                    val errorMessage = userFriendlySendError(e)
-                    _uiState.update {
-                        it.copy(
-                            isSending = false,
-                            replyTarget = it.replyTarget ?: reply,
-                            isPendingDeviceAccess = pa || it.isPendingDeviceAccess,
-                        )
+                    if (e is StaleVoiceClipOwnerException || !clip.belongsTo(currentUserDid, conversationId)) {
+                        _uiState.update { it.copy(isSending = false) }
+                        VoiceSendOutcome.Discarded
+                    } else {
+                        val pa = MlsSdkManager.isPendingDeviceAccessError(e)
+                        val errorMessage = userFriendlySendError(e)
+                        _uiState.update {
+                            it.copy(
+                                isSending = false,
+                                replyTarget = it.replyTarget ?: reply,
+                                isPendingDeviceAccess = pa || it.isPendingDeviceAccess,
+                            )
+                        }
+                        VoiceSendOutcome.Failed(errorMessage)
                     }
-                    VoiceSendOutcome.Failed(errorMessage)
                 },
             )
         }

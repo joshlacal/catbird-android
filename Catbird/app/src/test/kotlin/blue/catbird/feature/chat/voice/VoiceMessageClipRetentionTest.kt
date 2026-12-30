@@ -199,6 +199,8 @@ class VoiceMessageClipRetentionTest {
             val controller =
                 VoiceSendController(
                     scope = CoroutineScope(dispatcher),
+                    conversationId = "convo-1",
+                    currentAccountDid = { "did:plc:me" },
                     performSend = { pausedGate.await() },
                 )
 
@@ -223,6 +225,8 @@ class VoiceMessageClipRetentionTest {
             val queuedController =
                 VoiceSendController(
                     scope = CoroutineScope(dispatcher),
+                    conversationId = "convo-1",
+                    currentAccountDid = { "did:plc:me" },
                     performSend = {
                         queuedPerformSendCalled = true
                         VoiceSendOutcome.Sent
@@ -273,6 +277,8 @@ class VoiceMessageClipRetentionTest {
             val controller =
                 VoiceSendController(
                     scope = CoroutineScope(dispatcher),
+                    conversationId = "convo-1",
+                    currentAccountDid = { "did:plc:me" },
                     performSend = { VoiceSendOutcome.Failed("Offline") },
                 )
             assertTrue(
@@ -309,6 +315,276 @@ class VoiceMessageClipRetentionTest {
             assertFalse("PCM file must be deleted on clear from SendFailed", clearedFailedFile.exists())
         }
 
+    @Test
+    fun retryAfterSwitchingActiveAccountDiscardsStaleClipWithoutCallingPrepare() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                var activeAccountDid: String? = "did:plc:account-a"
+                val sdkManager = mockk<MlsSdkManager>(relaxed = true)
+                val mlsClient = mockk<MLSClient>(relaxed = true)
+                val viewModel =
+                    createConversationViewModel(
+                        sdkManager = sdkManager,
+                        mlsClient = mlsClient,
+                        dispatcher = dispatcher,
+                        activeAccountDidProvider = { activeAccountDid },
+                    )
+                advanceUntilIdle()
+
+                val pcmFile = createSilentPcmFile("account_a_switch_retry.pcm")
+                var prepareCalls = 0
+                every { sdkManager.prepareVoiceMessage(pcmFile.absolutePath, any()) } answers {
+                    prepareCalls += 1
+                    throw IOException("Simulated prepare failure")
+                }
+
+                viewModel.sendVoiceMessage(
+                    RecordedVoiceClip(pcmFile = pcmFile, sampleRate = VOICE_SAMPLE_RATE_HZ, durationMs = 2_000L),
+                )
+                advanceUntilIdle()
+
+                assertEquals(1, prepareCalls)
+                assertTrue(viewModel.voiceSendState.value is VoiceRecordingState.SendFailed)
+                val retained = viewModel.retainedFailedVoiceClip()
+                assertNotNull(retained)
+                assertEquals("did:plc:account-a", retained?.ownerAccountDid)
+                assertEquals("convo-1", retained?.conversationId)
+                assertTrue(pcmFile.exists())
+
+                // Switch active account to B before the old screen is disposed, then invoke retry.
+                activeAccountDid = "did:plc:account-b"
+                viewModel.retryFailedVoiceMessage()
+                advanceUntilIdle()
+
+                assertEquals("Retry after switching to account B must not call prepareVoiceMessage", 1, prepareCalls)
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertEquals(0L, viewModel.voiceMessageSentCount.value)
+                assertNull(viewModel.retainedFailedVoiceClip())
+                assertFalse("Stale PCM clip must be deleted when account switches", pcmFile.exists())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun retryAfterSignOutDiscardsStaleClipWithoutCallingPrepare() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                var activeAccountDid: String? = "did:plc:account-a"
+                val sdkManager = mockk<MlsSdkManager>(relaxed = true)
+                val mlsClient = mockk<MLSClient>(relaxed = true)
+                val viewModel =
+                    createConversationViewModel(
+                        sdkManager = sdkManager,
+                        mlsClient = mlsClient,
+                        dispatcher = dispatcher,
+                        activeAccountDidProvider = { activeAccountDid },
+                    )
+                advanceUntilIdle()
+
+                val pcmFile = createSilentPcmFile("account_a_signout_retry.pcm")
+                var prepareCalls = 0
+                every { sdkManager.prepareVoiceMessage(pcmFile.absolutePath, any()) } answers {
+                    prepareCalls += 1
+                    throw IOException("Simulated prepare failure")
+                }
+
+                viewModel.sendVoiceMessage(
+                    RecordedVoiceClip(pcmFile = pcmFile, sampleRate = VOICE_SAMPLE_RATE_HZ, durationMs = 2_000L),
+                )
+                advanceUntilIdle()
+
+                assertEquals(1, prepareCalls)
+                assertTrue(viewModel.voiceSendState.value is VoiceRecordingState.SendFailed)
+                assertTrue(pcmFile.exists())
+
+                // Sign out before the old screen is disposed, then invoke retry.
+                activeAccountDid = null
+                viewModel.retryFailedVoiceMessage()
+                advanceUntilIdle()
+
+                assertEquals("Retry after sign-out must not call prepareVoiceMessage", 1, prepareCalls)
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertEquals(0L, viewModel.voiceMessageSentCount.value)
+                assertNull(viewModel.retainedFailedVoiceClip())
+                assertFalse("Stale PCM clip must be deleted after sign-out", pcmFile.exists())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun sameAccountRetryControlCallsPrepareAgainAndSucceeds() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                val activeAccountDid = "did:plc:account-a"
+                val sdkManager = mockk<MlsSdkManager>(relaxed = true)
+                val mlsClient = mockk<MLSClient>(relaxed = true)
+                val viewModel =
+                    createConversationViewModel(
+                        sdkManager = sdkManager,
+                        mlsClient = mlsClient,
+                        dispatcher = dispatcher,
+                        activeAccountDidProvider = { activeAccountDid },
+                    )
+                advanceUntilIdle()
+
+                val pcmFile = createSilentPcmFile("account_a_same_account_retry.pcm")
+                var prepareCalls = 0
+                every { sdkManager.prepareVoiceMessage(pcmFile.absolutePath, any()) } answers {
+                    prepareCalls += 1
+                    if (prepareCalls == 1) {
+                        throw IOException("Transient prepare failure")
+                    }
+                    samplePreparedResult()
+                }
+                every { sdkManager.uploadConversationAttachment(any(), any(), any()) } returns sampleUploadedAttachment()
+                coEvery { mlsClient.sendPayloadJson(any(), any()) } returns mockk(relaxed = true)
+
+                viewModel.sendVoiceMessage(
+                    RecordedVoiceClip(pcmFile = pcmFile, sampleRate = VOICE_SAMPLE_RATE_HZ, durationMs = 2_000L),
+                )
+                advanceUntilIdle()
+
+                assertEquals(1, prepareCalls)
+                assertTrue(viewModel.voiceSendState.value is VoiceRecordingState.SendFailed)
+                assertTrue(pcmFile.exists())
+
+                viewModel.retryFailedVoiceMessage()
+                advanceUntilIdle()
+
+                assertEquals("Same-account retry must invoke prepareVoiceMessage again", 2, prepareCalls)
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertEquals(1L, viewModel.voiceMessageSentCount.value)
+                assertNull(viewModel.retainedFailedVoiceClip())
+                assertFalse("PCM clip must be deleted after same-account retry succeeds", pcmFile.exists())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun initialSendRejectsMismatchedOwnerSignedOutOrDifferentConversationAndDeletesClip() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                var activeAccountDid: String? = "did:plc:account-b"
+                val sdkManager = mockk<MlsSdkManager>(relaxed = true)
+                val viewModel =
+                    createConversationViewModel(sdkManager, mockk(relaxed = true), dispatcher) { activeAccountDid }
+                advanceUntilIdle()
+
+                var prepareCalls = 0
+                every { sdkManager.prepareVoiceMessage(any(), any()) } answers {
+                    prepareCalls += 1
+                    samplePreparedResult()
+                }
+
+                val wrongAccountFile = createSilentPcmFile("wrong_account_initial.pcm")
+                val wrongAccountClip =
+                    RecordedVoiceClip(
+                        wrongAccountFile,
+                        VOICE_SAMPLE_RATE_HZ,
+                        1_500L,
+                        ownerAccountDid = "did:plc:a",
+                        conversationId = "convo-1",
+                    )
+                viewModel.sendVoiceMessage(wrongAccountClip)
+                advanceUntilIdle()
+                assertFalse(wrongAccountFile.exists())
+
+                val wrongConvoFile = createSilentPcmFile("wrong_convo_initial.pcm")
+                val wrongConvoClip =
+                    RecordedVoiceClip(
+                        wrongConvoFile,
+                        VOICE_SAMPLE_RATE_HZ,
+                        1_500L,
+                        ownerAccountDid = "did:plc:account-b",
+                        conversationId = "convo-other",
+                    )
+                viewModel.sendVoiceMessage(wrongConvoClip)
+                advanceUntilIdle()
+                assertFalse(wrongConvoFile.exists())
+
+                activeAccountDid = null
+                val signedOutFile = createSilentPcmFile("signed_out_initial.pcm")
+                viewModel.sendVoiceMessage(RecordedVoiceClip(signedOutFile, VOICE_SAMPLE_RATE_HZ, 1_500L))
+                advanceUntilIdle()
+
+                assertEquals(0, prepareCalls)
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertFalse(signedOutFile.exists())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
+    @Test
+    fun asyncSendRechecksOwnerBeforePrepareAndBeforeUploadWhenAccountChangesInFlight() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            Dispatchers.setMain(dispatcher)
+            try {
+                var activeAccountDid: String? = "did:plc:account-a"
+                val sdkManager = mockk<MlsSdkManager>(relaxed = true)
+                val mlsClient = mockk<MLSClient>(relaxed = true)
+                val viewModel =
+                    createConversationViewModel(sdkManager, mlsClient, dispatcher) { activeAccountDid }
+                advanceUntilIdle()
+
+                var prepareCalls = 0
+                every { sdkManager.prepareVoiceMessage(any(), any()) } answers {
+                    prepareCalls += 1
+                    samplePreparedResult()
+                }
+                val queuedFile = createSilentPcmFile("queued_switch.pcm")
+                viewModel.sendVoiceMessage(RecordedVoiceClip(queuedFile, VOICE_SAMPLE_RATE_HZ, 1_500L))
+                assertEquals(VoiceRecordingState.Processing, viewModel.voiceSendState.value)
+                activeAccountDid = "did:plc:account-b"
+                advanceUntilIdle()
+                assertEquals("Queued send must not call prepareVoiceMessage after account change", 0, prepareCalls)
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertFalse(queuedFile.exists())
+
+                activeAccountDid = "did:plc:account-a"
+                var uploadCalls = 0
+                var sendPayloadCalls = 0
+                every { sdkManager.prepareVoiceMessage(any(), any()) } answers {
+                    prepareCalls += 1
+                    activeAccountDid = "did:plc:account-b"
+                    samplePreparedResult()
+                }
+                every { sdkManager.uploadConversationAttachment(any(), any(), any()) } answers {
+                    uploadCalls += 1
+                    sampleUploadedAttachment()
+                }
+                coEvery { mlsClient.sendPayloadJson(any(), any()) } answers {
+                    sendPayloadCalls += 1
+                    mockk(relaxed = true)
+                }
+
+                val midFlightFile = createSilentPcmFile("mid_flight_switch.pcm")
+                viewModel.sendVoiceMessage(RecordedVoiceClip(midFlightFile, VOICE_SAMPLE_RATE_HZ, 1_500L))
+                advanceUntilIdle()
+
+                assertEquals(1, prepareCalls)
+                assertEquals("Upload must not run after account changes mid-flight", 0, uploadCalls)
+                assertEquals("sendPayloadJson must not run after account changes mid-flight", 0, sendPayloadCalls)
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertFalse(viewModel.uiState.value.isSending)
+                assertFalse("Mid-flight stale clip must be deleted", midFlightFile.exists())
+            } finally {
+                Dispatchers.resetMain()
+            }
+        }
+
     private suspend fun sendOnce(
         sdkManager: MlsSdkManager,
         mlsClient: MLSClient,
@@ -329,12 +605,17 @@ class VoiceMessageClipRetentionTest {
         sdkManager: MlsSdkManager,
         mlsClient: MLSClient,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
+        activeAccountDidProvider: () -> String? = { "did:plc:me" },
     ): ConversationDetailViewModel {
         val sessionManager = mockk<SessionManager>(relaxed = true)
-        every { sessionManager.getSession() } returns
-            mockk(relaxed = true) {
-                every { did } returns "did:plc:me"
+        every { sessionManager.getSession() } answers {
+            val activeDid = activeAccountDidProvider()
+            activeDid?.let { didValue ->
+                mockk(relaxed = true) {
+                    every { did } returns didValue
+                }
             }
+        }
         every { sdkManager.observeMessages(any()) } returns emptyFlow()
         every { sdkManager.observeConversation(any()) } returns emptyFlow()
         every { sdkManager.observeReactions(any()) } returns emptyFlow()
@@ -369,6 +650,11 @@ class VoiceMessageClipRetentionTest {
     private fun createDummyPcmFile(name: String): File =
         tempFolder.newFile(name).apply {
             writeBytes(ByteArray(1_024) { 0x11 })
+        }
+
+    private fun createSilentPcmFile(name: String): File =
+        tempFolder.newFile(name).apply {
+            writeBytes(ByteArray(1_024))
         }
 
     private fun samplePreparedResult(): VoicePrepareResult =
