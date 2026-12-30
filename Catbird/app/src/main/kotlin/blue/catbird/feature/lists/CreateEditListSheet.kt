@@ -1,6 +1,5 @@
 package blue.catbird.feature.lists
 
-import android.content.ContentResolver
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -35,7 +34,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,35 +50,12 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
-import blue.catbird.services.media.ImageCompressor
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import timber.log.Timber
-
-internal const val LIST_AVATAR_MAX_DIMENSION_PX = 512
-internal const val LIST_AVATAR_MAX_BYTES = 900 * 1024
-
-internal suspend fun compressListAvatarUri(
-    contentResolver: ContentResolver,
-    uri: Uri,
-): Result<ByteArray> =
-    withContext(Dispatchers.IO) {
-        runCatching {
-            ImageCompressor
-                .compressUriSync(
-                    contentResolver = contentResolver,
-                    uri = uri,
-                    maxDimension = LIST_AVATAR_MAX_DIMENSION_PX,
-                    maxBytes = LIST_AVATAR_MAX_BYTES,
-                ).bytes
-        }.onFailure { if (it is CancellationException) throw it }
-    }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -90,7 +65,6 @@ fun CreateEditListSheet(
     initialList: AppList? = null,
     fixedPurpose: ListPurpose? = null,
     modifier: Modifier = Modifier,
-    compressAvatar: (suspend (Uri) -> Result<ByteArray>)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -105,47 +79,26 @@ fun CreateEditListSheet(
     var selectedImageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
     var clearAvatar by rememberSaveable { mutableStateOf(false) }
-    var isCompressingAvatar by remember { mutableStateOf(false) }
-    var avatarCompressionJob by remember { mutableStateOf<Job?>(null) }
-    var avatarCompressionToken by remember { mutableIntStateOf(0) }
 
     val photoPickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent(),
         ) { uri: Uri? ->
             if (uri != null) {
-                val requestToken = ++avatarCompressionToken
-                avatarCompressionJob?.cancel()
                 selectedImageUri = uri
-                selectedImageBytes = null
                 clearAvatar = false
-                isCompressingAvatar = true
-                avatarCompressionJob =
-                    scope.launch {
-                        val result =
-                            runCatching {
-                                (
-                                    compressAvatar?.invoke(uri)
-                                        ?: compressListAvatarUri(context.contentResolver, uri)
-                                ).getOrThrow()
-                            }.onFailure { if (it is CancellationException) throw it }
-                        if (avatarCompressionToken != requestToken) return@launch
-                        result
-                            .onSuccess { bytes ->
-                                selectedImageBytes = bytes
-                            }.onFailure { error ->
-                                Timber.w(error, "Failed to compress list avatar from %s", uri)
-                                selectedImageUri = null
-                                selectedImageBytes = null
-                            }
-                        isCompressingAvatar = false
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        selectedImageBytes = bytes
                     }
+                }
             }
         }
 
     val nameError = name.length > 64
     val descriptionError = description.length > 300
-    val isValid = name.isNotBlank() && !nameError && !descriptionError && !isCompressingAvatar
+    val isValid = name.isNotBlank() && !nameError && !descriptionError
 
     CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -238,10 +191,6 @@ fun CreateEditListSheet(
                     if (selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)) {
                         TextButton(
                             onClick = {
-                                avatarCompressionToken++
-                                avatarCompressionJob?.cancel()
-                                avatarCompressionJob = null
-                                isCompressingAvatar = false
                                 selectedImageUri = null
                                 selectedImageBytes = null
                                 clearAvatar = true
