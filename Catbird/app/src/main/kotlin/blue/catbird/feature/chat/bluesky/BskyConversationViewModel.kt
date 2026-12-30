@@ -615,6 +615,38 @@ class BskyConversationViewModel
             }
         }
 
+        fun blockReportedSender(reportedSenderDid: String?) {
+            val targetDid =
+                resolveBlockableReportedPartnerDid(
+                    reportedSenderDid = reportedSenderDid,
+                    myDid = myDid,
+                    uiState = _uiState.value,
+                ) ?: return
+
+            viewModelScope.launch {
+                profileRepository.blockUser(targetDid).fold(
+                    onSuccess = { uri ->
+                        _uiState.update {
+                            it.copy(
+                                blockedByMe = true,
+                                blockUri = uri,
+                                snackbarMessage = "Account blocked",
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        Timber.e(err, "Failed to block user $targetDid")
+                        _uiState.update {
+                            it.copy(
+                                error = "Failed to block user",
+                                snackbarMessage = "Failed to block user",
+                            )
+                        }
+                    },
+                )
+            }
+        }
+
         fun resolveConversationReportTarget(): ConversationReportTarget =
             resolveConversationReportTarget(
                 convoId = convoId,
@@ -733,13 +765,7 @@ internal fun resolveConversationReportTarget(
     otherMemberDid: String?,
     members: List<BlueskyProfile>,
 ): ConversationReportTarget {
-    val nonSelfMemberDids =
-        members
-            .asSequence()
-            .map { it.did }
-            .filter { it.isNotBlank() && it != myDid }
-            .distinct()
-            .toList()
+    val nonSelfMemberDids = extractNonSelfMemberDids(members, myDid)
     val reportableMessages = messages.filter { msg -> isReportableOtherMessage(msg, myDid) }
     val confirmedPartnerDid = resolveConfirmedOneToOnePartner(isGroup, nonSelfMemberDids, otherMemberDid)
     val hasDisagreeingSender =
@@ -764,6 +790,38 @@ internal fun resolveConversationReportTarget(
             )
     }
 }
+
+internal fun resolveBlockableReportedPartnerDid(
+    reportedSenderDid: String?,
+    myDid: String,
+    uiState: BskyConversationUiState,
+): String? {
+    val normalizedSenderDid = reportedSenderDid?.takeIf { it.isNotBlank() }
+    val isAlreadyBlocked = uiState.blockedByMe || !uiState.blockUri.isNullOrBlank()
+    return if (normalizedSenderDid == null || isAlreadyBlocked) {
+        null
+    } else {
+        val nonSelfMemberDids = extractNonSelfMemberDids(uiState.members, myDid)
+        val confirmedPartnerDid =
+            resolveConfirmedOneToOnePartner(
+                isGroup = uiState.isGroup,
+                nonSelfMemberDids = nonSelfMemberDids,
+                otherMemberDid = uiState.otherMemberDid,
+            )
+        confirmedPartnerDid?.takeIf { it == normalizedSenderDid }
+    }
+}
+
+private fun extractNonSelfMemberDids(
+    members: List<BlueskyProfile>,
+    myDid: String,
+): List<String> =
+    members
+        .asSequence()
+        .map { it.did }
+        .filter { it.isNotBlank() && it != myDid }
+        .distinct()
+        .toList()
 
 internal fun resolveConversationReportSubject(
     convoId: String,

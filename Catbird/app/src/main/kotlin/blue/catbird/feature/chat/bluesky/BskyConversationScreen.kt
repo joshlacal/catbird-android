@@ -144,6 +144,7 @@ fun BskyConversationScreen(
     var showBlockDialog by rememberSaveable { mutableStateOf(false) }
     var showMembersSheet by rememberSaveable { mutableStateOf(false) }
     var activeReportSubject by rememberSaveable { mutableStateOf<ReportSubject?>(null) }
+    var submittedReportSenderDid by rememberSaveable { mutableStateOf<String?>(null) }
     var showAfterReportDialog by rememberSaveable { mutableStateOf(false) }
 
     var selectedMessageForActionsId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -550,27 +551,45 @@ fun BskyConversationScreen(
 
         // Unified report wizard sheet for message and conversation reports
         activeReportSubject?.let { subject ->
+            val onReportSubmitted = {
+                submittedReportSenderDid = (subject as? ReportSubject.ConvoMessage)?.senderDid
+                showAfterReportDialog = true
+            }
             if (reportWizardViewModel != null) {
                 ReportWizardSheet(
                     subject = subject,
                     onDismiss = { activeReportSubject = null },
-                    onReportSubmitted = { showAfterReportDialog = true },
+                    onReportSubmitted = onReportSubmitted,
                     viewModel = reportWizardViewModel,
                 )
             } else {
                 ReportWizardSheet(
                     subject = subject,
                     onDismiss = { activeReportSubject = null },
-                    onReportSubmitted = { showAfterReportDialog = true },
+                    onReportSubmitted = onReportSubmitted,
                 )
             }
         }
 
         if (showAfterReportDialog) {
-            val canBlockOtherMember = !uiState.isGroup && uiState.otherMemberDid != null
+            val reportedSenderDid = submittedReportSenderDid
+            val canBlockReportedPartner =
+                resolveBlockableReportedPartnerDid(
+                    reportedSenderDid = reportedSenderDid,
+                    myDid = viewModel.session.myDid,
+                    uiState = uiState,
+                ) != null
             AfterReportDialog(
-                onDismiss = { showAfterReportDialog = false },
-                onBlock = if (canBlockOtherMember) ({ viewModel.toggleBlockOtherMember() }) else null,
+                onDismiss = {
+                    showAfterReportDialog = false
+                    submittedReportSenderDid = null
+                },
+                onBlock =
+                    if (canBlockReportedPartner) {
+                        { viewModel.blockReportedSender(reportedSenderDid) }
+                    } else {
+                        null
+                    },
                 onLeave = { viewModel.leaveConversation() },
             )
         }

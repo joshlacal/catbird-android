@@ -253,4 +253,83 @@ class BskyConversationReportTargetTest {
 
         assertEquals(ConversationReportTarget.SelectMessage, target)
     }
+
+    @Test
+    fun `resolveBlockableReportedPartnerDid returns partner DID for matching confirmed unblocked direct partner`() {
+        val state =
+            BskyConversationUiState(
+                isGroup = false,
+                otherMemberDid = alice.did,
+                members = listOf(me, alice),
+                blockedByMe = false,
+                blockUri = null,
+            )
+
+        val targetDid =
+            resolveBlockableReportedPartnerDid(
+                reportedSenderDid = alice.did,
+                myDid = me.did,
+                uiState = state,
+            )
+
+        assertEquals(alice.did, targetDid)
+    }
+
+    @Test
+    fun `resolveBlockableReportedPartnerDid returns null when direct partner is already blocked`() {
+        val blockedByFlag =
+            BskyConversationUiState(
+                isGroup = false,
+                otherMemberDid = alice.did,
+                members = listOf(me, alice),
+                blockedByMe = true,
+                blockUri = "at://did:plc:me/app.bsky.graph.block/existing",
+            )
+        val blockedByUriOnly =
+            BskyConversationUiState(
+                isGroup = false,
+                otherMemberDid = alice.did,
+                members = listOf(me, alice),
+                blockedByMe = false,
+                blockUri = "at://did:plc:me/app.bsky.graph.block/existing",
+            )
+
+        assertNull(resolveBlockableReportedPartnerDid(alice.did, me.did, blockedByFlag))
+        assertNull(resolveBlockableReportedPartnerDid(alice.did, me.did, blockedByUriOnly))
+    }
+
+    @Test
+    fun `resolveBlockableReportedPartnerDid returns null when reported sender differs from two-member roster`() {
+        val state =
+            BskyConversationUiState(
+                isGroup = false,
+                otherMemberDid = alice.did,
+                members = listOf(me, alice),
+                blockedByMe = false,
+                blockUri = null,
+            )
+
+        assertNull(resolveBlockableReportedPartnerDid(bob.did, me.did, state))
+    }
+
+    @Test
+    fun `resolveBlockableReportedPartnerDid returns null for group chat or missing roster`() {
+        val groupState =
+            BskyConversationUiState(
+                isGroup = true,
+                otherMemberDid = alice.did,
+                members = listOf(me, alice, bob),
+                blockedByMe = false,
+            )
+        val missingRosterState =
+            BskyConversationUiState(
+                isGroup = false,
+                otherMemberDid = alice.did,
+                members = emptyList(),
+                blockedByMe = false,
+            )
+
+        assertNull(resolveBlockableReportedPartnerDid(alice.did, me.did, groupState))
+        assertNull(resolveBlockableReportedPartnerDid(alice.did, me.did, missingRosterState))
+    }
 }
