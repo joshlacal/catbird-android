@@ -54,6 +54,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
@@ -383,6 +384,48 @@ private fun VideoRemainingTimeBadge(
     isPlaying: Boolean,
 ) {
     var timeLabel by remember(player) { mutableStateOf<String?>(null) }
+
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    when (reason) {
+                        Player.DISCONTINUITY_REASON_SEEK,
+                        Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT,
+                        Player.DISCONTINUITY_REASON_AUTO_TRANSITION,
+                        Player.DISCONTINUITY_REASON_REMOVE,
+                        Player.DISCONTINUITY_REASON_SKIP,
+                        -> timeLabel = formatRemainingVideoTime(player)
+                    }
+                }
+
+                override fun onTimelineChanged(
+                    timeline: Timeline,
+                    reason: Int,
+                ) {
+                    if (
+                        reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED ||
+                        reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE
+                    ) {
+                        timeLabel = formatRemainingVideoTime(player)
+                    }
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                        timeLabel = formatRemainingVideoTime(player)
+                    }
+                }
+            }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+        }
+    }
 
     LaunchedEffect(player, isPlaying) {
         timeLabel = formatRemainingVideoTime(player)

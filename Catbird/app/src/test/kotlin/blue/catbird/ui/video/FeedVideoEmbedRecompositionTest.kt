@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import blue.catbird.data.settings.SettingsRepository
@@ -156,6 +157,77 @@ class FeedVideoEmbedRecompositionTest {
         assertEquals(0, (counts[key] ?: 0) - rootCountAfterPause)
         assertEquals(readsAfterPause, positionReads)
         composeTestRule.onNodeWithText("-0:08").assertIsDisplayed()
+        coordinator.release()
+    }
+
+    @Test
+    fun pausedSeekAndTimelineChange_refreshesBadgeWithoutPollingOrRootRecomposition() {
+        var durationMs = 10_500L
+        var positionMs = 0L
+        var positionReads = 0
+        val listeners = mutableListOf<Player.Listener>()
+        val player = createControllablePlayer({ durationMs }, { positionReads++.let { positionMs } }, listeners)
+        val coordinator = createCoordinatorWithMockPlayer(player)
+        val video = sampleVideo("https://example.com/paused-seek.m3u8")
+        val postUri = "at://did:plc:test/app.bsky.feed.post/paused-seek"
+        val key = "$postUri/${video.playlist}"
+        coordinator.requestActivation(key)
+
+        val counts = mutableMapOf<String, Int>()
+        setVideoContent(coordinator, listOf(postUri to video), counts)
+        composeTestRule.waitForIdle()
+        setPlaying(listeners, true)
+
+        positionMs = 2_000L
+        composeTestRule.mainClock.advanceTimeBy(500)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("-0:08").assertIsDisplayed()
+
+        setPlaying(listeners, false)
+        composeTestRule.onNodeWithText("-0:08").assertIsDisplayed()
+        val rootCountAfterPause = counts[key] ?: 0
+        val readsAfterPause = positionReads
+
+        // Simulate an explicit seek while paused (e.g. from fullscreen scrub bar sharing the player).
+        positionMs = 4_000L
+        val oldPosition = mockk<Player.PositionInfo>(relaxed = true)
+        val newPosition = mockk<Player.PositionInfo>(relaxed = true)
+        composeTestRule.runOnUiThread {
+            listeners.toList().forEach {
+                it.onPositionDiscontinuity(oldPosition, newPosition, Player.DISCONTINUITY_REASON_SEEK)
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(550)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("-0:06").assertIsDisplayed()
+        assertEquals(0, (counts[key] ?: 0) - rootCountAfterPause)
+        assertEquals(readsAfterPause + 1, positionReads)
+
+        // Confirm periodic polling stays stopped after the paused seek refresh.
+        val readsAfterSeek = positionReads
+        composeTestRule.mainClock.advanceTimeBy(2_000)
+        composeTestRule.waitForIdle()
+        assertEquals(readsAfterSeek, positionReads)
+
+        // Simulate a relevant timeline/duration update while paused.
+        durationMs = 12_500L
+        composeTestRule.runOnUiThread {
+            listeners.toList().forEach {
+                it.onTimelineChanged(Timeline.EMPTY, Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE)
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(550)
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("-0:08").assertIsDisplayed()
+        assertEquals(0, (counts[key] ?: 0) - rootCountAfterPause)
+        assertEquals(readsAfterSeek + 1, positionReads)
+
+        val readsAfterTimelineChange = positionReads
+        composeTestRule.mainClock.advanceTimeBy(2_000)
+        composeTestRule.waitForIdle()
+        assertEquals(readsAfterTimelineChange, positionReads)
         coordinator.release()
     }
 
