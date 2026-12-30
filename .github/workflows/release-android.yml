@@ -55,6 +55,7 @@ jobs:
       version_name: ${{ steps.version.outputs.version_name }}
       version_code: ${{ steps.version.outputs.version_code }}
       is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+      signing_cert_sha256: ${{ steps.verify_signatures.outputs.signing_cert_sha256 }}
     steps:
       - name: Checkout catbird-android
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
@@ -153,6 +154,23 @@ jobs:
             :mlsffi:verifyMlsJniBundle \
             :app:bundleRelease \
             :app:assembleRelease
+
+      - name: Verify release APK & AAB signatures
+        id: verify_signatures
+        env:
+          CATBIRD_RELEASE_STORE_FILE: ${{ runner.temp }}/catbird-release.keystore
+          CATBIRD_RELEASE_STORE_PASSWORD: ${{ secrets.CATBIRD_RELEASE_STORE_PASSWORD }}
+          CATBIRD_RELEASE_KEY_ALIAS: ${{ secrets.CATBIRD_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          python3 android/Catbird/scripts/verify_release_signatures.py \
+            --apk android/Catbird/app/build/outputs/apk/release/app-release.apk \
+            --aab android/Catbird/app/build/outputs/bundle/release/app-release.aab \
+            --min-sdk-version 26 \
+            --keystore "$CATBIRD_RELEASE_STORE_FILE" \
+            --key-alias "$CATBIRD_RELEASE_KEY_ALIAS" \
+            --storepass-env CATBIRD_RELEASE_STORE_PASSWORD \
+            --github-output "$GITHUB_OUTPUT"
 
       - name: Stage release artifacts and generate SHA256SUMS.txt
         env:
@@ -257,6 +275,14 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Checkout verification scripts
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          sparse-checkout: Catbird/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Download signed AAB artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -291,6 +317,18 @@ jobs:
       - name: Verify SHA-256 checksums before attestation and publication
         working-directory: release-assets
         run: sha256sum -c SHA256SUMS.txt
+
+      - name: Verify downloaded APK & AAB signatures before attestation
+        env:
+          VERSION_NAME: ${{ needs.build-release.outputs.version_name }}
+          EXPECTED_SHA256: ${{ needs.build-release.outputs.signing_cert_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 android/Catbird/scripts/verify_release_signatures.py \
+            --apk "release-assets/catbird-android-${VERSION_NAME}.apk" \
+            --aab "release-assets/catbird-android-${VERSION_NAME}.aab" \
+            --min-sdk-version 26 \
+            --expected-sha256 "$EXPECTED_SHA256"
 
       - name: Attest SLSA build provenance for signed AAB & APK
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

@@ -108,6 +108,10 @@ jobs:
         working-directory: Catbird/scripts
         run: python3 -m unittest -v test_derive_release_version
 
+      - name: Test release signature verification
+        working-directory: Catbird/scripts
+        run: python3 -m unittest -v test_verify_release_signatures
+
       - name: Test UI copy jargon lint guard
         working-directory: Catbird/scripts
         run: python3 -m unittest -v test_check_ui_copy_jargon
