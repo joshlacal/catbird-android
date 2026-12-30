@@ -5,41 +5,55 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.catbird.R
+import blue.catbird.data.account.AccountRepository
+import blue.catbird.data.account.NotificationDeclarationRepository
+import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.LockScope
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.settings.privacy.PrivacySecurityScreen
 import blue.catbird.feature.settings.privacy.PrivacySecurityUiState
 import blue.catbird.feature.settings.privacy.PrivacySecurityViewModel
 import blue.catbird.security.BiometricAuthManager
+import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.security.BiometricStatus
 import blue.catbird.security.mapBiometricStatusToRecoveryError
 import blue.catbird.theme.CatbirdTheme
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -151,37 +165,180 @@ class AppLockOverlayAndPrivacySettingsTest {
     }
 
     @Test
-    fun privacySecurityScreen_allowsTurningOffAppLockWhenCredentialsNotEnrolled() {
-        val state =
-            MutableStateFlow(
-                PrivacySecurityUiState(
-                    isAppLockEnabled = true,
-                    lockScope = LockScope.ENTIRE_APP,
-                    biometricStatus = BiometricStatus.NotEnrolled,
-                ),
-            )
-        val viewModel =
-            mockk<PrivacySecurityViewModel>(relaxed = true) {
-                every { uiState } returns state
-                every { toastEvents } returns MutableSharedFlow()
-            }
+    fun privacySecurityScreen_missingEnrollmentKeepsSettingEnabledAndOffersDeviceSettingsRecovery() {
+        val fixture = createPrivacySecurityRecoveryFixture()
 
-        composeRule.setContent {
-            CatbirdTheme {
-                PrivacySecurityScreen(
-                    onBack = {},
-                    onNavigateToActivityPrivacy = {},
-                    viewModel = viewModel,
+        mockkObject(BiometricPromptHelper)
+        try {
+            setPrivacySecurityContent(fixture)
+
+            assertTrue(fixture.settingsRepository.isAppLockEnabled)
+            val expectedRecoveryError =
+                mapBiometricStatusToRecoveryError(fixture.context, fixture.viewModel.uiState.value.biometricStatus)
+            assertNotNull(expectedRecoveryError)
+            composeRule.onNodeWithTag("privacy_app_lock_recovery_card").assertIsDisplayed()
+            composeRule
+                .onNodeWithText(expectedRecoveryError!!.message)
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("privacy_app_lock_device_settings_button").assertIsDisplayed().performClick()
+
+            val startedIntent = shadowOf(fixture.fragmentActivity).nextStartedActivity
+            assertNotNull("Device settings action should launch enrollment/security settings", startedIntent)
+            assertTrue(
+                "Expected biometric enrollment or security settings action, got ${startedIntent.action}",
+                startedIntent.action == Settings.ACTION_BIOMETRIC_ENROLL ||
+                    startedIntent.action == Settings.ACTION_SECURITY_SETTINGS,
+            )
+
+            composeRule
+                .onNodeWithText("App Lock")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertIsOn()
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "Attempted change during recovery must leave saved App Lock enabled",
+                fixture.settingsRepository.isAppLockEnabled,
+            )
+            composeRule.onNodeWithText("App Lock").assertIsOn()
+            coVerify(exactly = 0) { BiometricPromptHelper.authenticate(any(), any(), any(), any()) }
+        } finally {
+            unmockkObject(BiometricPromptHelper)
+        }
+    }
+
+    @Test
+    fun privacySecurityScreen_afterEnrollmentRequiresAuthAndAllowsTurningOffAppLock() {
+        val fixture = createPrivacySecurityRecoveryFixture()
+
+        mockkObject(BiometricPromptHelper)
+        try {
+            setPrivacySecurityContent(fixture)
+
+            fixture.shadowBiometricManager.setCanAuthenticate(true)
+            composeRule.runOnUiThread {
+                fixture.lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            }
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "Saved App Lock setting must remain enabled after returning from Device settings",
+                fixture.settingsRepository.isAppLockEnabled,
+            )
+            assertTrue(
+                composeRule.onAllNodesWithTag("privacy_app_lock_recovery_card").fetchSemanticsNodes().isEmpty(),
+            )
+
+            coEvery { BiometricPromptHelper.authenticate(any(), any(), any(), any()) } returns
+                BiometricPromptHelper.AuthResult.Cancelled
+            composeRule.onNodeWithText("App Lock").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue("Cancelled auth must leave saved App Lock enabled", fixture.settingsRepository.isAppLockEnabled)
+            composeRule.onNodeWithText("App Lock").assertIsOn()
+
+            coEvery { BiometricPromptHelper.authenticate(any(), any(), any(), any()) } returns
+                BiometricPromptHelper.AuthResult.Success
+            composeRule.onNodeWithText("App Lock").performClick()
+            composeRule.waitForIdle()
+
+            coVerify(atLeast = 1) {
+                BiometricPromptHelper.authenticate(
+                    activity = fixture.fragmentActivity,
+                    title = "Disable App Lock",
+                    subtitle = "Verify your identity to disable App Lock",
+                    description = null,
                 )
             }
+            assertFalse(
+                "Successful auth after enrollment must allow turning App Lock off",
+                fixture.settingsRepository.isAppLockEnabled,
+            )
+            composeRule.onNodeWithText("App Lock").assertIsOff()
+        } finally {
+            unmockkObject(BiometricPromptHelper)
         }
+    }
 
-        composeRule
-            .onNodeWithText("App Lock")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .performClick()
-        verify { viewModel.setAppLockEnabled(false) }
+    private data class PrivacySecurityRecoveryFixture(
+        val context: Application,
+        val settingsRepository: SettingsRepository,
+        val shadowBiometricManager: ShadowBiometricManager,
+        val viewModel: PrivacySecurityViewModel,
+        val fragmentActivity: FragmentActivity,
+        val lifecycleOwner: LifecycleOwner,
+        val lifecycleRegistry: LifecycleRegistry,
+    )
+
+    private fun createPrivacySecurityRecoveryFixture(): PrivacySecurityRecoveryFixture {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val settingsRepository = SettingsRepository(context)
+        settingsRepository.isAppLockEnabled = true
+        settingsRepository.lockScope = LockScope.ENTIRE_APP
+
+        val frameworkBiometricManager =
+            context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+        val shadowBiometricManager = Shadow.extract<ShadowBiometricManager>(frameworkBiometricManager)
+        shadowBiometricManager.setCanAuthenticate(false)
+
+        val authManager = BiometricAuthManager(context, settingsRepository)
+        val accountRepository =
+            mockk<AccountRepository>(relaxed = true) {
+                every { accountInfo } returns MutableStateFlow(null)
+            }
+        val accountManager =
+            mockk<AccountManager>(relaxed = true) {
+                every { currentDid } returns MutableStateFlow(null)
+            }
+        val viewModel =
+            PrivacySecurityViewModel(
+                accountRepository = accountRepository,
+                notificationDeclarationRepository = mockk<NotificationDeclarationRepository>(relaxed = true),
+                profileRepository = mockk<ProfileRepository>(relaxed = true),
+                accountManager = accountManager,
+                settingsRepository = settingsRepository,
+                biometricAuthManager = authManager,
+            )
+
+        val fragmentActivity = Robolectric.buildActivity(FragmentActivity::class.java).setup().get()
+        lateinit var registry: LifecycleRegistry
+        val lifecycleOwner =
+            object : LifecycleOwner {
+                override val lifecycle: Lifecycle
+                    get() = registry
+            }
+        registry = LifecycleRegistry.createUnsafe(lifecycleOwner)
+        registry.currentState = Lifecycle.State.STARTED
+
+        return PrivacySecurityRecoveryFixture(
+            context = context,
+            settingsRepository = settingsRepository,
+            shadowBiometricManager = shadowBiometricManager,
+            viewModel = viewModel,
+            fragmentActivity = fragmentActivity,
+            lifecycleOwner = lifecycleOwner,
+            lifecycleRegistry = registry,
+        )
+    }
+
+    private fun setPrivacySecurityContent(fixture: PrivacySecurityRecoveryFixture) {
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalContext provides fixture.fragmentActivity,
+                LocalLifecycleOwner provides fixture.lifecycleOwner,
+            ) {
+                CatbirdTheme {
+                    PrivacySecurityScreen(
+                        onBack = {},
+                        onNavigateToActivityPrivacy = {},
+                        viewModel = fixture.viewModel,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     @Test
