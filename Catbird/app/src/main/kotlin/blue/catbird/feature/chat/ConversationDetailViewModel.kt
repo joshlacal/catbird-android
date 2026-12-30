@@ -256,7 +256,13 @@ class ConversationDetailViewModel
         private val mentionController = LocalMentionController(selfDidProvider = ::currentUserDid)
         val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
         private val translationController =
-            ChatMessageTranslationController("mls_dm", conversationId, translationService, viewModelScope)
+            ChatMessageTranslationController(
+                keyPrefix = "mls_dm",
+                accountDid = currentUserDid,
+                conversationId = conversationId,
+                translationService = translationService,
+                scope = viewModelScope,
+            )
 
         private val senderNames = mutableMapOf<String, String>()
         private val memberLabels = mutableMapOf<String, String>()
@@ -1082,6 +1088,7 @@ class ConversationDetailViewModel
 
         override fun onCleared() {
             super.onCleared()
+            translationController.dispose()
             voicePlayer.release()
             typingIndicatorManager?.clearConversation(conversationId)
         }

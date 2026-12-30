@@ -1,8 +1,12 @@
 package blue.catbird.feature.chat
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelStore
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ModerationRepository
+import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.feature.composer.LanguageIdentifierProvider
 import blue.catbird.mls.MLSBlockCoordinator
 import blue.catbird.mls.MLSClient
 import blue.catbird.mls.MLSImageCache
@@ -14,10 +18,13 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -26,8 +33,10 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -83,11 +92,38 @@ class ConversationDetailViewModelTranslationTest {
         )
     }
 
+    private fun createRealService(
+        languageIdentifierProvider: LanguageIdentifierProvider? = null,
+        targetLang: String = "en",
+    ): TranslationService {
+        val settings = mockk<SettingsRepository> { every { primaryLanguage } returns targetLang }
+        return TranslationService(
+            context = mockk<Context>(relaxed = true),
+            languageIdentifierProvider = languageIdentifierProvider,
+            settingsRepository = settings,
+        )
+    }
+
+    private fun createInStore(
+        store: ViewModelStore,
+        conversationId: String = "mls-convo-42",
+        translationService: TranslationService? = null,
+    ): ConversationDetailViewModel {
+        val factory =
+            object : androidx.lifecycle.ViewModelProvider.Factory {
+                @Suppress("UNCHECKED_CAST")
+                override fun <T : androidx.lifecycle.ViewModel> create(modelClass: Class<T>): T =
+                    createViewModel(conversationId = conversationId, translationService = translationService) as T
+            }
+        return androidx.lifecycle.ViewModelProvider(store, factory)[ConversationDetailViewModel::class.java]
+    }
+
     @Test
-    fun `translateMessage delegates with namespaced mls_dm key and empty sourceLangHints`() =
+    fun `translateMessage delegates with account- and session-scoped mls_dm key and empty sourceLangHints`() =
         runTest {
+            val keySlot = slot<String>()
             val translationService = mockk<TranslationService>(relaxed = true)
-            coEvery { translationService.translate(any(), any(), any(), any()) } returns Unit
+            coEvery { translationService.translate(capture(keySlot), any(), any(), any()) } returns Unit
             val vm = createViewModel(conversationId = "group-9", translationService = translationService)
 
             vm.translateMessage("msg-123", "Hola mundo")
@@ -95,12 +131,16 @@ class ConversationDetailViewModelTranslationTest {
 
             coVerify(exactly = 1) {
                 translationService.translate(
-                    key = "mls_dm:group-9:msg-123",
+                    key = any(),
                     text = "Hola mundo",
                     targetLang = any(),
                     sourceLangHints = emptyList(),
                 )
             }
+            assertTrue(
+                "Expected key scoped to protocol, account, convo, instance, and message; got ${keySlot.captured}",
+                Regex("^mls_dm:did:plc:me:group-9:\\d+:msg-123$").matches(keySlot.captured),
+            )
         }
 
     @Test
@@ -118,32 +158,81 @@ class ConversationDetailViewModelTranslationTest {
         }
 
     @Test
-    fun `clearMessageTranslation delegates with namespaced mls_dm key`() =
+    fun `clearMessageTranslation delegates with scoped mls_dm key`() =
         runTest {
+            val keySlot = slot<String>()
             val translationService = mockk<TranslationService>(relaxed = true)
+            every { translationService.clear(capture(keySlot)) } returns Unit
             val vm = createViewModel(conversationId = "group-9", translationService = translationService)
 
             vm.clearMessageTranslation("msg-123")
 
             verify(exactly = 1) {
-                translationService.clear("mls_dm:group-9:msg-123")
+                translationService.clear(any())
             }
+            assertTrue(Regex("^mls_dm:did:plc:me:group-9:\\d+:msg-123$").matches(keySlot.captured))
         }
 
     @Test
-    fun `observeMessageTranslation uses namespaced key and falls back to Idle without service`() =
+    fun `observeMessageTranslation uses scoped key and falls back to Idle without service`() =
         runTest {
             val expected = TranslationService.TranslationState.Success("Hello world", "es")
+            val keySlot = slot<String>()
             val translationService = mockk<TranslationService>()
-            every { translationService.observeState("mls_dm:group-9:msg-123") } returns flowOf(expected)
+            every { translationService.observeState(capture(keySlot)) } returns flowOf(expected)
 
             val vmWithService = createViewModel(conversationId = "group-9", translationService = translationService)
             assertEquals(expected, vmWithService.observeMessageTranslation("msg-123").first())
+            assertTrue(Regex("^mls_dm:did:plc:me:group-9:\\d+:msg-123$").matches(keySlot.captured))
 
             val vmWithoutService = createViewModel(conversationId = "group-9", translationService = null)
             assertEquals(
                 TranslationService.TranslationState.Idle,
                 vmWithoutService.observeMessageTranslation("msg-123").first(),
             )
+        }
+
+    @Test
+    fun `clearing ViewModel disposes translations and ignores late completion for a new ViewModel sharing service`() =
+        runTest {
+            val gate = CompletableDeferred<Pair<String, Float>?>()
+            val identifier =
+                mockk<LanguageIdentifierProvider> {
+                    coEvery { identifyLanguage(any()) } coAnswers {
+                        withContext(NonCancellable) { gate.await() }
+                    }
+                }
+            val service = createRealService(languageIdentifierProvider = identifier)
+            val firstStore = ViewModelStore()
+            val firstVm = createInStore(firstStore, conversationId = "group-9", translationService = service)
+
+            firstVm.translateMessage("msg-123", "Encrypted MLS message")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Loading,
+                firstVm.observeMessageTranslation("msg-123").first(),
+            )
+
+            // Leaving the chat or switching accounts clears the ViewModelStore and triggers onCleared().
+            firstStore.clear()
+            assertTrue("onCleared must evict translation state", service.states.value.isEmpty())
+
+            // Re-opening the same conversation under another account shares the singleton service.
+            every { sessionManager.getSession() } returns
+                mockk(relaxed = true) {
+                    every { did } returns "did:plc:other"
+                }
+            val secondStore = ViewModelStore()
+            val secondVm = createInStore(secondStore, conversationId = "group-9", translationService = service)
+
+            gate.complete("en" to 1.0f)
+            advanceUntilIdle()
+
+            assertTrue("Late completion after onCleared must not repopulate service", service.states.value.isEmpty())
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                secondVm.observeMessageTranslation("msg-123").first(),
+            )
+            secondStore.clear()
         }
 }

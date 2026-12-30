@@ -132,7 +132,13 @@ class BskyConversationViewModel
         private var lastComposerText: String = ""
         private val selectedMentionDids = mutableMapOf<String, String>()
         private val translationController =
-            ChatMessageTranslationController("bsky_dm", convoId, translationService, viewModelScope)
+            ChatMessageTranslationController(
+                keyPrefix = "bsky_dm",
+                accountDid = myDid,
+                conversationId = convoId,
+                translationService = translationService,
+                scope = viewModelScope,
+            )
 
         init {
             session.init()
@@ -756,6 +762,7 @@ class BskyConversationViewModel
 
         override fun onCleared() {
             super.onCleared()
+            translationController.dispose()
             clearMentionSuggestions()
             typingIndicatorManager?.clearConversation(convoId)
             session.dispose()
