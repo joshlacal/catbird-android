@@ -83,12 +83,19 @@ internal class CircleBoundSession(
 
 @Singleton
 internal class CircleReadTransport
-    @Inject
-    constructor(
+    internal constructor(
         private val sessions: SessionManager,
         private val client: ATProtoClient,
         http: OkHttpClient,
+        clockMs: () -> Long,
     ) {
+        @Inject
+        constructor(
+            sessions: SessionManager,
+            client: ATProtoClient,
+            http: OkHttpClient,
+        ) : this(sessions, client, http, { System.nanoTime() / 1_000_000L })
+
         private val gateway = BuildConfig.CATBIRD_GATEWAY_URL.toHttpUrl()
         private val privateHttp =
             http
@@ -98,6 +105,31 @@ internal class CircleReadTransport
                 .followSslRedirects(false)
                 .build()
         private val publicHttp = privateHttp.newBuilder().dns(AndroidPlatformTransport.PublicIpOnlyDns(http.dns)).build()
+        private val capabilitiesCache =
+            CoalescingLruTtlCache<Unit, CircleRawJson>(
+                maxEntries = 1,
+                ttlMs = CAPABILITIES_TTL_MS,
+                clockMs = clockMs,
+            )
+        private val authorPdsCache =
+            CoalescingLruTtlCache<String, HttpUrl>(
+                maxEntries = AUTHOR_PDS_MAX_ENTRIES,
+                ttlMs = AUTHOR_PDS_TTL_MS,
+                clockMs = clockMs,
+            )
+        private val historicalMailboxCache =
+            CoalescingLruTtlCache<Triple<String, String, String>, CircleRawJson?>(
+                maxEntries = HISTORICAL_MAILBOX_MAX_ENTRIES,
+                ttlMs = HISTORICAL_MAILBOX_TTL_MS,
+                clockMs = clockMs,
+            )
+        private val selfMailboxCache =
+            CoalescingLruTtlCache<Triple<String, String, String>, CircleRawJson?>(
+                maxEntries = SELF_MAILBOX_MAX_ENTRIES,
+                ttlMs = SELF_MAILBOX_TTL_MS,
+                cacheNulls = false,
+                clockMs = clockMs,
+            )
 
         fun bind(did: String): CircleBoundSession {
             if (client.getAuthMode() == AuthMode.OAuth) return bindDirect(did)
@@ -224,38 +256,53 @@ internal class CircleReadTransport
                 if (method.startsWith("$CIRCLE.")) put("atproto-proxy", "did:web:circles.catbird.blue#atproto_circles")
             }
 
-        suspend fun publicCapabilities(): CircleRawJson =
-            publicGet(
-                "https://circles.catbird.blue/xrpc/blue.catbird.circle.getCapabilities".toHttpUrl(),
-            ).requireObject()
-
-        suspend fun authorPds(did: String): HttpUrl {
-            val url = checkNotNull(AndroidPlatformTransport.buildPeerDidDocumentUrl(did))
-            val doc = DidDocument.parseBytes(publicGet(url).requireObject().raw().encodeToByteArray())
-            check(doc.id.value == did)
-            return checkNotNull(AndroidPlatformTransport.validatePeerPdsEndpointUrl(doc.pdsEndpointOrNull()))
+        fun clearVolatileCaches() {
+            capabilitiesCache.clear()
+            selfMailboxCache.clear()
         }
+
+        suspend fun publicCapabilities(): CircleRawJson =
+            capabilitiesCache.getOrFetch(Unit) {
+                publicGet(
+                    "https://circles.catbird.blue/xrpc/blue.catbird.circle.getCapabilities".toHttpUrl(),
+                ).requireObject()
+            }
+
+        suspend fun authorPds(did: String): HttpUrl =
+            authorPdsCache.getOrFetch(did) {
+                val url = checkNotNull(AndroidPlatformTransport.buildPeerDidDocumentUrl(did))
+                val doc = DidDocument.parseBytes(publicGet(url).requireObject().raw().encodeToByteArray())
+                check(doc.id.value == did)
+                checkNotNull(AndroidPlatformTransport.validatePeerPdsEndpointUrl(doc.pdsEndpointOrNull()))
+            }
 
         suspend fun mailboxRecord(
             did: String,
             pds: HttpUrl,
             key: String,
         ): CircleRawJson? {
-            val collection = "blue.catbird.partridge.mailboxKeys"
-            val url =
-                pds
-                    .newBuilder()
-                    .addPathSegment("xrpc")
-                    .addPathSegment("com.atproto.repo.getRecord")
-                    .addQueryParameter("repo", did)
-                    .addQueryParameter("collection", collection)
-                    .addQueryParameter("rkey", key)
-                    .build()
-            val response = publicGet(url)
-            if (response.status == 404 || (response.status == 400 && response.errorName() == "RecordNotFound")) return null
-            val body = response.requireObject()
-            check(body.requireField("uri").string == "at://$did/$collection/$key")
-            return body.requireField("value")
+            val cache = if (key == SELF_MAILBOX_KEY) selfMailboxCache else historicalMailboxCache
+            val cacheKey = Triple(did, pds.toString(), key)
+            return cache.getOrFetch(cacheKey) {
+                val collection = "blue.catbird.partridge.mailboxKeys"
+                val url =
+                    pds
+                        .newBuilder()
+                        .addPathSegment("xrpc")
+                        .addPathSegment("com.atproto.repo.getRecord")
+                        .addQueryParameter("repo", did)
+                        .addQueryParameter("collection", collection)
+                        .addQueryParameter("rkey", key)
+                        .build()
+                val response = publicGet(url)
+                if (response.status == 404 || (response.status == 400 && response.errorName() == "RecordNotFound")) {
+                    null
+                } else {
+                    val body = response.requireObject()
+                    check(body.requireField("uri").string == "at://$did/$collection/$key")
+                    body.requireField("value")
+                }
+            }
         }
 
         suspend fun hasPublishedCollectionRecords(
@@ -334,3 +381,12 @@ internal class CircleReadTransport
     }
 
 internal fun CircleHttpResult.errorName(): String? = runCatching { CircleRawJson.parse(bytes)["error"]?.string }.getOrNull()
+
+private const val SELF_MAILBOX_KEY = "self"
+private const val CAPABILITIES_TTL_MS = 5L * 60 * 1000
+private const val AUTHOR_PDS_TTL_MS = 10L * 60 * 1000
+private const val HISTORICAL_MAILBOX_TTL_MS = 60L * 60 * 1000
+private const val SELF_MAILBOX_TTL_MS = 30L * 1000
+private const val AUTHOR_PDS_MAX_ENTRIES = 256
+private const val HISTORICAL_MAILBOX_MAX_ENTRIES = 512
+private const val SELF_MAILBOX_MAX_ENTRIES = 256
