@@ -116,7 +116,7 @@ class CircleWriteRepository
                         baseNote
                     } else {
                         val wrapReason =
-                            caches.wrapCheck.getOrLoad(canonicalAccount to canonicalCandidate) {
+                            caches.wrapCheck.getOrFetch(canonicalAccount to canonicalCandidate) {
                                 currentCoroutineContext().ensureActive()
                                 CircleWriteMediaHelper.recipientCheckReason(mls, accountDid, candidate.did, hasRecords = true)
                             }
@@ -465,13 +465,24 @@ internal data class PeerPdsEligibility(
 )
 
 internal class CircleEligibilityCaches(
-    nowMs: () -> Long = { System.currentTimeMillis() },
+    nowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val onClear: () -> Unit = {},
 ) {
     private val accountLock = Any()
     private var lastAccountDid: String? = null
-    val pdsEligibility = CircleTtlCache<String, PeerPdsEligibility>(nowMs = nowMs)
-    val wrapCheck = CircleTtlCache<Pair<String, String>, String?>(nowMs = nowMs)
+    val pdsEligibility =
+        CoalescingLruTtlCache<String, PeerPdsEligibility>(
+            maxEntries = ELIGIBILITY_CACHE_MAX_ENTRIES,
+            ttlMs = ELIGIBILITY_CACHE_TTL_MS,
+            clockMs = nowMs,
+        )
+    val wrapCheck =
+        CoalescingLruTtlCache<Pair<String, String>, String?>(
+            maxEntries = ELIGIBILITY_CACHE_MAX_ENTRIES,
+            ttlMs = ELIGIBILITY_CACHE_TTL_MS,
+            cacheNulls = true,
+            clockMs = nowMs,
+        )
 
     fun ensureAccount(canonicalAccountDid: String) {
         val switched =
@@ -488,6 +499,11 @@ internal class CircleEligibilityCaches(
         wrapCheck.clear()
         onClear()
     }
+
+    private companion object {
+        const val ELIGIBILITY_CACHE_MAX_ENTRIES = 256
+        const val ELIGIBILITY_CACHE_TTL_MS = 3L * 60_000L
+    }
 }
 
 private class PdsUnavailableException : Exception()
@@ -499,7 +515,7 @@ private suspend fun resolvePdsEligibility(
     canonicalCandidate: String,
 ): PeerPdsEligibility? =
     try {
-        caches.pdsEligibility.getOrLoad(canonicalCandidate) {
+        caches.pdsEligibility.getOrFetch(canonicalCandidate) {
             val pds =
                 runCatching { transport.authorPds(candidateDid) }
                     .onFailure { if (it is CancellationException) throw it }

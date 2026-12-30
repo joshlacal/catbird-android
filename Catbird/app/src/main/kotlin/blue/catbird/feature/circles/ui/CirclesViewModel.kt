@@ -143,10 +143,11 @@ internal class CirclesViewModel
             fetchedCursors.clear()
             runCatching { repository.invalidateCapabilities() }
             val did = (auth.authState.value as? AuthState.Authenticated)?.did
-            if (lastAccountDid != null && lastAccountDid != did) {
+            val canonicalDid = did?.let { MlsSdkManager.stripDidFragment(it) }
+            if (lastAccountDid != null && lastAccountDid != canonicalDid) {
                 writeRepository?.caches?.clear()
             }
-            lastAccountDid = did
+            lastAccountDid = canonicalDid
             val mlsReady = did != null && mlsSdkManager?.activeCircleClient(did) != null
             mutableState.value =
                 CirclesState(

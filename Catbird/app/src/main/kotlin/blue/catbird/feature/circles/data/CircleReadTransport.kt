@@ -139,11 +139,12 @@ internal class CircleReadTransport
         }
 
         fun bind(did: String): CircleBoundSession {
+            val canonicalDid = MlsSdkManager.stripDidFragment(did)
             synchronized(accountLock) {
-                if (lastBoundDid != null && lastBoundDid != did) {
+                if (lastBoundDid != null && lastBoundDid != canonicalDid) {
                     authorPdsCache.clear()
                 }
-                lastBoundDid = did
+                lastBoundDid = canonicalDid
             }
             if (client.getAuthMode() == AuthMode.OAuth) return bindDirect(did)
             val initial = sessions.getGatewaySession()
