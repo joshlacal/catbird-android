@@ -51,7 +51,9 @@ fun AppBskyFeedDefsPostView.toFeedPost(
                 if (includeAuthorModeration) {
                     author.toAuthorModerationState()
                 } else {
-                    AuthorModerationState()
+                    AuthorModerationState(
+                        labels = author.labels?.map { it.toDomainModel() }.orEmpty(),
+                    )
                 },
             reason = null,
             reply = parseRecordReplyRef(record),

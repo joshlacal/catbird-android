@@ -217,4 +217,7 @@
     <string name="starter_packs_wizard_suggested_feeds">おすすめフィード</string>
     <string name="starter_packs_wizard_no_feeds_for_query">「%1$s」に一致するフィードが見つかりません</string>
     <string name="starter_packs_wizard_no_suggested_feeds">おすすめのフィードがありません。</string>
+
+    <!-- Notification channels -->
+    <string name="notification_channel_system_description">バックグラウンド同期とセキュリティのメンテナンス</string>
 </resources>

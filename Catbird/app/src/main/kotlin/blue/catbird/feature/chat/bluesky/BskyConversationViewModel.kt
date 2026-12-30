@@ -135,6 +135,10 @@ class BskyConversationViewModel
                 draftStore.set(convoId, restoredDraft)
             }
 
+            applyPendingTextDraft(convoId, savedStateHandle, draftStore)?.let { merged ->
+                lastComposerText = merged
+            }
+
             val restoredEmbedUri: String? = savedStateHandle[KEY_STAGED_EMBED_URI] ?: pendingEmbedUri
             // If a pendingEmbedUri or restoredEmbedUri was passed/restored, stage it immediately
             if (!restoredEmbedUri.isNullOrBlank()) {
@@ -759,4 +763,30 @@ internal class BlueskyMessageText(
         const val MAX_GRAPHEMES = 1000
         const val MAX_BYTES = 10_000
     }
+}
+
+private const val KEY_DRAFT_TEXT_TOP = "draft_text"
+private const val KEY_PENDING_TEXT_CONSUMED = "pending_text_consumed"
+
+private fun applyPendingTextDraft(
+    convoId: String,
+    savedStateHandle: SavedStateHandle,
+    draftStore: MessageDraftStore,
+): String? {
+    val pendingText: String? = savedStateHandle.get<String>("pendingText")
+    val consumed: Boolean = savedStateHandle.get<Boolean>(KEY_PENDING_TEXT_CONSUMED) ?: false
+    if (pendingText.isNullOrBlank() || consumed) return null
+
+    val existingDraft = draftStore.get(convoId)
+    val mergedDraft =
+        when {
+            existingDraft.isBlank() -> pendingText
+            existingDraft.endsWith("\n") -> "$existingDraft$pendingText"
+            else -> "$existingDraft\n$pendingText"
+        }
+    draftStore.set(convoId, mergedDraft)
+    savedStateHandle["draft_$convoId"] = mergedDraft
+    savedStateHandle[KEY_DRAFT_TEXT_TOP] = mergedDraft
+    savedStateHandle[KEY_PENDING_TEXT_CONSUMED] = true
+    return mergedDraft
 }

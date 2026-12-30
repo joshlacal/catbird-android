@@ -150,7 +150,10 @@ object DeepLinkHandler {
 
     fun parseUri(uri: Uri): DeepLinkResult {
         val scheme = uri.scheme?.lowercase() ?: return DeepLinkResult()
-        val host = uri.host?.lowercase() ?: return DeepLinkResult()
+        val host = uri.host?.lowercase().orEmpty()
+        val isCustomBskyScheme = scheme == "bsky" || scheme == "bluesky"
+        val hasCustomBskyPath = isCustomBskyScheme && uri.pathSegments.isNotEmpty()
+        if (host.isBlank() && !hasCustomBskyPath) return DeepLinkResult()
 
         // Never log the full URI: OAuth query/fragment data is credential-like.
         Timber.d("DeepLink received (scheme=$scheme, host=$host)")
@@ -158,8 +161,7 @@ object DeepLinkHandler {
         return DeepLinkUrlPredicates.matchSpecialCallbackOrInvite(uri)
             ?: when {
                 (scheme == "https" && (host == "bsky.app" || host == "catbird.blue")) ||
-                    scheme == "bsky" ||
-                    scheme == "bluesky" -> parseBskyUrl(uri)
+                    isCustomBskyScheme -> parseBskyUrl(uri)
                 scheme == "at" -> parseAtUri(uri)
                 scheme == "blue.catbird" -> parseCatbirdUri(host, uri)
                 else -> DeepLinkResult()
@@ -179,35 +181,48 @@ object DeepLinkHandler {
         }
     }
 
+    private fun normalizeBskySegments(uri: Uri): List<String> {
+        val scheme = uri.scheme?.lowercase()
+        val host = uri.host?.lowercase()
+        val rawPathSegments = uri.pathSegments
+        val isCustomScheme = scheme == "bsky" || scheme == "bluesky"
+        val isRouteHost = !host.isNullOrBlank() && host != "bsky.app" && host != "catbird.blue"
+        return if (isCustomScheme && isRouteHost) {
+            listOf(host) + rawPathSegments
+        } else {
+            rawPathSegments
+        }
+    }
+
     private fun parseBskyUrl(uri: Uri): DeepLinkResult {
-        val pathSegments = uri.pathSegments
-        val firstSegment = if (pathSegments.isNotEmpty()) pathSegments[0] else uri.host
+        val segments = normalizeBskySegments(uri)
+        val firstSegment = segments.firstOrNull()
 
         return when (firstSegment) {
             "profile" -> {
-                if (pathSegments.size < 2) return DeepLinkResult()
-                val handleOrDid = pathSegments[1]
+                if (segments.size < 2) return DeepLinkResult()
+                val handleOrDid = segments[1]
 
-                if (pathSegments.size >= 4 && pathSegments[2] == "post") {
+                if (segments.size >= 4 && segments[2] == "post") {
                     // https://bsky.app/profile/{handle}/post/{rkey}
-                    val rkey = pathSegments[3]
+                    val rkey = segments[3]
                     val atUri = "at://$handleOrDid/app.bsky.feed.post/$rkey"
                     DeepLinkResult(route = Routes.thread(atUri))
-                } else if (pathSegments.size >= 4 && pathSegments[2] == "feed") {
-                    val rkey = pathSegments[3]
+                } else if (segments.size >= 4 && segments[2] == "feed") {
+                    val rkey = segments[3]
                     val atUri = "at://$handleOrDid/app.bsky.feed.generator/$rkey"
                     DeepLinkResult(route = Routes.feedDetail(atUri))
-                } else if (pathSegments.size >= 4 && pathSegments[2] == "lists") {
-                    val rkey = pathSegments[3]
+                } else if (segments.size >= 4 && segments[2] == "lists") {
+                    val rkey = segments[3]
                     val atUri = "at://$handleOrDid/app.bsky.graph.list/$rkey"
                     DeepLinkResult(route = Routes.listDetail(atUri))
-                } else if (pathSegments.size >= 3 && pathSegments[2] == "followers") {
+                } else if (segments.size >= 3 && segments[2] == "followers") {
                     DeepLinkResult(route = Routes.profileFollowers(handleOrDid))
-                } else if (pathSegments.size >= 3 && pathSegments[2] == "following") {
+                } else if (segments.size >= 3 && segments[2] == "following") {
                     DeepLinkResult(route = Routes.profileFollowing(handleOrDid))
-                } else if (pathSegments.size >= 3 && pathSegments[2] == "known-followers") {
+                } else if (segments.size >= 3 && segments[2] == "known-followers") {
                     DeepLinkResult(route = Routes.profileKnownFollowers(handleOrDid))
-                } else if (pathSegments.size >= 3 && pathSegments[2] == "search") {
+                } else if (segments.size >= 3 && segments[2] == "search") {
                     DeepLinkResult(route = Routes.profileSearch(handleOrDid))
                 } else {
                     // https://bsky.app/profile/{handle}
@@ -215,15 +230,15 @@ object DeepLinkHandler {
                 }
             }
             "notifications" -> {
-                if (pathSegments.size >= 2 && pathSegments[1] == "activity") {
+                if (segments.size >= 2 && segments[1] == "activity") {
                     DeepLinkResult(route = Routes.NOTIFICATIONS_ACTIVITY)
                 } else {
                     DeepLinkResult(route = Routes.NOTIFICATIONS)
                 }
             }
             "messages" -> {
-                if (pathSegments.size >= 2) {
-                    DeepLinkResult(route = Routes.bskyConversation(pathSegments[1]))
+                if (segments.size >= 2) {
+                    DeepLinkResult(route = Routes.bskyConversation(segments[1]))
                 } else {
                     DeepLinkResult(route = Routes.CHATS)
                 }
@@ -234,8 +249,8 @@ object DeepLinkHandler {
                 DeepLinkResult(route = Routes.search(q = q, tab = tab))
             }
             "hashtag" -> {
-                if (pathSegments.size >= 2) {
-                    val tag = pathSegments[1]
+                if (segments.size >= 2) {
+                    val tag = segments[1]
                     val author = uri.getQueryParameter("author")
                     DeepLinkResult(route = Routes.hashtag(tag = tag, author = author))
                 } else {
@@ -243,28 +258,28 @@ object DeepLinkHandler {
                 }
             }
             "topic" -> {
-                if (pathSegments.size >= 2) {
-                    DeepLinkResult(route = Routes.topic(topic = pathSegments[1]))
+                if (segments.size >= 2) {
+                    DeepLinkResult(route = Routes.topic(topic = segments[1]))
                 } else {
                     DeepLinkResult(route = Routes.SEARCH)
                 }
             }
             "starter-pack-short" -> {
-                if (pathSegments.size >= 3) {
-                    val handleOrDid = pathSegments[1]
-                    val rkey = pathSegments[2]
+                if (segments.size >= 3) {
+                    val handleOrDid = segments[1]
+                    val rkey = segments[2]
                     val atUri = "at://$handleOrDid/app.bsky.graph.starterpack/$rkey"
                     DeepLinkResult(route = Routes.starterPack(atUri))
-                } else if (pathSegments.size >= 2 && pathSegments[1].isNotBlank()) {
-                    DeepLinkResult(route = Routes.starterPackShort(pathSegments[1]))
+                } else if (segments.size >= 2 && segments[1].isNotBlank()) {
+                    DeepLinkResult(route = Routes.starterPackShort(segments[1]))
                 } else {
                     DeepLinkResult()
                 }
             }
             "starter-pack", "start" -> {
-                if (pathSegments.size >= 3) {
-                    val handleOrDid = pathSegments[1]
-                    val rkey = pathSegments[2]
+                if (segments.size >= 3) {
+                    val handleOrDid = segments[1]
+                    val rkey = segments[2]
                     val atUri = "at://$handleOrDid/app.bsky.graph.starterpack/$rkey"
                     DeepLinkResult(route = Routes.starterPack(atUri))
                 } else {
@@ -287,7 +302,7 @@ object DeepLinkHandler {
                 DeepLinkResult(route = Routes.SETTINGS)
             }
             "intent" -> {
-                val intentAction = if (pathSegments.size >= 2) pathSegments[1] else uri.lastPathSegment
+                val intentAction = segments.getOrNull(1)
                 when (intentAction) {
                     "compose" -> {
                         val text = uri.getQueryParameter("text") ?: uri.getQueryParameter("initialText")
@@ -323,6 +338,10 @@ object DeepLinkHandler {
     ): DeepLinkResult {
         val pathSegments = uri.pathSegments
         return when (host) {
+            "composer" -> {
+                val text = uri.getQueryParameter("text") ?: uri.getQueryParameter("initialText")
+                DeepLinkResult(route = Routes.composer(initialText = text))
+            }
             "conversation" -> {
                 val id = pathSegments.firstOrNull()?.takeIf { it.isNotBlank() } ?: return DeepLinkResult()
                 DeepLinkResult(route = Routes.conversationDetail(id))

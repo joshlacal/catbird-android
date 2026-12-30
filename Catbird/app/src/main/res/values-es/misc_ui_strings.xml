@@ -50,13 +50,17 @@
     <string name="misc_unencrypted_circle_enable_encrypted_chat_backup">Círculo sin cifrar — activa Chat cifrado y copia de seguridad para cifrar</string>
     <string name="misc_set_up_encrypted_backup">Configurar copia de seguridad cifrada</string>
     <string name="misc_invite_members_by_handle_or_name">Invitar miembros por usuario o nombre</string>
-    <string name="misc_wrap_key_invite">"  Cifrar clave e invitar (%1$s)"</string>
+    <string name="misc_wrap_key_invite">Invitar (%1$s)</string>
     <string name="misc_current_members">Miembros actuales (%1$s)</string>
     <string name="misc_owner">@%1$s · Propietario</string>
     <string name="misc_manage">Gestionar «%1$s»</string>
     <string name="misc_removing_a_member_rotates_the_circle">Eliminar a un miembro rota la clave de cifrado del círculo para que las nuevas publicaciones sigan siendo privadas.</string>
     <string name="misc_manage_members_who_can_read_and">Gestiona los miembros que pueden leer y publicar en este círculo.</string>
     <string name="misc_encrypted_keys_verified">Claves cifradas verificadas</string>
+    <string name="misc_checking_encrypted_keys">Comprobando claves cifradas…</string>
+    <string name="misc_verifying_encrypted_keys">Verificando claves cifradas…</string>
+    <string name="misc_select_to_verify_encrypted_keys">Selecciona para verificar las claves cifradas</string>
+    <string name="misc_encrypted_keys_unavailable">Claves cifradas no disponibles</string>
     <string name="misc_block_2">¿Bloquear a @%1$s?</string>
     <string name="misc_their_posts_will_be_hidden_and">Sus publicaciones se ocultarán y saldrás automáticamente de cualquier chat cifrado compartido.</string>
     <string name="misc_sign_in_with_qr_code">Iniciar sesión con código QR</string>
@@ -82,6 +86,8 @@
     <string name="misc_circle_reply_in">Responder en %1$s</string>
     <string name="misc_circle_post_to">Publicar en %1$s</string>
     <string name="misc_circle_default_name">Círculo</string>
+    <string name="misc_circle_encrypting">Cifrando…</string>
+    <string name="misc_circle_posting">Publicando…</string>
     <string name="misc_sign_in_again">Volver a iniciar sesión</string>
     <string name="misc_session_expired_body">Tu sesión expiró. Vuelve a iniciar sesión para continuar donde lo dejaste. Tus borradores y publicaciones en cola están guardados de forma segura.</string>
 </resources>

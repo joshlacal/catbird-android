@@ -226,6 +226,7 @@ class VideoMultipartUploadTest {
     private fun uploader(
         service: FakeService,
         config: VideoMultipartConfig = VideoMultipartConfig(sleep = {}),
+        httpClientFactory: () -> HttpClient = { HttpClient(MockEngine { service.handle(this, it) }) { expectSuccess = false } },
     ) = VideoServiceUploader(
         serviceAuth = { aud, lxm, _ ->
             assertEquals("did:web:pds.example.com", aud)
@@ -235,7 +236,7 @@ class VideoMultipartUploadTest {
         currentDid = { "did:plc:alice" },
         pdsUrlForDid = { "https://pds.example.com" },
         json = service.json,
-        httpClientFactory = { HttpClient(MockEngine { service.handle(this, it) }) { expectSuccess = false } },
+        httpClientFactory = httpClientFactory,
         nowEpochSeconds = { 1_000L },
         multipartFactory = { VideoMultipartUpload(it, config, abortScope) },
     )
@@ -494,6 +495,59 @@ class VideoMultipartUploadTest {
             assertEquals(3, service.finishCalls.get())
             assertEquals(listOf(1_000L, 2_000L), sleeps)
             assertEquals("""{"jobId":"job-1"}""", withTimeout(5_000) { service.abortSeen.await() })
+        }
+
+    @Test
+    fun `video throttle allows four concurrent uploadPart calls while abortUpload completes immediately`() =
+        runBlocking {
+            val inFlightParts = AtomicInteger(0)
+            val peakInFlightParts = AtomicInteger(0)
+            val allFourInFlight = CompletableDeferred<Unit>()
+            val releaseParts = CompletableDeferred<Unit>()
+            val service =
+                FakeService(partSize = 1_000).apply {
+                    onPartBody = { _, _ ->
+                        val current = inFlightParts.incrementAndGet()
+                        peakInFlightParts.accumulateAndGet(current, ::maxOf)
+                        if (current == 4) {
+                            allFourInFlight.complete(Unit)
+                        }
+                        try {
+                            releaseParts.await()
+                        } finally {
+                            inFlightParts.decrementAndGet()
+                        }
+                    }
+                }
+            val client =
+                HttpClient(MockEngine { service.handle(this, it) }) {
+                    expectSuccess = false
+                    installVideoServiceRequestThrottle()
+                }
+            try {
+                val upload =
+                    async(Dispatchers.IO) {
+                        uploader(service, httpClientFactory = { client })
+                            .uploadMultipart(source(4_000), "video/mp4", null)
+                    }
+                withTimeout(5_000) { allFourInFlight.await() }
+                assertEquals(4, inFlightParts.get())
+                assertEquals(4, peakInFlightParts.get())
+
+                val tokens = VideoServiceTokenCache(mint = { "tok-abort" }, nowEpochSeconds = { 1_000L })
+                val abortTransport = VideoMultipartTransport(client, service.json, VideoServiceUploader.VIDEO_SERVICE_URL, tokens)
+                val abortOutput = withTimeout(5_000) { abortTransport.abort("job-1") }
+                assertEquals("aborted", abortOutput.state)
+                assertEquals(4, inFlightParts.get())
+
+                releaseParts.complete(Unit)
+                val status = withTimeout(5_000) { upload.await() }
+                assertEquals("job-1", status.jobId)
+                assertPartsExact(service, 4_000)
+            } finally {
+                releaseParts.complete(Unit)
+                client.close()
+            }
         }
 
     @Test

@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -169,6 +170,12 @@ data class PostCardData(
     val moderationMediaUi: ModerationUi? = null,
     val verification: VerificationState? = null,
     val authorLiveStatus: LiveStatus? = null,
+    /**
+     * Whether both the original post and its author are known to be publicly visible
+     * (no active `!no-unauthenticated` label). `null` indicates unknown visibility, which
+     * suppresses external actions such as opening Google Translate.
+     */
+    val isPubliclyVisible: Boolean? = null,
 ) {
     val uri: String get() = postUri
 }
@@ -368,6 +375,7 @@ fun PostCard(
     // its own separator.
     showDivider: Boolean = true,
     hasContext: Boolean = false,
+    stateDescription: String? = null,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showLiveDialog by remember(post.postUri, post.authorDid, post.authorLiveStatus) { mutableStateOf(false) }
@@ -443,6 +451,9 @@ fun PostCard(
                     .testTag("post_card")
                     .semantics(mergeDescendants = true) {
                         contentDescription = a11yDescription
+                        if (stateDescription != null) {
+                            this.stateDescription = stateDescription
+                        }
                         customActions =
                             listOfNotNull(
                                 if (!post.viewerReplyDisabled) {
@@ -805,10 +816,32 @@ fun PostCard(
                         val translationState by translationFlow.collectAsStateWithLifecycle(
                             initialValue = translationService.currentState(post.postUri),
                         )
+                        val externalUrlOpener = LocalExternalUrlOpener.current
+                        val translatableText =
+                            resolveGoogleTranslateSourceText(
+                                primaryText = post.text,
+                                fallbackCaption = caption,
+                                isPubliclyVisible = post.isPubliclyVisible,
+                            )
                         InlinePostTranslation(
                             state = translationState,
                             onHide = { translationService.clear(post.postUri) },
                             onRetry = { postActionController.translate(post.toPostMenuTarget()) },
+                            onOpenGoogleTranslate =
+                                translatableText?.let { sourceText ->
+                                    {
+                                        val url = translationService.googleTranslateUrl(sourceText)
+                                        if (externalUrlOpener != null) {
+                                            externalUrlOpener(url)
+                                        } else {
+                                            InAppBrowser.openUrl(
+                                                context,
+                                                url,
+                                                PostCardServicesCache.settings(context).useInAppBrowser,
+                                            )
+                                        }
+                                    }
+                                },
                         )
                     }
                 }
@@ -1038,6 +1071,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         facets = facets,
         verification = author.verification,
         authorLiveStatus = author.status,
+        isPubliclyVisible = isPubliclyVisibleForExternalTranslation(),
     )
 }
 
@@ -1069,6 +1103,7 @@ fun PostCard(
     threadConnectorAbove: Boolean = false,
     showDivider: Boolean = true,
     hasContext: Boolean = false,
+    stateDescription: String? = null,
 ) {
     val cardData = precomputedCardData ?: remember(post) { post.toPostCardData() }
     val postActionController = LocalPostActionController.current
@@ -1112,6 +1147,7 @@ fun PostCard(
         threadConnectorAbove = threadConnectorAbove,
         showDivider = showDivider,
         hasContext = hasContext,
+        stateDescription = stateDescription,
     )
 }
 
@@ -1902,17 +1938,6 @@ private fun VideoEmbed(
         modifier = modifier.fillMaxWidth(),
     )
 }
-
-/** Extracts a display domain (host without leading www.) from a URL. */
-private fun extractDomain(uri: String): String =
-    try {
-        java.net
-            .URI(uri)
-            .host
-            ?.removePrefix("www.") ?: ""
-    } catch (_: Exception) {
-        ""
-    }
 
 internal fun formatRelativeTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""

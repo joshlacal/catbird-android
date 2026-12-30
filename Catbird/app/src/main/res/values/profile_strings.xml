@@ -18,9 +18,7 @@
     <string name="profile_followers">followers</string>
     <string name="profile_following">following</string>
     <string name="profile_posts">posts</string>
-    <string name="profile_note_about_sharing">Note about sharing</string>
     <string name="profile_this_profile_is_only_visible_to">This profile is only visible to logged-in users. People who aren\'t signed in won\'t be able to see it.</string>
-    <string name="profile_share_anyway">Share anyway</string>
     <string name="profile_share_profile">Share profile</string>
     <string name="profile_search_posts">Search posts</string>
     <string name="profile_edit_activity_notifications">Edit activity notifications</string>
@@ -58,7 +56,7 @@
     <string name="profile_watch_now">Watch now</string>
     <string name="profile_trusted_verifier">Trusted Verifier</string>
     <string name="profile_verified_account">Verified Account</string>
-    <string name="profile_this_account_is_a_trusted_verifier">This account is a trusted verifier on the AT Protocol network and can issue verifications to other users.</string>
+    <string name="profile_this_account_is_a_trusted_verifier">This account is a trusted verifier on Bluesky and can issue verifications to other users.</string>
     <string name="profile_verified_by">Verified by:</string>
     <string name="profile_status_invalid">Status: Invalid</string>
     <string name="profile_this_account_has_a_valid_verification">This account has a valid verification status.</string>

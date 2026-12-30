@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.domain.model.ProfilePage
@@ -30,20 +31,29 @@ data class ModerationSettingsUiState(
     val selectedTab: ModerationTab = ModerationTab.MUTED,
     val mutedProfiles: List<ModerationProfile> = emptyList(),
     val isMutedLoading: Boolean = false,
+    val isMutedRefreshing: Boolean = false,
     val isMutedLoadingMore: Boolean = false,
     val mutedCursor: String? = null,
     val mutedHasMore: Boolean = false,
+    val mutedLoadError: UiError? = null,
+    val mutedLoadMoreError: UiError? = null,
     val blockedProfiles: List<ModerationProfile> = emptyList(),
     val isBlockedLoading: Boolean = false,
+    val isBlockedRefreshing: Boolean = false,
     val isBlockedLoadingMore: Boolean = false,
     val blockedCursor: String? = null,
     val blockedHasMore: Boolean = false,
-    val error: String? = null,
+    val blockedLoadError: UiError? = null,
+    val blockedLoadMoreError: UiError? = null,
+    val actionError: String? = null,
 ) {
     val mutedAccounts: List<ModerationProfile> get() = mutedProfiles
     val blockedAccounts: List<ModerationProfile> get() = blockedProfiles
     val isLoading: Boolean get() = if (selectedTab == ModerationTab.MUTED) isMutedLoading else isBlockedLoading
+    val isRefreshing: Boolean get() = if (selectedTab == ModerationTab.MUTED) isMutedRefreshing else isBlockedRefreshing
     val isLoadingMore: Boolean get() = if (selectedTab == ModerationTab.MUTED) isMutedLoadingMore else isBlockedLoadingMore
+    val loadError: UiError? get() = if (selectedTab == ModerationTab.MUTED) mutedLoadError else blockedLoadError
+    val loadMoreError: UiError? get() = if (selectedTab == ModerationTab.MUTED) mutedLoadMoreError else blockedLoadMoreError
 }
 
 @HiltViewModel
@@ -71,17 +81,22 @@ class ModerationSettingsViewModel
 
         fun selectTab(tab: ModerationTab) = onTabSelected(tab)
 
-        fun loadMuted(reset: Boolean) = loadAccounts(ModerationTab.MUTED, reset)
+        fun loadMuted(reset: Boolean) = loadAccounts(ModerationTab.MUTED, reset = reset, isRefresh = false)
+
+        fun refreshMuted() = loadAccounts(ModerationTab.MUTED, reset = true, isRefresh = true)
 
         fun loadMoreMuted() = loadMoreAccounts(ModerationTab.MUTED)
 
-        fun loadBlocked(reset: Boolean) = loadAccounts(ModerationTab.BLOCKED, reset)
+        fun loadBlocked(reset: Boolean) = loadAccounts(ModerationTab.BLOCKED, reset = reset, isRefresh = false)
+
+        fun refreshBlocked() = loadAccounts(ModerationTab.BLOCKED, reset = true, isRefresh = true)
 
         fun loadMoreBlocked() = loadMoreAccounts(ModerationTab.BLOCKED)
 
         private fun loadAccounts(
             tab: ModerationTab,
             reset: Boolean,
+            isRefresh: Boolean = false,
         ) {
             val currentJob = loadJobFor(tab)
             if (reset) {
@@ -94,12 +109,20 @@ class ModerationSettingsViewModel
                 viewModelScope.launch {
                     val cursor = if (reset) null else _uiState.value.cursorFor(tab)
                     _uiState.update { state ->
-                        state.withLoadingState(
-                            tab = tab,
-                            isLoading = reset,
-                            isLoadingMore = !reset,
-                            error = null,
-                        )
+                        if (reset) {
+                            state.withResetLoadingState(
+                                tab = tab,
+                                isLoading = !isRefresh,
+                                isRefreshing = isRefresh,
+                                loadError = null,
+                            )
+                        } else {
+                            state.withLoadMoreState(
+                                tab = tab,
+                                isLoadingMore = true,
+                                loadMoreError = null,
+                            )
+                        }
                     }
 
                     val result =
@@ -115,25 +138,41 @@ class ModerationSettingsViewModel
                                 state.withLoadedPage(tab = tab, page = page, reset = reset)
                             }
                         }.onFailure { e ->
-                            val accountLabel = if (tab == ModerationTab.MUTED) "muted" else "blocked"
-                            Timber.e(e, "Failed to load $accountLabel accounts")
-                            val mapped =
-                                UiErrorMapper.map(
-                                    throwable = e,
-                                    fallbackTitle = "Couldn't load $accountLabel accounts",
-                                    fallbackMessage = "We couldn't load your $accountLabel accounts right now. Please try again.",
-                                )
-                            _uiState.update { state ->
-                                state.withLoadingState(
-                                    tab = tab,
-                                    isLoading = false,
-                                    isLoadingMore = false,
-                                    error = mapped.message,
-                                )
-                            }
+                            handleLoadFailure(tab = tab, reset = reset, error = e)
                         }
                 }
             setLoadJob(tab, job)
+        }
+
+        private fun handleLoadFailure(
+            tab: ModerationTab,
+            reset: Boolean,
+            error: Throwable,
+        ) {
+            val accountLabel = if (tab == ModerationTab.MUTED) "muted" else "blocked"
+            Timber.e(error, "Failed to load $accountLabel accounts")
+            val mapped =
+                UiErrorMapper.map(
+                    throwable = error,
+                    fallbackTitle = "Couldn't load $accountLabel accounts",
+                    fallbackMessage = "We couldn't load your $accountLabel accounts right now. Please try again.",
+                )
+            _uiState.update { state ->
+                if (reset) {
+                    state.withResetLoadingState(
+                        tab = tab,
+                        isLoading = false,
+                        isRefreshing = false,
+                        loadError = mapped,
+                    )
+                } else {
+                    state.withLoadMoreState(
+                        tab = tab,
+                        isLoadingMore = false,
+                        loadMoreError = mapped,
+                    )
+                }
+            }
         }
 
         private fun loadMoreAccounts(tab: ModerationTab) {
@@ -271,13 +310,22 @@ class ModerationSettingsViewModel
                     ModerationTab.MUTED ->
                         state.copy(
                             mutedProfiles = insertProfileAtBoundedIndex(state.mutedProfiles, profile, index),
-                            error = errorMessage,
+                            actionError = errorMessage,
                         )
                     ModerationTab.BLOCKED ->
                         state.copy(
                             blockedProfiles = insertProfileAtBoundedIndex(state.blockedProfiles, profile, index),
-                            error = errorMessage,
+                            actionError = errorMessage,
                         )
+                }
+            }
+        }
+
+        fun dismissLoadError(tab: ModerationTab) {
+            _uiState.update { state ->
+                when (tab) {
+                    ModerationTab.MUTED -> state.copy(mutedLoadError = null)
+                    ModerationTab.BLOCKED -> state.copy(blockedLoadError = null)
                 }
             }
         }
@@ -285,7 +333,7 @@ class ModerationSettingsViewModel
         fun dismissError() = clearError()
 
         fun clearError() {
-            _uiState.update { it.copy(error = null) }
+            _uiState.update { it.copy(actionError = null) }
         }
     }
 
@@ -295,24 +343,46 @@ private fun ModerationSettingsUiState.cursorFor(tab: ModerationTab): String? =
         ModerationTab.BLOCKED -> blockedCursor
     }
 
-private fun ModerationSettingsUiState.withLoadingState(
+private fun ModerationSettingsUiState.withResetLoadingState(
     tab: ModerationTab,
     isLoading: Boolean,
-    isLoadingMore: Boolean,
-    error: String?,
+    isRefreshing: Boolean,
+    loadError: UiError?,
 ): ModerationSettingsUiState =
     when (tab) {
         ModerationTab.MUTED ->
             copy(
                 isMutedLoading = isLoading,
-                isMutedLoadingMore = isLoadingMore,
-                error = error,
+                isMutedRefreshing = isRefreshing,
+                isMutedLoadingMore = false,
+                mutedLoadError = loadError,
+                mutedLoadMoreError = if (loadError == null) null else mutedLoadMoreError,
             )
         ModerationTab.BLOCKED ->
             copy(
                 isBlockedLoading = isLoading,
+                isBlockedRefreshing = isRefreshing,
+                isBlockedLoadingMore = false,
+                blockedLoadError = loadError,
+                blockedLoadMoreError = if (loadError == null) null else blockedLoadMoreError,
+            )
+    }
+
+private fun ModerationSettingsUiState.withLoadMoreState(
+    tab: ModerationTab,
+    isLoadingMore: Boolean,
+    loadMoreError: UiError?,
+): ModerationSettingsUiState =
+    when (tab) {
+        ModerationTab.MUTED ->
+            copy(
+                isMutedLoadingMore = isLoadingMore,
+                mutedLoadMoreError = loadMoreError,
+            )
+        ModerationTab.BLOCKED ->
+            copy(
                 isBlockedLoadingMore = isLoadingMore,
-                error = error,
+                blockedLoadMoreError = loadMoreError,
             )
     }
 
@@ -329,7 +399,10 @@ private fun ModerationSettingsUiState.withLoadedPage(
                 mutedCursor = page.cursor,
                 mutedHasMore = !page.cursor.isNullOrBlank() && (reset || page.cursor != mutedCursor),
                 isMutedLoading = false,
+                isMutedRefreshing = false,
                 isMutedLoadingMore = false,
+                mutedLoadError = null,
+                mutedLoadMoreError = null,
             )
         ModerationTab.BLOCKED ->
             copy(
@@ -338,7 +411,10 @@ private fun ModerationSettingsUiState.withLoadedPage(
                 blockedCursor = page.cursor,
                 blockedHasMore = !page.cursor.isNullOrBlank() && (reset || page.cursor != blockedCursor),
                 isBlockedLoading = false,
+                isBlockedRefreshing = false,
                 isBlockedLoadingMore = false,
+                blockedLoadError = null,
+                blockedLoadMoreError = null,
             )
     }
 

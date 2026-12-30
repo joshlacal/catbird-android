@@ -221,4 +221,7 @@
     <string name="starter_packs_wizard_suggested_feeds">Feeds sugeridos</string>
     <string name="starter_packs_wizard_no_feeds_for_query">No se encontraron feeds para \"%1$s\"</string>
     <string name="starter_packs_wizard_no_suggested_feeds">No hay feeds sugeridos disponibles.</string>
+
+    <!-- Notification channels -->
+    <string name="notification_channel_system_description">Sincronización en segundo plano y mantenimiento de seguridad</string>
 </resources>

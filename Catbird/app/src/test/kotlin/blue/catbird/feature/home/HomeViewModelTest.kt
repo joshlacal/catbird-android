@@ -1,5 +1,6 @@
 package blue.catbird.feature.home
 
+import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
@@ -10,7 +11,10 @@ import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.error.UiError
 import blue.catbird.domain.feed.FeedDescriptor
+import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.feature.circles.data.CircleReadRepository
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
@@ -141,5 +145,85 @@ class HomeViewModelTest {
             assertTrue(state.noFeedsPinned)
             assertNull(state.pinnedFeedsError)
             assertTrue(state.pinnedFeeds.isEmpty())
+        }
+
+    @Test
+    fun `fetches active profile when avatar is cached but follow progress is unhydrated`() =
+        runTest {
+            val did = "did:plc:established"
+            every { authRepository.authState } returns MutableStateFlow(AuthState.Authenticated(did))
+            every { accountManager.accounts } returns
+                MutableStateFlow(
+                    listOf(
+                        Account(
+                            did = did,
+                            handle = "established.bsky.social",
+                            avatarUrl = "https://cdn.example/avatar.jpg",
+                        ),
+                    ),
+                )
+            every { accountManager.currentDid } returns MutableStateFlow(did)
+            every { settingsRepository.isFollowProgressHydrated(did) } returns false
+            every { hydrator.pinnedFeedInfos() } returns flowOf(Result.success(emptyList()))
+            coEvery { profileRepository.getProfile(did) } returns
+                Result.success(
+                    ProfileDetailed(
+                        did = did,
+                        handle = "established.bsky.social",
+                        displayName = "Established",
+                        avatarUrl = "https://cdn.example/avatar.jpg",
+                        bannerUrl = null,
+                        description = null,
+                        followersCount = 100,
+                        followsCount = 42,
+                        postsCount = 10,
+                    ),
+                )
+
+            HomeViewModel(
+                hydrator = hydrator,
+                settingsRepository = settingsRepository,
+                preferencesRepository = preferencesRepository,
+                accountManager = accountManager,
+                authRepository = authRepository,
+                profileRepository = profileRepository,
+                circleReadRepository = circleReadRepository,
+            )
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { profileRepository.getProfile(did) }
+        }
+
+    @Test
+    fun `skips active profile fetch when avatar is cached and follow progress is hydrated`() =
+        runTest {
+            val did = "did:plc:hydrated"
+            every { authRepository.authState } returns MutableStateFlow(AuthState.Authenticated(did))
+            every { accountManager.accounts } returns
+                MutableStateFlow(
+                    listOf(
+                        Account(
+                            did = did,
+                            handle = "hydrated.bsky.social",
+                            avatarUrl = "https://cdn.example/avatar.jpg",
+                        ),
+                    ),
+                )
+            every { accountManager.currentDid } returns MutableStateFlow(did)
+            every { settingsRepository.isFollowProgressHydrated(did) } returns true
+            every { hydrator.pinnedFeedInfos() } returns flowOf(Result.success(emptyList()))
+
+            HomeViewModel(
+                hydrator = hydrator,
+                settingsRepository = settingsRepository,
+                preferencesRepository = preferencesRepository,
+                accountManager = accountManager,
+                authRepository = authRepository,
+                profileRepository = profileRepository,
+                circleReadRepository = circleReadRepository,
+            )
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { profileRepository.getProfile(any()) }
         }
 }

@@ -38,7 +38,16 @@ is_forbidden_path() {
   esac
 
   case "$base_name" in
-    *.keystore|*.jks|*.p12|*.p8|*.pem|*.key|google-services.json|keystore.properties|local.properties|*service-account*.json|*service_account*.json)
+    *.keystore|*.jks|*.p12|*.pfx|*.pk8|*.p8|*.pem|*.key)
+      return 0
+      ;;
+    .env|.env.*)
+      return 0
+      ;;
+    google-services.json|keystore.properties|local.properties)
+      return 0
+      ;;
+    *service-account*.json|*service_account*.json|*firebase-adminsdk*.json)
       return 0
       ;;
   esac

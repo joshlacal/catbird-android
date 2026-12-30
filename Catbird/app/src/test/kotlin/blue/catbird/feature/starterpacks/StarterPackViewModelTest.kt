@@ -9,6 +9,7 @@ import blue.catbird.data.repository.StarterPackRepository
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListCreator
 import blue.catbird.domain.model.ListMember
+import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.feed.ProfileShadowManager
@@ -279,5 +280,66 @@ class StarterPackViewModelTest {
 
             coVerify(exactly = 0) { profileRepository.followUser("did:plc:me") }
             coVerify(exactly = 1) { profileRepository.followUser("did:plc:s") }
+        }
+
+    @Test
+    fun `createListFromMembers calls addMembersBatch once and never calls addMember`() =
+        runTest {
+            val newListUri = "at://$myDid/app.bsky.graph.list/cloned1"
+            val members =
+                (1..150).map { idx ->
+                    ListMember("did:plc:m$idx", "m$idx.bsky.social", null, null, "item$idx", isFollowing = false)
+                }
+            coEvery { starterPackRepository.getAllListMembers(listUri) } returns Result.success(members)
+            coEvery {
+                listRepository.createList(
+                    name = "My Pack",
+                    purpose = ListPurpose.CURATE_LIST,
+                    description = "Desc",
+                )
+            } returns Result.success(newListUri)
+            coEvery {
+                listRepository.addMembersBatch(newListUri, members.map { it.did })
+            } returns Result.success(Unit)
+
+            val vm = loadedViewModel()
+            val events = collectEvents(vm)
+
+            vm.createListFromMembers()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { listRepository.addMembersBatch(newListUri, members.map { it.did }) }
+            coVerify(exactly = 0) { listRepository.addMember(any(), any()) }
+            assertEquals(listOf(StarterPackEvent.CreatedList(newListUri)), events)
+        }
+
+    @Test
+    fun `createListFromMembers emits toast before CreatedList on batch failure`() =
+        runTest {
+            val newListUri = "at://$myDid/app.bsky.graph.list/cloned2"
+            val members = listOf(stranger, friend)
+            coEvery { starterPackRepository.getAllListMembers(listUri) } returns Result.success(members)
+            coEvery {
+                listRepository.createList(
+                    name = "My Pack",
+                    purpose = ListPurpose.CURATE_LIST,
+                    description = "Desc",
+                )
+            } returns Result.success(newListUri)
+            coEvery {
+                listRepository.addMembersBatch(newListUri, listOf(stranger.did, friend.did))
+            } returns Result.failure(IllegalStateException("Failed to add list members chunk (HTTP 500)"))
+
+            val vm = loadedViewModel()
+            val events = collectEvents(vm)
+
+            vm.createListFromMembers()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { listRepository.addMembersBatch(newListUri, listOf(stranger.did, friend.did)) }
+            coVerify(exactly = 0) { listRepository.addMember(any(), any()) }
+            assertEquals(2, events.size)
+            assertTrue(events[0] is StarterPackEvent.Toast)
+            assertEquals(StarterPackEvent.CreatedList(newListUri), events[1])
         }
 }

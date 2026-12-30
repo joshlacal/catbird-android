@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
@@ -64,6 +65,7 @@ import blue.catbird.feature.composer.state.MAX_GALLERY_IMAGES
 import blue.catbird.feature.composer.state.ThreadgateSetting
 import blue.catbird.services.posting.FacetDetector
 import blue.catbird.theme.LocalCatbirdSemanticColors
+import kotlinx.coroutines.flow.StateFlow
 
 @Composable
 fun ComposerFooter(
@@ -88,10 +90,9 @@ fun ComposerFooter(
     isPosting: Boolean = false,
     postButtonText: String = "Post",
     onOpenBluemoji: (() -> Unit)? = null,
+    charCountFlow: StateFlow<Int>? = null,
 ) {
     val isCompact = isLandscape
-    val charCount = FacetDetector.shortenedGraphemeLength(activePost.text)
-    val remaining = 300 - charCount
     val languageTitle = stringResource(R.string.post_language_title)
     val untagged = stringResource(R.string.post_language_none)
     val langLabel = threadState.languages.joinToString(" · ") { it.uppercase() }.ifEmpty { untagged }
@@ -228,7 +229,11 @@ fun ComposerFooter(
                     VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
                 }
 
-                CharacterProgressBadge(charCount = charCount, remaining = remaining, compact = true)
+                CharacterProgressBadgeHost(
+                    charCountFlow = charCountFlow,
+                    fallbackText = activePost.text,
+                    compact = true,
+                )
 
                 if (!activePost.isEmpty) {
                     FilledTonalButton(
@@ -359,7 +364,10 @@ fun ComposerFooter(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.padding(end = 4.dp),
                     ) {
-                        CharacterProgressBadge(charCount = charCount, remaining = remaining)
+                        CharacterProgressBadgeHost(
+                            charCountFlow = charCountFlow,
+                            fallbackText = activePost.text,
+                        )
 
                         val canAddPost = !activePost.isEmpty
                         if (canAddPost) {
@@ -379,6 +387,21 @@ fun ComposerFooter(
             }
         }
     }
+}
+
+@Composable
+private fun CharacterProgressBadgeHost(
+    charCountFlow: StateFlow<Int>?,
+    fallbackText: String,
+    compact: Boolean = false,
+) {
+    val charCount =
+        if (charCountFlow != null) {
+            charCountFlow.collectAsStateWithLifecycle().value
+        } else {
+            FacetDetector.shortenedGraphemeLength(fallbackText)
+        }
+    CharacterProgressBadge(charCount = charCount, remaining = 300 - charCount, compact = compact)
 }
 
 @Composable

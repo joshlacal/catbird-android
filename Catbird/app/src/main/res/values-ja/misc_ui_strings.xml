@@ -50,13 +50,17 @@
     <string name="misc_unencrypted_circle_enable_encrypted_chat_backup">暗号化なしサークル — 暗号化するには暗号化チャットとバックアップを有効にしてください</string>
     <string name="misc_set_up_encrypted_backup">暗号化バックアップを設定</string>
     <string name="misc_invite_members_by_handle_or_name">ハンドルまたは名前でメンバーを招待</string>
-    <string name="misc_wrap_key_invite">"  鍵をラップして招待（%1$s）"</string>
+    <string name="misc_wrap_key_invite">招待（%1$s）</string>
     <string name="misc_current_members">現在のメンバー（%1$s）</string>
     <string name="misc_owner">@%1$s · オーナー</string>
     <string name="misc_manage">「%1$s」を管理</string>
     <string name="misc_removing_a_member_rotates_the_circle">メンバーを削除するとサークルの暗号鍵がローテーションされ、新しい投稿のプライバシーが保たれます。</string>
     <string name="misc_manage_members_who_can_read_and">このサークルで閲覧・投稿できるメンバーを管理します。</string>
     <string name="misc_encrypted_keys_verified">暗号鍵を確認済み</string>
+    <string name="misc_checking_encrypted_keys">暗号鍵を確認中…</string>
+    <string name="misc_verifying_encrypted_keys">暗号鍵を検証中…</string>
+    <string name="misc_select_to_verify_encrypted_keys">選択して暗号鍵を確認</string>
+    <string name="misc_encrypted_keys_unavailable">暗号鍵を利用できません</string>
     <string name="misc_block_2">@%1$s をブロックしますか？</string>
     <string name="misc_their_posts_will_be_hidden_and">相手の投稿は非表示になり、共有している暗号化チャットから自動的に退出します。</string>
     <string name="misc_sign_in_with_qr_code">QR コードでサインイン</string>
@@ -82,6 +86,8 @@
     <string name="misc_circle_reply_in">%1$s に返信</string>
     <string name="misc_circle_post_to">%1$s に投稿</string>
     <string name="misc_circle_default_name">サークル</string>
+    <string name="misc_circle_encrypting">暗号化中…</string>
+    <string name="misc_circle_posting">投稿中…</string>
     <string name="misc_sign_in_again">もう一度サインイン</string>
     <string name="misc_session_expired_body">セッションの有効期限が切れました。前回の続きから再開するにはもう一度サインインしてください。下書きと送信待ちの投稿は安全に保存されています。</string>
 </resources>
