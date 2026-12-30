@@ -182,6 +182,10 @@ class BskyConversationViewModel
                             _uiState.value.replyTarget
                         }
 
+                    if (sessionState.items.isNotEmpty() || (!sessionState.isLoading && sessionState.initError == null)) {
+                        translationController.syncActiveMessages(activeTranslatableBskyTexts(sessionState.items))
+                    }
+
                     _uiState.update { current ->
                         current.copy(
                             conversationName = convo?.displayName(myDid) ?: current.conversationName,
@@ -785,3 +789,12 @@ internal class BlueskyMessageText(
         const val MAX_BYTES = 10_000
     }
 }
+
+private fun activeTranslatableBskyTexts(items: List<BlueskyMessage>): Map<String, String> =
+    buildMap {
+        for (message in items) {
+            if (!message.isDeleted && message.text.isNotBlank()) {
+                put(message.id, message.text)
+            }
+        }
+    }

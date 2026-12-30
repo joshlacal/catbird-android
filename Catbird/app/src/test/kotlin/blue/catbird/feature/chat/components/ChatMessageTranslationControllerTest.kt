@@ -242,4 +242,161 @@ class ChatMessageTranslationControllerTest {
                 controller.observe("msg-1").first(),
             )
         }
+
+    @Test
+    fun `syncActiveMessages invalidates changed text and removed messages while preserving unchanged`() =
+        runTest {
+            val service = createService()
+            val controller =
+                ChatMessageTranslationController(
+                    keyPrefix = "mls_dm",
+                    accountDid = "did:plc:alice",
+                    conversationId = "group-1",
+                    translationService = service,
+                    scope = this,
+                )
+
+            controller.syncActiveMessages(
+                mapOf(
+                    "msg-1" to "Original text",
+                    "msg-2" to "Unchanged text",
+                    "msg-3" to "Will be removed",
+                ),
+            )
+            controller.translate("msg-1", "Original text")
+            controller.translate("msg-2", "Unchanged text")
+            controller.translate("msg-3", "Will be removed")
+            advanceUntilIdle()
+
+            assertEquals(3, service.states.value.size)
+
+            // msg-1 changes text (same ID), msg-2 is unchanged, msg-3 leaves active messages.
+            controller.syncActiveMessages(
+                mapOf(
+                    "msg-1" to "Updated text",
+                    "msg-2" to "Unchanged text",
+                ),
+            )
+
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                controller.observe("msg-1").first(),
+            )
+            assertEquals(
+                TranslationService.TranslationState.Success("Unchanged text", "en"),
+                controller.observe("msg-2").first(),
+            )
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                controller.observe("msg-3").first(),
+            )
+            assertEquals(1, service.states.value.size)
+
+            // Stale text or removed message IDs are rejected by translate().
+            controller.translate("msg-1", "Original text")
+            controller.translate("msg-3", "Will be removed")
+            advanceUntilIdle()
+            assertEquals(1, service.states.value.size)
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                controller.observe("msg-1").first(),
+            )
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                controller.observe("msg-3").first(),
+            )
+        }
+
+    @Test
+    fun `delayed translation finishing after removal via syncActiveMessages does not repopulate state`() =
+        runTest {
+            val gate = CompletableDeferred<Pair<String, Float>?>()
+            val identifier =
+                mockk<LanguageIdentifierProvider> {
+                    coEvery { identifyLanguage(any()) } coAnswers {
+                        withContext(NonCancellable) { gate.await() }
+                    }
+                }
+            val service = createService(languageIdentifierProvider = identifier)
+            val controller =
+                ChatMessageTranslationController(
+                    keyPrefix = "mls_dm",
+                    accountDid = "did:plc:alice",
+                    conversationId = "group-1",
+                    translationService = service,
+                    scope = this,
+                )
+
+            controller.syncActiveMessages(mapOf("msg-1" to "Pending translation"))
+            controller.translate("msg-1", "Pending translation")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Loading,
+                controller.observe("msg-1").first(),
+            )
+
+            // Remove msg-1 while translation is still in flight.
+            controller.syncActiveMessages(emptyMap())
+            assertTrue("Removal must immediately clear in-flight entry", service.states.value.isEmpty())
+
+            // Delayed translation finishes after removal.
+            gate.complete("en" to 1.0f)
+            advanceUntilIdle()
+
+            assertTrue(
+                "Delayed translation after removal must not repopulate service",
+                service.states.value.isEmpty(),
+            )
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                controller.observe("msg-1").first(),
+            )
+        }
+
+    @Test
+    fun `late completion of invalidated translation does not clobber a newer translation for updated text`() =
+        runTest {
+            val firstGate = CompletableDeferred<Pair<String, Float>?>()
+            val identifier =
+                mockk<LanguageIdentifierProvider> {
+                    coEvery { identifyLanguage("Version 1") } coAnswers {
+                        withContext(NonCancellable) { firstGate.await() }
+                    }
+                    coEvery { identifyLanguage("Version 2") } returns ("en" to 1.0f)
+                }
+            val service = createService(languageIdentifierProvider = identifier)
+            val controller =
+                ChatMessageTranslationController(
+                    keyPrefix = "mls_dm",
+                    accountDid = "did:plc:alice",
+                    conversationId = "group-1",
+                    translationService = service,
+                    scope = this,
+                )
+
+            controller.syncActiveMessages(mapOf("msg-1" to "Version 1"))
+            controller.translate("msg-1", "Version 1")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Loading,
+                controller.observe("msg-1").first(),
+            )
+
+            // Text changes; v1 is invalidated and user immediately translates v2.
+            controller.syncActiveMessages(mapOf("msg-1" to "Version 2"))
+            controller.translate("msg-1", "Version 2")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Success("Version 2", "en"),
+                controller.observe("msg-1").first(),
+            )
+
+            // Now v1 finishes late — it must not overwrite or clear v2's Success state.
+            firstGate.complete("en" to 1.0f)
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Success("Version 2", "en"),
+                controller.observe("msg-1").first(),
+            )
+        }
 }

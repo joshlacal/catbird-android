@@ -139,6 +139,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -579,9 +580,14 @@ fun BskyConversationScreen(
                                 }
 
                             val uriHandler = LocalUriHandler.current
+                            val translatableText = message.text.takeIf { !message.isDeleted && it.isNotBlank() }
                             val translationFlow =
-                                remember(viewModel, message.id) {
-                                    viewModel.observeMessageTranslation(message.id)
+                                remember(viewModel, message.id, translatableText) {
+                                    if (translatableText != null) {
+                                        viewModel.observeMessageTranslation(message.id)
+                                    } else {
+                                        flowOf(TranslationService.TranslationState.Idle)
+                                    }
                                 }
                             MessageBubble(
                                 message = message,
@@ -593,7 +599,9 @@ fun BskyConversationScreen(
                                 repliedToSenderName = parentSenderName,
                                 translationFlow = translationFlow,
                                 onHideTranslation = { viewModel.clearMessageTranslation(message.id) },
-                                onRetryTranslation = { viewModel.translateMessage(message.id, message.text) },
+                                onRetryTranslation = {
+                                    translatableText?.let { text -> viewModel.translateMessage(message.id, text) }
+                                },
                                 onLongPress = { selectedMessageForActionsId = message.id },
                                 onRetrySend = { messageId -> viewModel.retryMessage(messageId) },
                                 onToggleReaction = { emoji -> viewModel.toggleReaction(message.id, emoji) },

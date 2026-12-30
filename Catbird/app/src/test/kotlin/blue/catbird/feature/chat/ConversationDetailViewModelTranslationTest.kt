@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.composer.LanguageIdentifierProvider
@@ -25,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -36,9 +38,11 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDetailViewModelTranslationTest {
@@ -117,6 +121,28 @@ class ConversationDetailViewModelTranslationTest {
             }
         return androidx.lifecycle.ViewModelProvider(store, factory)[ConversationDetailViewModel::class.java]
     }
+
+    private fun mlsMessageEntity(
+        id: String,
+        seq: Long = 1L,
+        text: String? = "Hola mundo",
+        plaintextExpired: Boolean = false,
+        statusLine: String? = null,
+    ): MessageEntity =
+        MessageEntity(
+            messageID = id,
+            currentUserDID = "did:plc:me",
+            conversationID = "group-9",
+            senderDID = "did:plc:other",
+            plaintext = text?.let { """{"version":1,"messageType":"text","text":"$it"}""" },
+            sentAt = Date(1_700_000_000_000L + seq * 1000L),
+            epoch = 1L,
+            sequenceNumber = seq,
+            isDelivered = true,
+            isSent = false,
+            plaintextExpired = plaintextExpired,
+            statusLine = statusLine,
+        )
 
     @Test
     fun `translateMessage delegates with account- and session-scoped mls_dm key and empty sourceLangHints`() =
@@ -234,5 +260,154 @@ class ConversationDetailViewModelTranslationTest {
                 secondVm.observeMessageTranslation("msg-123").first(),
             )
             secondStore.clear()
+        }
+
+    @Test
+    fun `translation is invalidated when MLS message expires with same ID and isSystem false`() =
+        runTest {
+            val entitiesFlow = MutableSharedFlow<List<MessageEntity>>(replay = 1)
+            every { mlsSdkManager.observeMessages("group-9") } returns entitiesFlow
+            val service = createRealService()
+            val vm = createViewModel(conversationId = "group-9", translationService = service)
+
+            val active = mlsMessageEntity(id = "msg-1", text = "Secret message")
+            entitiesFlow.tryEmit(listOf(active))
+            advanceUntilIdle()
+
+            vm.translateMessage("msg-1", "Secret message")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Success("Secret message", "en"),
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+
+            // Message expires while keeping the same ID and isSystem = false.
+            entitiesFlow.tryEmit(listOf(active.copy(plaintextExpired = true)))
+            advanceUntilIdle()
+
+            val expiredItem =
+                vm.uiState.value.messages
+                    .single()
+            assertFalse(expiredItem.isSystem)
+            assertTrue(expiredItem.isPlaintextUnavailable)
+            assertEquals("🔒 Message expired (forward secrecy)", expiredItem.text)
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+            assertTrue("Expired message translation must be evicted", service.states.value.isEmpty())
+
+            // Attempting to translate the expired placeholder text is ignored.
+            vm.translateMessage("msg-1", expiredItem.text)
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+            assertTrue(service.states.value.isEmpty())
+        }
+
+    @Test
+    fun `translation is invalidated when MLS message text changes with same ID or becomes unavailable`() =
+        runTest {
+            val entitiesFlow = MutableSharedFlow<List<MessageEntity>>(replay = 1)
+            every { mlsSdkManager.observeMessages("group-9") } returns entitiesFlow
+            val service = createRealService()
+            val vm = createViewModel(conversationId = "group-9", translationService = service)
+
+            val original = mlsMessageEntity(id = "msg-1", text = "Original body")
+            entitiesFlow.tryEmit(listOf(original))
+            advanceUntilIdle()
+
+            vm.translateMessage("msg-1", "Original body")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Success("Original body", "en"),
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+
+            // Same ID, updated text invalidates prior translation.
+            val updated = mlsMessageEntity(id = "msg-1", text = "Updated body")
+            entitiesFlow.tryEmit(listOf(updated))
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+            assertTrue(service.states.value.isEmpty())
+
+            // Translating the updated text works, then becoming unavailable (null plaintext) evicts it.
+            vm.translateMessage("msg-1", "Updated body")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Success("Updated body", "en"),
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+
+            entitiesFlow.tryEmit(listOf(mlsMessageEntity(id = "msg-1", text = null)))
+            advanceUntilIdle()
+            assertTrue(
+                vm.uiState.value.messages
+                    .single()
+                    .isPlaintextUnavailable,
+            )
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+            assertTrue(service.states.value.isEmpty())
+        }
+
+    @Test
+    fun `delayed translation finishing after MLS message removal does not repopulate state`() =
+        runTest {
+            val entitiesFlow = MutableSharedFlow<List<MessageEntity>>(replay = 1)
+            every { mlsSdkManager.observeMessages("group-9") } returns entitiesFlow
+            val gate = CompletableDeferred<Pair<String, Float>?>()
+            val identifier =
+                mockk<LanguageIdentifierProvider> {
+                    coEvery { identifyLanguage(any()) } coAnswers {
+                        withContext(NonCancellable) { gate.await() }
+                    }
+                }
+            val service = createRealService(languageIdentifierProvider = identifier)
+            val vm = createViewModel(conversationId = "group-9", translationService = service)
+
+            val message = mlsMessageEntity(id = "msg-1", text = "Ephemeral message")
+            entitiesFlow.tryEmit(listOf(message))
+            advanceUntilIdle()
+
+            vm.translateMessage("msg-1", "Ephemeral message")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Loading,
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+
+            // Message leaves the active messages list while translation is in flight.
+            entitiesFlow.tryEmit(emptyList())
+            advanceUntilIdle()
+            assertTrue(
+                vm.uiState.value.messages
+                    .isEmpty(),
+            )
+            assertTrue("Removing message must clear in-flight entry", service.states.value.isEmpty())
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-1").first(),
+            )
+
+            // Delayed translation finishes after removal.
+            gate.complete("en" to 1.0f)
+            advanceUntilIdle()
+
+            assertTrue(
+                "Delayed translation after removal must not repopulate service",
+                service.states.value.isEmpty(),
+            )
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-1").first(),
+            )
         }
 }

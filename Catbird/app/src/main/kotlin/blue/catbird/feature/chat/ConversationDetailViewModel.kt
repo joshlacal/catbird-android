@@ -84,6 +84,7 @@ data class ChatMessageItem(
         },
     val errorMessage: String? = null,
     val isSystem: Boolean = false,
+    val isPlaintextUnavailable: Boolean = false,
     val parsedMessage: ParsedMlsMessage = ParsedMlsMessage.PlainText(text),
     val replyTo: MLSReplyRef? = null,
 )
@@ -321,6 +322,15 @@ class ConversationDetailViewModel
                 }.flowOn(ioDispatcher)
                     .collect { (items, observedIds) ->
                         pruneReconciledPendingSends(observedIds)
+                        translationController.syncActiveMessages(
+                            buildMap {
+                                for (item in items) {
+                                    if (!item.isSystem && !item.isPlaintextUnavailable) {
+                                        mlsCopyableText(item.parsedMessage)?.let { text -> put(item.id, text) }
+                                    }
+                                }
+                            },
+                        )
                         _uiState.update { it.copy(messages = items, isLoading = false) }
                     }
             }
@@ -1406,6 +1416,7 @@ internal fun MessageEntity.toChatItem(
         deliveryStatus = status,
         errorMessage = error,
         isSystem = attributedStatus != null,
+        isPlaintextUnavailable = !hasPlaintext || isTombstone != 0 || deletedAt != null,
         parsedMessage = parsedPayload?.message ?: ParsedMlsMessage.PlainText(finalText),
         replyTo = parsedPayload?.replyTo,
     )

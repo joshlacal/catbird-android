@@ -12,6 +12,9 @@ import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.domain.model.BlueskyConvo
+import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.feature.composer.LanguageIdentifierProvider
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.services.translation.TranslationService
@@ -39,6 +42,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.Date
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BskyConversationViewModelTranslationTest {
@@ -240,5 +244,91 @@ class BskyConversationViewModelTranslationTest {
                 secondVm.observeMessageTranslation("msg-42").first(),
             )
             secondStore.clear()
+        }
+
+    private fun seedConversation(
+        convoId: String,
+        messages: List<BlueskyMessage>,
+    ) {
+        val me = BlueskyProfile(did = "did:plc:me", handle = "me.bsky.social", displayName = "Me", avatarUrl = null)
+        val other =
+            BlueskyProfile(
+                did = "did:plc:other",
+                handle = "other.bsky.social",
+                displayName = "Other",
+                avatarUrl = null,
+            )
+        fakeRepository.conversations =
+            listOf(
+                BlueskyConvo(
+                    id = convoId,
+                    rev = "1",
+                    members = listOf(me, other),
+                    muted = false,
+                    unreadCount = 0,
+                    status = "accepted",
+                    lastMessage = null,
+                ),
+            )
+        fakeRepository.messages = messages
+    }
+
+    @Test
+    fun `delayed translation finishing after Bluesky DM deletion does not repopulate state`() =
+        runTest {
+            val gate = CompletableDeferred<Pair<String, Float>?>()
+            val identifier =
+                mockk<LanguageIdentifierProvider> {
+                    coEvery { identifyLanguage(any()) } coAnswers {
+                        withContext(NonCancellable) { gate.await() }
+                    }
+                }
+            val service = createRealService(languageIdentifierProvider = identifier)
+            seedConversation(
+                convoId = "convo-7",
+                messages =
+                    listOf(
+                        BlueskyMessage(
+                            id = "msg-42",
+                            rev = "1",
+                            senderDid = "did:plc:other",
+                            text = "Bonjour",
+                            sentAt = Date(1_700_000_000_000L),
+                            isFromMe = false,
+                        ),
+                    ),
+            )
+
+            val vm = createViewModel(convoId = "convo-7", translationService = service)
+            advanceUntilIdle()
+
+            vm.translateMessage("msg-42", "Bonjour")
+            advanceUntilIdle()
+            assertEquals(
+                TranslationService.TranslationState.Loading,
+                vm.observeMessageTranslation("msg-42").first(),
+            )
+
+            // Deleting the message removes it from active messages while translation is in flight.
+            vm.deleteMessage("msg-42")
+            advanceUntilIdle()
+            assertTrue("Deleting message must clear in-flight entry", service.states.value.isEmpty())
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-42").first(),
+            )
+
+            // Delayed translation finishes after removal.
+            gate.complete("en" to 1.0f)
+            advanceUntilIdle()
+
+            assertTrue(
+                "Delayed translation after deletion must not repopulate service",
+                service.states.value.isEmpty(),
+            )
+            assertEquals(
+                TranslationService.TranslationState.Idle,
+                vm.observeMessageTranslation("msg-42").first(),
+            )
         }
 }

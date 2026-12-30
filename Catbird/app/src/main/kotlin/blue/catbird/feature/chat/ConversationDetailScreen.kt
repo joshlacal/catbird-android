@@ -176,6 +176,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -823,10 +824,19 @@ fun ConversationDetailScreen(
                                             }
                                     }
                                 }
-                            val translatableText = mlsCopyableText(message.parsedMessage)
+                            val translatableText =
+                                if (!message.isSystem && !message.isPlaintextUnavailable) {
+                                    mlsCopyableText(message.parsedMessage)
+                                } else {
+                                    null
+                                }
                             val translationFlow =
-                                remember(viewModel, message.id) {
-                                    viewModel.observeMessageTranslation(message.id)
+                                remember(viewModel, message.id, translatableText) {
+                                    if (translatableText != null) {
+                                        viewModel.observeMessageTranslation(message.id)
+                                    } else {
+                                        flowOf(TranslationService.TranslationState.Idle)
+                                    }
                                 }
                             MessageBubble(
                                 message = message,
@@ -990,7 +1000,12 @@ fun ConversationDetailScreen(
             onReply = { viewModel.setReplyTarget(msg.id) },
             onDeleteForSelf = null,
             onReport = null,
-            onTranslate = if (!msg.isSystem) ({ text -> viewModel.translateMessage(msg.id, text) }) else null,
+            onTranslate =
+                if (!msg.isSystem && !msg.isPlaintextUnavailable) {
+                    { text -> viewModel.translateMessage(msg.id, text) }
+                } else {
+                    null
+                },
         )
     }
 }
