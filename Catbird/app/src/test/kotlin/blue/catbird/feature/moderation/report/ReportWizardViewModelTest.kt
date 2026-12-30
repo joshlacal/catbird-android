@@ -429,4 +429,74 @@ class ReportWizardViewModelTest {
                 moderationRepository.createReport(any(), any(), any(), any(), any())
             }
         }
+
+    @Test
+    fun `convoMessage subject restricts eligible labelers to app labeler and auto-advances to step 4`() =
+        runTest {
+            val convoSubject =
+                ReportSubject.ConvoMessage(
+                    convoId = "convo-1",
+                    messageId = "msg-1",
+                    senderDid = "did:plc:sender",
+                )
+            viewModel.resetForSession(convoSubject)
+            viewModel.selectCategory("misleading")
+            viewModel.selectOption(ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONMISLEADINGSPAM)
+
+            val state = viewModel.state.value
+            assertEquals(4, state.step)
+            assertEquals(1, state.eligibleLabelers.size)
+            assertTrue(state.eligibleLabelers.first().isAppLabeler)
+            assertEquals(BSKY_MODERATION_DID, state.labeler?.did)
+        }
+
+    @Test
+    fun `submit failure stays on step 4 with inline error, preserves details, and succeeds on retry`() =
+        runTest {
+            val convoSubject =
+                ReportSubject.ConvoMessage(
+                    convoId = "convo-1",
+                    messageId = "msg-1",
+                    senderDid = "did:plc:sender",
+                )
+            coEvery {
+                moderationRepository.createReport(any(), any(), any(), any(), any())
+            } returns Result.failure(RuntimeException("Network timeout"))
+
+            viewModel.resetForSession(convoSubject)
+            viewModel.selectCategory("misleading")
+            viewModel.selectOption(ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONMISLEADINGSPAM)
+            viewModel.setDetails("Repeated unsolicited links")
+
+            viewModel.submit()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            val failedState = viewModel.state.value
+            assertEquals(4, failedState.step)
+            assertFalse(failedState.isSubmitting)
+            assertFalse(failedState.done)
+            assertNotNull(failedState.error)
+            assertEquals("Repeated unsolicited links", failedState.details)
+
+            coEvery {
+                moderationRepository.createReport(any(), any(), any(), any(), any())
+            } returns Result.success(Unit)
+
+            viewModel.submit()
+            testDispatcher.scheduler.advanceUntilIdle()
+
+            val succeededState = viewModel.state.value
+            assertTrue(succeededState.done)
+            assertFalse(succeededState.isSubmitting)
+            assertNull(succeededState.error)
+            coVerify(exactly = 2) {
+                moderationRepository.createReport(
+                    reasonType = ComAtprotoModerationDefsReasonType.TOOLS_OZONE_REPORT_DEFS_REASONMISLEADINGSPAM,
+                    subject = convoSubject,
+                    reason = "Repeated unsolicited links",
+                    labelerDid = null,
+                    modToolMeta = null,
+                )
+            }
+        }
 }

@@ -12,7 +12,6 @@ import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.chat.TypingIndicatorManager
 import blue.catbird.data.chat.TypingIndicatorState
 import blue.catbird.data.repository.BlueskyConversationRepository
-import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
@@ -74,7 +73,6 @@ class BskyConversationViewModel
     @Inject
     constructor(
         private val repository: BlueskyConversationRepository,
-        private val moderationRepository: ModerationRepository,
         private val profileRepository: ProfileRepository,
         private val postLookupRepository: PostLookupRepository,
         private val chatEventBus: ChatEventBus,
@@ -613,70 +611,14 @@ class BskyConversationViewModel
             }
         }
 
-        fun reportMessage(
-            messageId: String,
-            reasonType: String,
-            details: String?,
-        ) {
-            val msg = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
-            viewModelScope.launch {
-                moderationRepository
-                    .createReport(
-                        reasonType = reasonType,
-                        subject =
-                            ReportSubject.ChatMessage(
-                                did = msg.senderDid,
-                                convoId = convoId,
-                                messageId = messageId,
-                            ),
-                        reason = details,
-                    ).fold(
-                        onSuccess = {
-                            _uiState.update { it.copy(snackbarMessage = "Report submitted") }
-                        },
-                        onFailure = { err ->
-                            Timber.e(err, "Failed to report message $messageId")
-                            _uiState.update { it.copy(error = "Failed to submit report") }
-                        },
-                    )
-            }
-        }
-
-        fun reportConversation(
-            reasonType: String,
-            details: String?,
-        ) {
-            val lastOtherMessage = _uiState.value.messages.lastOrNull { !it.isFromMe && !it.isDeleted }
-            val otherDid = _uiState.value.otherMemberDid ?: return
-
-            val subject =
-                if (lastOtherMessage != null) {
-                    ReportSubject.ChatMessage(
-                        did = lastOtherMessage.senderDid,
-                        convoId = convoId,
-                        messageId = lastOtherMessage.id,
-                    )
-                } else {
-                    ReportSubject.Account(did = otherDid)
-                }
-
-            viewModelScope.launch {
-                moderationRepository
-                    .createReport(
-                        reasonType = reasonType,
-                        subject = subject,
-                        reason = details,
-                    ).fold(
-                        onSuccess = {
-                            _uiState.update { it.copy(snackbarMessage = "Report submitted") }
-                        },
-                        onFailure = { err ->
-                            Timber.e(err, "Failed to report conversation")
-                            _uiState.update { it.copy(error = "Failed to submit report") }
-                        },
-                    )
-            }
-        }
+        fun resolveConversationReportSubject(): ReportSubject.ConvoMessage? =
+            resolveConversationReportSubject(
+                convoId = convoId,
+                myDid = myDid,
+                messages = _uiState.value.messages,
+                otherMemberDid = _uiState.value.otherMemberDid,
+                members = _uiState.value.members,
+            )
 
         fun toggleMute() {
             val currentMuted = _uiState.value.isMuted
@@ -736,6 +678,10 @@ class BskyConversationViewModel
             _uiState.update { it.copy(snackbarMessage = null) }
         }
 
+        fun clearError() {
+            _uiState.update { it.copy(error = null) }
+        }
+
         override fun onCleared() {
             super.onCleared()
             clearMentionSuggestions()
@@ -760,3 +706,42 @@ internal class BlueskyMessageText(
         const val MAX_BYTES = 10_000
     }
 }
+
+internal fun resolveConversationReportSubject(
+    convoId: String,
+    myDid: String,
+    messages: List<BlueskyMessage>,
+    otherMemberDid: String?,
+    members: List<BlueskyProfile>,
+): ReportSubject.ConvoMessage? =
+    if (convoId.isBlank()) {
+        null
+    } else {
+        val latestOtherMessage =
+            messages.lastOrNull { msg ->
+                !msg.isFromMe &&
+                    msg.senderDid != myDid &&
+                    !msg.isDeleted &&
+                    !msg.isPending &&
+                    msg.id.isNotBlank() &&
+                    msg.senderDid.isNotBlank()
+            }
+        if (latestOtherMessage != null) {
+            ReportSubject.ConvoMessage(
+                convoId = convoId,
+                messageId = latestOtherMessage.id,
+                senderDid = latestOtherMessage.senderDid,
+            )
+        } else {
+            val fallbackDid =
+                otherMemberDid?.takeIf { it.isNotBlank() && it != myDid }
+                    ?: members.firstOrNull { it.did.isNotBlank() && it.did != myDid }?.did
+            fallbackDid?.let { did ->
+                ReportSubject.ConvoMessage(
+                    convoId = convoId,
+                    messageId = "",
+                    senderDid = did,
+                )
+            }
+        }
+    }

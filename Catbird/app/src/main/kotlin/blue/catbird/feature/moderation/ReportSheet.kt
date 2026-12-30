@@ -12,10 +12,12 @@ fun ReportSheet(
     subject: ReportSubject,
     onDismiss: () -> Unit,
     videoTimestampSeconds: Int? = null,
+    onReportSubmitted: (() -> Unit)? = null,
 ) {
     ReportWizardSheet(
         subject = subject,
         onDismiss = onDismiss,
-        videoTimestampSeconds = videoTimestampSeconds
+        videoTimestampSeconds = videoTimestampSeconds,
+        onReportSubmitted = onReportSubmitted,
     )
 }
