@@ -43,6 +43,11 @@ import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
 
+class PreferencesAccountChangedException(
+    val expectedDid: String,
+    val actualDid: String?,
+) : IllegalStateException("Active account changed during preferences update: expected=$expectedDid actual=$actualDid")
+
 @Singleton
 class PreferencesRepository
     @Inject
@@ -172,14 +177,26 @@ class PreferencesRepository
             }
         }
 
-        private suspend fun mutate(transform: (BskyPreferences) -> BskyPreferences): Result<Unit> =
+        private suspend fun mutate(
+            expectedDid: String? = null,
+            transform: (BskyPreferences) -> BskyPreferences,
+        ): Result<Unit> =
             writeMutex.withLock {
                 val currentDid =
                     (authRepository.authState.value as? AuthState.Authenticated)?.did
                         ?: return Result.failure(IllegalStateException("User is not authenticated"))
+                if (expectedDid != null && currentDid != expectedDid) {
+                    return Result.failure(
+                        PreferencesAccountChangedException(
+                            expectedDid = expectedDid,
+                            actualDid = currentDid,
+                        ),
+                    )
+                }
 
                 runCatching {
                     val freshRaw = fetchRemote().getOrThrow()
+                    ensureActiveAccountMatches(expectedDid)
                     val freshDomain = PreferencesMapper.fromUnion(freshRaw)
                     val updated = transform(freshDomain)
                     val updatedRaw = PreferencesMapper.toUnion(updated)
@@ -192,11 +209,23 @@ class PreferencesRepository
                         atProtoClient.app.bsky.actor
                             .putPreferences(input)
                     check(resp.responseCode in 200..299) { "putPreferences failed: ${resp.responseCode} ${resp.errorBody}" }
+                    ensureActiveAccountMatches(expectedDid)
                     publish(currentDid, updatedRaw, updated)
                 }.onFailure { e ->
                     Timber.e(e, "Preferences mutation failed")
                 }
             }
+
+        private fun ensureActiveAccountMatches(expectedDid: String?) {
+            if (expectedDid == null) return
+            val activeDid = (authRepository.authState.value as? AuthState.Authenticated)?.did
+            if (activeDid != expectedDid) {
+                throw PreferencesAccountChangedException(
+                    expectedDid = expectedDid,
+                    actualDid = activeDid,
+                )
+            }
+        }
 
         private suspend fun checkAndMigrateLegacyPrefs(
             did: String,
@@ -444,8 +473,11 @@ class PreferencesRepository
                 current.copy(verificationHideBadges = hide)
             }
 
-        suspend fun setInterests(tags: List<String>): Result<Unit> =
-            mutate { current ->
+        suspend fun setInterests(
+            tags: List<String>,
+            expectedDid: String? = null,
+        ): Result<Unit> =
+            mutate(expectedDid = expectedDid) { current ->
                 current.copy(interests = tags)
             }
 

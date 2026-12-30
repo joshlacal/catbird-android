@@ -2,6 +2,8 @@ package blue.catbird.feature.settings.prefs
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.InterestCatalog
 import blue.catbird.di.ApplicationScope
@@ -16,6 +18,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -26,30 +30,55 @@ data class InterestsSettingsUiState(
     val saving: Boolean = false,
 )
 
+private data class ScopedInterestsEdit(
+    val accountDid: String,
+    val tags: List<String>,
+)
+
 @HiltViewModel
 class InterestsSettingsViewModel
     @Inject
     constructor(
         private val preferencesRepository: PreferencesRepository,
+        private val authRepository: AuthRepository,
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
-        private val localInterestsOverride = MutableStateFlow<List<String>?>(null)
+        private val localInterestsOverride = MutableStateFlow<ScopedInterestsEdit?>(null)
         private val isSaving = MutableStateFlow(false)
 
         private val _toastEvents = MutableSharedFlow<String>(extraBufferCapacity = 1)
         val toastEvents: SharedFlow<String> = _toastEvents.asSharedFlow()
 
+        private var activeAccountDid: String? = currentAuthenticatedDid()
         private var debounceJob: Job? = null
-        private var pendingTagsToSave: List<String>? = null
-        private var lastCommittedInterests: List<String>? = null
+        private var pendingEdit: ScopedInterestsEdit? = null
+        private var lastCommittedEdit: ScopedInterestsEdit? = null
+        private var saveGeneration: Long = 0L
+
+        init {
+            viewModelScope.launch {
+                authRepository.authState
+                    .map { (it as? AuthState.Authenticated)?.did }
+                    .distinctUntilChanged()
+                    .collect { newDid ->
+                        if (newDid != activeAccountDid) {
+                            activeAccountDid = newDid
+                            discardStaleWorkForAccountChange()
+                        }
+                    }
+            }
+        }
 
         val uiState: StateFlow<InterestsSettingsUiState> =
             combine(
                 preferencesRepository.preferences,
+                authRepository.authState,
                 localInterestsOverride,
                 isSaving,
-            ) { prefs, override, saving ->
-                val activeList = (override ?: prefs.interests).distinct()
+            ) { prefs, authState, override, saving ->
+                val activeDid = (authState as? AuthState.Authenticated)?.did
+                val effectiveOverride = override?.takeIf { activeDid != null && it.accountDid == activeDid }?.tags
+                val activeList = (effectiveOverride ?: prefs.interests).distinct()
                 val activeSet = activeList.toCollection(linkedSetOf())
                 val legacy = activeList.filter { it !in InterestCatalog.CANONICAL_TAG_IDS }
                 InterestsSettingsUiState(
@@ -64,34 +93,53 @@ class InterestsSettingsViewModel
             )
 
         fun toggleInterest(tag: String) {
-            val current = (localInterestsOverride.value ?: preferencesRepository.preferences.value.interests).distinct()
-            if (localInterestsOverride.value == null) {
-                lastCommittedInterests = null
+            val currentDid = currentAuthenticatedDid() ?: return
+            if (currentDid != activeAccountDid) {
+                activeAccountDid = currentDid
+                discardStaleWorkForAccountChange()
             }
+
+            val currentOverride = localInterestsOverride.value?.takeIf { it.accountDid == currentDid }
+            if (currentOverride == null) {
+                lastCommittedEdit = null
+            }
+            val current = (currentOverride?.tags ?: preferencesRepository.preferences.value.interests).distinct()
             val updated =
                 if (tag in current) {
                     current.filterNot { it == tag }
                 } else {
                     current + tag
                 }
-            localInterestsOverride.value = updated
-            pendingTagsToSave = updated
+            val edit = ScopedInterestsEdit(accountDid = currentDid, tags = updated)
+            localInterestsOverride.value = edit
+            pendingEdit = edit
 
             debounceJob?.cancel()
             debounceJob =
                 viewModelScope.launch {
                     delay(SAVE_DEBOUNCE_MS)
-                    persistInterests(updated)
+                    if (pendingEdit == edit) {
+                        pendingEdit = null
+                    }
+                    persistInterests(edit)
                 }
         }
 
         fun flushPendingSave() {
-            val tags = pendingTagsToSave ?: return
-            pendingTagsToSave = null
+            val edit = pendingEdit ?: return
+            pendingEdit = null
             debounceJob?.cancel()
             debounceJob = null
+
+            if (currentAuthenticatedDid() != edit.accountDid) {
+                if (localInterestsOverride.value == edit) {
+                    localInterestsOverride.value = null
+                }
+                return
+            }
+
             applicationScope.launch {
-                preferencesRepository.setInterests(tags)
+                persistInterests(edit)
             }
         }
 
@@ -100,22 +148,56 @@ class InterestsSettingsViewModel
             super.onCleared()
         }
 
-        private suspend fun persistInterests(tags: List<String>) {
-            pendingTagsToSave = null
-            isSaving.value = true
-            val result = preferencesRepository.setInterests(tags)
+        private fun currentAuthenticatedDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
+
+        private fun discardStaleWorkForAccountChange() {
+            saveGeneration++
+            debounceJob?.cancel()
+            debounceJob = null
+            pendingEdit = null
+            localInterestsOverride.value = null
+            lastCommittedEdit = null
             isSaving.value = false
+        }
+
+        private suspend fun persistInterests(edit: ScopedInterestsEdit) {
+            if (currentAuthenticatedDid() != edit.accountDid) {
+                if (localInterestsOverride.value == edit) {
+                    localInterestsOverride.value = null
+                }
+                return
+            }
+
+            val generation = ++saveGeneration
+            isSaving.value = true
+            val result = preferencesRepository.setInterests(edit.tags, expectedDid = edit.accountDid)
+
+            if (currentAuthenticatedDid() != edit.accountDid || saveGeneration != generation) {
+                if (currentAuthenticatedDid() == edit.accountDid && result.isSuccess) {
+                    lastCommittedEdit = edit
+                }
+                return
+            }
+
+            isSaving.value = false
+            reconcileSaveResult(edit, result)
+        }
+
+        private fun reconcileSaveResult(
+            edit: ScopedInterestsEdit,
+            result: Result<Unit>,
+        ) {
             if (result.isSuccess) {
-                lastCommittedInterests = tags
-                if (localInterestsOverride.value == tags &&
+                lastCommittedEdit = edit
+                if (localInterestsOverride.value == edit &&
                     preferencesRepository.preferences.value.interests
-                        .distinct() == tags
+                        .distinct() == edit.tags
                 ) {
                     localInterestsOverride.value = null
                 }
             } else {
-                if (localInterestsOverride.value == tags) {
-                    localInterestsOverride.value = lastCommittedInterests
+                if (localInterestsOverride.value == edit) {
+                    localInterestsOverride.value = lastCommittedEdit?.takeIf { it.accountDid == edit.accountDid }
                 }
                 _toastEvents.tryEmit(SAVE_ERROR_MESSAGE)
             }

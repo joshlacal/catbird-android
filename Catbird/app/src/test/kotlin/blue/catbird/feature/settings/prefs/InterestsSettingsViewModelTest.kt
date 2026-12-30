@@ -1,5 +1,7 @@
 package blue.catbird.feature.settings.prefs
 
+import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.BskyPreferences
 import blue.catbird.data.prefs.model.FeedViewPrefs
@@ -10,6 +12,7 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +35,9 @@ import org.junit.Test
 class InterestsSettingsViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val preferencesRepository = mockk<PreferencesRepository>(relaxed = true)
+    private val authRepository = mockk<AuthRepository>(relaxed = true)
     private lateinit var preferencesFlow: MutableStateFlow<BskyPreferences>
+    private lateinit var authStateFlow: MutableStateFlow<AuthState>
 
     private fun createPreferences(interests: List<String> = emptyList()): BskyPreferences =
         BskyPreferences(
@@ -59,7 +64,9 @@ class InterestsSettingsViewModelTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         preferencesFlow = MutableStateFlow(createPreferences())
+        authStateFlow = MutableStateFlow(AuthState.Authenticated(ALICE_DID))
         every { preferencesRepository.preferences } returns preferencesFlow
+        every { authRepository.authState } returns authStateFlow
     }
 
     @After
@@ -72,7 +79,7 @@ class InterestsSettingsViewModelTest {
         runTest(testDispatcher) {
             preferencesFlow.value = createPreferences(interests = listOf("tech", "science", "music"))
 
-            val vm = InterestsSettingsViewModel(preferencesRepository, backgroundScope)
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
             backgroundScope.launch { vm.uiState.collect {} }
             advanceUntilIdle()
 
@@ -89,12 +96,12 @@ class InterestsSettingsViewModelTest {
     fun `toggle updates optimistic state immediately and debounces setInterests by 1500ms`() =
         runTest(testDispatcher) {
             preferencesFlow.value = createPreferences(interests = listOf("news"))
-            coEvery { preferencesRepository.setInterests(any()) } coAnswers {
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
                 preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
                 Result.success(Unit)
             }
 
-            val vm = InterestsSettingsViewModel(preferencesRepository, backgroundScope)
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
             backgroundScope.launch { vm.uiState.collect {} }
             runCurrent()
 
@@ -104,7 +111,7 @@ class InterestsSettingsViewModelTest {
 
             // Rapid second toggle before debounce window elapses should coalesce into a single save
             advanceTimeBy(1000L)
-            coVerify(exactly = 0) { preferencesRepository.setInterests(any()) }
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
 
             vm.toggleInterest("art")
             runCurrent()
@@ -112,11 +119,16 @@ class InterestsSettingsViewModelTest {
 
             advanceTimeBy(1499L)
             runCurrent()
-            coVerify(exactly = 0) { preferencesRepository.setInterests(any()) }
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
 
             advanceTimeBy(1L)
             advanceUntilIdle()
-            coVerify(exactly = 1) { preferencesRepository.setInterests(listOf("news", "tech", "art")) }
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(
+                    listOf("news", "tech", "art"),
+                    expectedDid = ALICE_DID,
+                )
+            }
             assertEquals(setOf("news", "tech", "art"), vm.uiState.value.selectedInterests)
         }
 
@@ -124,9 +136,10 @@ class InterestsSettingsViewModelTest {
     fun `failure rolls back optimistic state and emits toast event`() =
         runTest(testDispatcher) {
             preferencesFlow.value = createPreferences(interests = listOf("news"))
-            coEvery { preferencesRepository.setInterests(any()) } returns Result.failure(RuntimeException("network error"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } returns
+                Result.failure(RuntimeException("network error"))
 
-            val vm = InterestsSettingsViewModel(preferencesRepository, backgroundScope)
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
             val toasts = mutableListOf<String>()
             backgroundScope.launch { vm.uiState.collect {} }
             backgroundScope.launch { vm.toastEvents.collect { toasts.add(it) } }
@@ -147,12 +160,12 @@ class InterestsSettingsViewModelTest {
     fun `clearing all interests saves empty list`() =
         runTest(testDispatcher) {
             preferencesFlow.value = createPreferences(interests = listOf("books"))
-            coEvery { preferencesRepository.setInterests(any()) } coAnswers {
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
                 preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
                 Result.success(Unit)
             }
 
-            val vm = InterestsSettingsViewModel(preferencesRepository, backgroundScope)
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
             backgroundScope.launch { vm.uiState.collect {} }
             runCurrent()
 
@@ -166,7 +179,9 @@ class InterestsSettingsViewModelTest {
             advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { preferencesRepository.setInterests(emptyList()) }
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(emptyList(), expectedDid = ALICE_DID)
+            }
             assertTrue(
                 vm.uiState.value.selectedInterests
                     .isEmpty(),
@@ -177,12 +192,12 @@ class InterestsSettingsViewModelTest {
     fun `preserves unrecognized legacy tags when toggling canonical tags and allows removing them`() =
         runTest(testDispatcher) {
             preferencesFlow.value = createPreferences(interests = listOf("travel", "news"))
-            coEvery { preferencesRepository.setInterests(any()) } coAnswers {
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
                 preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
                 Result.success(Unit)
             }
 
-            val vm = InterestsSettingsViewModel(preferencesRepository, backgroundScope)
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
             backgroundScope.launch { vm.uiState.collect {} }
             runCurrent()
 
@@ -192,7 +207,12 @@ class InterestsSettingsViewModelTest {
             advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { preferencesRepository.setInterests(listOf("travel", "news", "tech")) }
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(
+                    listOf("travel", "news", "tech"),
+                    expectedDid = ALICE_DID,
+                )
+            }
             assertEquals(setOf("travel", "news", "tech"), vm.uiState.value.selectedInterests)
             assertEquals(listOf("travel"), vm.uiState.value.legacyInterests)
 
@@ -201,7 +221,12 @@ class InterestsSettingsViewModelTest {
             advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { preferencesRepository.setInterests(listOf("news", "tech")) }
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(
+                    listOf("news", "tech"),
+                    expectedDid = ALICE_DID,
+                )
+            }
             assertTrue(
                 vm.uiState.value.legacyInterests
                     .isEmpty(),
@@ -212,24 +237,216 @@ class InterestsSettingsViewModelTest {
     fun `flushPendingSave persists debounced changes immediately on fast navigation away`() =
         runTest(testDispatcher) {
             preferencesFlow.value = createPreferences(interests = listOf("music"))
-            coEvery { preferencesRepository.setInterests(any()) } returns Result.success(Unit)
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
+                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                Result.success(Unit)
+            }
 
-            val vm = InterestsSettingsViewModel(preferencesRepository, this)
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, this)
             backgroundScope.launch { vm.uiState.collect {} }
             runCurrent()
 
             vm.toggleInterest("dev")
             advanceTimeBy(200L)
-            coVerify(exactly = 0) { preferencesRepository.setInterests(any()) }
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
 
             vm.flushPendingSave()
             advanceUntilIdle()
 
-            coVerify(exactly = 1) { preferencesRepository.setInterests(listOf("music", "dev")) }
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(
+                    listOf("music", "dev"),
+                    expectedDid = ALICE_DID,
+                )
+            }
 
             // Subsequent flush is a no-op
             vm.flushPendingSave()
             advanceUntilIdle()
-            coVerify(exactly = 1) { preferencesRepository.setInterests(listOf("music", "dev")) }
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(
+                    listOf("music", "dev"),
+                    expectedDid = ALICE_DID,
+                )
+            }
         }
+
+    @Test
+    fun `account switch during pending debounce discards stale edit and does not write to new account`() =
+        runTest(testDispatcher) {
+            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } returns Result.success(Unit)
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+
+            vm.toggleInterest("tech")
+            runCurrent()
+            assertEquals(setOf("news", "tech"), vm.uiState.value.selectedInterests)
+
+            // Switch to Bob before the 1500ms debounce timer fires
+            advanceTimeBy(500L)
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            preferencesFlow.value = createPreferences(interests = listOf("art"))
+            runCurrent()
+
+            assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
+
+            // Advance well past the original debounce window
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
+        }
+
+    @Test
+    fun `account switch during queued disposal flush discards stale write before execution`() =
+        runTest(testDispatcher) {
+            preferencesFlow.value = createPreferences(interests = listOf("music"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } returns Result.success(Unit)
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, this)
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+
+            vm.toggleInterest("dev")
+            runCurrent()
+            assertEquals(setOf("music", "dev"), vm.uiState.value.selectedInterests)
+
+            // Queue app-scope flush (simulating disposal/back navigation), but do NOT run it yet
+            vm.flushPendingSave()
+
+            // Switch to Bob before the queued flush coroutine executes
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            preferencesFlow.value = createPreferences(interests = listOf("books"))
+
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertEquals(setOf("books"), vm.uiState.value.selectedInterests)
+            assertFalse(vm.uiState.value.saving)
+        }
+
+    @Test
+    fun `account switch during delayed completion ignores stale success and failure for new account`() =
+        runTest(testDispatcher) {
+            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            val inFlightSave = CompletableDeferred<Result<Unit>>()
+            coEvery {
+                preferencesRepository.setInterests(listOf("news", "tech"), expectedDid = ALICE_DID)
+            } coAnswers {
+                inFlightSave.await()
+            }
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
+            val toasts = mutableListOf<String>()
+            backgroundScope.launch { vm.uiState.collect {} }
+            backgroundScope.launch { vm.toastEvents.collect { toasts.add(it) } }
+            runCurrent()
+
+            vm.toggleInterest("tech")
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            runCurrent()
+            assertTrue(vm.uiState.value.saving)
+
+            // Switch to Bob while Alice's save is still suspended in flight
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            preferencesFlow.value = createPreferences(interests = listOf("science"))
+            runCurrent()
+
+            assertFalse(vm.uiState.value.saving)
+            assertEquals(setOf("science"), vm.uiState.value.selectedInterests)
+
+            // Complete Alice's delayed save with a failure; Bob's UI and toasts must remain unaffected
+            inFlightSave.complete(Result.failure(RuntimeException("stale network failure")))
+            advanceUntilIdle()
+
+            assertFalse(vm.uiState.value.saving)
+            assertEquals(setOf("science"), vm.uiState.value.selectedInterests)
+            assertTrue(toasts.isEmpty())
+        }
+
+    @Test
+    fun `account switch during delayed success completion does not overwrite new account state`() =
+        runTest(testDispatcher) {
+            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            val inFlightSave = CompletableDeferred<Result<Unit>>()
+            coEvery {
+                preferencesRepository.setInterests(listOf("news", "tech"), expectedDid = ALICE_DID)
+            } coAnswers {
+                inFlightSave.await()
+            }
+            coEvery {
+                preferencesRepository.setInterests(listOf("science", "art"), expectedDid = BOB_DID)
+            } coAnswers {
+                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                Result.success(Unit)
+            }
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+
+            vm.toggleInterest("tech")
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            runCurrent()
+            assertTrue(vm.uiState.value.saving)
+
+            // Switch to Bob and start a local edit for Bob while Alice's save is still in flight
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            preferencesFlow.value = createPreferences(interests = listOf("science"))
+            runCurrent()
+            vm.toggleInterest("art")
+            runCurrent()
+            assertEquals(setOf("science", "art"), vm.uiState.value.selectedInterests)
+
+            // Complete Alice's delayed save with success; Bob's optimistic edit must remain intact
+            inFlightSave.complete(Result.success(Unit))
+            runCurrent()
+            assertEquals(setOf("science", "art"), vm.uiState.value.selectedInterests)
+
+            // Bob's debounce completes cleanly with Bob's DID
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("science", "art"), expectedDid = BOB_DID)
+            }
+            assertEquals(setOf("science", "art"), vm.uiState.value.selectedInterests)
+        }
+
+    @Test
+    fun `failed flushPendingSave reconciles optimistic UI state and emits error toast`() =
+        runTest(testDispatcher) {
+            preferencesFlow.value = createPreferences(interests = listOf("music"))
+            coEvery {
+                preferencesRepository.setInterests(listOf("music", "dev"), expectedDid = ALICE_DID)
+            } returns Result.failure(RuntimeException("flush network error"))
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, this)
+            val toasts = mutableListOf<String>()
+            backgroundScope.launch { vm.uiState.collect {} }
+            backgroundScope.launch { vm.toastEvents.collect { toasts.add(it) } }
+            runCurrent()
+
+            vm.toggleInterest("dev")
+            runCurrent()
+            assertEquals(setOf("music", "dev"), vm.uiState.value.selectedInterests)
+
+            vm.flushPendingSave()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("music", "dev"), expectedDid = ALICE_DID)
+            }
+            assertFalse(vm.uiState.value.saving)
+            assertEquals(setOf("music"), vm.uiState.value.selectedInterests)
+            assertEquals(listOf(InterestsSettingsViewModel.SAVE_ERROR_MESSAGE), toasts)
+        }
+
+    companion object {
+        private const val ALICE_DID = "did:plc:alice"
+        private const val BOB_DID = "did:plc:bob"
+    }
 }
