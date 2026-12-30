@@ -204,7 +204,7 @@
     <string name="settings_detail_enable_camera">Activar cámara</string>
     <string name="settings_detail_scan_qr_from_photo">Escanear QR desde foto</string>
     <string name="settings_detail_or_paste_pairing_link">O pega el enlace de vinculación</string>
-    <string name="settings_detail_pairing_link_placeholder">catbird://pair?id=…</string>
+    <string name="settings_detail_pairing_link_placeholder">Pega el enlace de vinculación</string>
     <string name="settings_detail_close_scanner">Cerrar escáner</string>
     <string name="settings_detail_you_will_be_signed_out_of">Se cerrará sesión en todas tus cuentas de este dispositivo.</string>
     <string name="settings_detail_sign_out_all">Cerrar todas las sesiones</string>
