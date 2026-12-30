@@ -189,6 +189,9 @@ class PreferencesRepository
             raw: List<AppBskyActorDefsPreferencesPreferencesUnion>,
             decoded: BskyPreferences,
         ) {
+            if (currentAuthenticatedDid() != did) {
+                return
+            }
             val parsed = withLocalThreadView(did, decoded)
             _preferences.value = parsed
             _preferencesSnapshot.value = AccountPreferencesSnapshot(accountDid = did, preferences = parsed)
