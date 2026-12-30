@@ -22,6 +22,7 @@
     <string name="feed_translated_from">%1$s から翻訳</string>
     <string name="feed_hide_translation">翻訳を非表示</string>
     <string name="feed_translation_failed">翻訳に失敗しました</string>
+    <string name="feed_try_google_translate">Google 翻訳を試す</string>
     <string name="feed_leaving_catbird">Catbird から移動します</string>
     <string name="feed_this_link_leads_to_an_external">このリンクは外部ウェブサイトへ移動します:\n\n%1$s\n\n移動先が信頼できることを確認してから続行してください。</string>
     <string name="feed_visit_site">サイトを開く</string>
@@ -50,6 +51,14 @@
     <string name="feed_reposted_by">%1$s がリポスト</string>
     <string name="feed_open_on_appmosphe_re">appmosphe.re で開く</string>
     <string name="feed_share_post">投稿を共有</string>
+    <string name="share_sheet_title_profile">プロフィールを共有</string>
+    <string name="share_sheet_title_feed">フィードを共有</string>
+    <string name="share_choose_conversation">会話を選択…</string>
+    <string name="share_copy_link_post">投稿のリンクをコピー</string>
+    <string name="share_copy_link_profile">プロフィールのリンクをコピー</string>
+    <string name="share_copy_link_feed">フィードのリンクをコピー</string>
+    <string name="share_copy_link_list">リストのリンクをコピー</string>
+    <string name="share_copied_link_toast">リンクをクリップボードにコピーしました</string>
     <string name="feed_this_post_is_only_visible_to">この投稿はサインイン済みのユーザーにのみ表示されます。</string>
     <string name="feed_send_via_chat">チャットで送信</string>
     <string name="feed_follows_you">フォローされています</string>

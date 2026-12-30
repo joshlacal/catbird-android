@@ -236,6 +236,25 @@ class FeedVideoEmbedRecompositionTest {
         composeTestRule.mainClock.advanceTimeBy(2_000)
         composeTestRule.waitForIdle()
         assertEquals(readsAfterTimelineChange, positionReads)
+
+        // Media3 can also move the position internally or skip silence while playback is paused.
+        fun checkDiscontinuity(
+            @Player.DiscontinuityReason reason: Int,
+            label: String,
+        ) {
+            val readsBefore = positionReads
+            positionMs += 1_000L
+            composeTestRule.runOnUiThread {
+                listeners.toList().forEach { it.onPositionDiscontinuity(oldPosition, newPosition, reason) }
+            }
+            composeTestRule.mainClock.advanceTimeBy(1_000)
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithText(label).assertIsDisplayed()
+            assertEquals(readsBefore + 1, positionReads)
+            assertEquals(rootCountAfterPause, counts[key])
+        }
+        checkDiscontinuity(Player.DISCONTINUITY_REASON_INTERNAL, "-0:07")
+        checkDiscontinuity(Player.DISCONTINUITY_REASON_SILENCE_SKIP, "-0:06")
         coordinator.release()
     }
 

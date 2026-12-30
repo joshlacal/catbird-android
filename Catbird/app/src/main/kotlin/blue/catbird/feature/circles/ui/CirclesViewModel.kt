@@ -11,6 +11,7 @@ import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.circles.data.CircleAccessRequiredException
 import blue.catbird.feature.circles.data.CircleAvailability
+import blue.catbird.feature.circles.data.CircleEligibilityStatus
 import blue.catbird.feature.circles.data.CircleImage
 import blue.catbird.feature.circles.data.CircleInfo
 import blue.catbird.feature.circles.data.CircleMemberProfile
@@ -24,13 +25,13 @@ import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.core.types.SpaceRef
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,8 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -54,6 +57,7 @@ internal data class CirclesState(
     val members: List<CircleMemberProfile> = emptyList(),
     val candidateResults: List<CircleMemberProfile> = emptyList(),
     val searchingCandidates: Boolean = false,
+    val verifyingCandidateDids: Set<String> = emptySet(),
     val loading: Boolean = true,
     val failed: Boolean = false,
     val availability: CircleAvailability? = null,
@@ -106,9 +110,15 @@ internal class CirclesViewModel
         internal val mutableState = MutableStateFlow(CirclesState(activeSpace = space, activePostUri = uri))
         val state = mutableState.asStateFlow()
         internal var request: Job? = null
-        private var searchJob: Job? = null
+        internal var searchJob: Job? = null
+        internal var searchGeneration: Long = 0L
+        internal val verifyJobs = mutableMapOf<String, Job>()
+        private var lastAccountDid: String? = null
         internal val writes = SupervisorJob(viewModelScope.coroutineContext[Job])
         internal val fetchedCursors = mutableSetOf<String>()
+        val verifyCandidate: (CircleMemberProfile, (CircleMemberProfile) -> Unit) -> Unit = { candidate, onVerified ->
+            CircleCandidateSearchOps.verifyCandidate(this, candidate, onVerified)
+        }
 
         init {
             viewModelScope.launch {
@@ -126,9 +136,19 @@ internal class CirclesViewModel
 
         fun refresh() {
             request?.cancel()
+            searchJob?.cancel()
+            searchGeneration += 1L
+            verifyJobs.values.forEach { it.cancel() }
+            verifyJobs.clear()
             writes.cancelChildren()
             fetchedCursors.clear()
+            runCatching { repository.invalidateCapabilities() }
             val did = (auth.authState.value as? AuthState.Authenticated)?.did
+            val canonicalDid = did?.let { MlsSdkManager.stripDidFragment(it) }
+            if (lastAccountDid != null && lastAccountDid != canonicalDid) {
+                writeRepository?.caches?.clear()
+            }
+            lastAccountDid = canonicalDid
             val mlsReady = did != null && mlsSdkManager?.activeCircleClient(did) != null
             mutableState.value =
                 CirclesState(
@@ -191,27 +211,9 @@ internal class CirclesViewModel
         fun searchCandidates(
             query: String,
             excludedDids: Set<String> = emptySet(),
+            requireEncrypted: Boolean = true,
         ) {
-            val writer = writeRepository
-            val did = state.value.ownerDid
-            if (writer == null || did == null) return
-            searchJob?.cancel()
-            if (query.isBlank()) {
-                mutableState.update { it.copy(candidateResults = emptyList(), searchingCandidates = false) }
-            } else {
-                searchJob =
-                    viewModelScope.launch {
-                        mutableState.update { it.copy(searchingCandidates = true) }
-                        val raw = runCatching { writer.searchCandidates(did, query, excludedDids) }.getOrDefault(emptyList())
-                        val checked =
-                            coroutineScope {
-                                raw.map { candidate -> async { writer.checkPeerEligibility(did, candidate) } }.awaitAll()
-                            }
-                        if (CircleViewModelOps.isCurrent(this@CirclesViewModel, did)) {
-                            mutableState.update { it.copy(candidateResults = checked, searchingCandidates = false) }
-                        }
-                    }
-            }
+            CircleCandidateSearchOps.launchCandidateSearch(this, query, excludedDids, requireEncrypted)
         }
 
         fun createCircle(
@@ -359,6 +361,155 @@ internal class CirclesViewModel
             return bitmap
         }
     }
+
+private object CircleCandidateSearchOps {
+    private const val SEARCH_DEBOUNCE_MS = 300L
+    private const val MAX_CONCURRENT_ELIGIBILITY_CHECKS = 4
+
+    private fun isCurrentSearch(
+        vm: CirclesViewModel,
+        generation: Long,
+        did: String,
+    ): Boolean = vm.searchGeneration == generation && CircleViewModelOps.isCurrent(vm, did)
+
+    fun launchCandidateSearch(
+        vm: CirclesViewModel,
+        query: String,
+        excludedDids: Set<String>,
+        requireEncrypted: Boolean,
+    ) {
+        val writer = vm.writeRepository
+        val did = vm.state.value.ownerDid
+        if (writer == null || did == null) return
+        vm.searchJob?.cancel()
+        val generation = ++vm.searchGeneration
+        if (query.isBlank()) {
+            vm.mutableState.update {
+                it.copy(candidateResults = emptyList(), searchingCandidates = false, verifyingCandidateDids = emptySet())
+            }
+        } else {
+            vm.searchJob =
+                vm.viewModelScope.launch {
+                    delay(SEARCH_DEBOUNCE_MS)
+                    currentCoroutineContext().ensureActive()
+                    if (!isCurrentSearch(vm, generation, did)) return@launch
+                    vm.mutableState.update { it.copy(searchingCandidates = true) }
+                    val raw =
+                        runCatching { writer.searchCandidates(did, query, excludedDids) }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrDefault(emptyList())
+                    currentCoroutineContext().ensureActive()
+                    if (!isCurrentSearch(vm, generation, did)) return@launch
+                    if (!requireEncrypted) {
+                        vm.mutableState.update { it.copy(candidateResults = raw, searchingCandidates = false) }
+                    } else {
+                        val pending =
+                            raw.map {
+                                it.copy(eligibilityStatus = CircleEligibilityStatus.Checking, eligibilityNote = null)
+                            }
+                        vm.mutableState.update { it.copy(candidateResults = pending, searchingCandidates = false) }
+                        runBoundedEligibilityChecks(vm, writer, did, generation, pending)
+                    }
+                }
+        }
+    }
+
+    private suspend fun runBoundedEligibilityChecks(
+        vm: CirclesViewModel,
+        writer: CircleWriteRepository,
+        did: String,
+        generation: Long,
+        candidates: List<CircleMemberProfile>,
+    ) {
+        val semaphore = Semaphore(MAX_CONCURRENT_ELIGIBILITY_CHECKS)
+        coroutineScope {
+            candidates.forEach { candidate ->
+                launch {
+                    semaphore.withPermit {
+                        currentCoroutineContext().ensureActive()
+                        val checked =
+                            runCatching { writer.checkPeerEligibility(did, candidate, verifyKeyWrap = false) }
+                                .onFailure { if (it is CancellationException) throw it }
+                                .getOrElse {
+                                    candidate.copy(
+                                        hasChatDevice = false,
+                                        hasLabyrinthKeys = false,
+                                        eligibilityNote = "Could not verify encrypted keys on their server.",
+                                        eligibilityStatus = CircleEligibilityStatus.Ineligible,
+                                    )
+                                }
+                        currentCoroutineContext().ensureActive()
+                        if (isCurrentSearch(vm, generation, did)) {
+                            vm.mutableState.update { cur ->
+                                cur.copy(
+                                    candidateResults =
+                                        cur.candidateResults.map { existing ->
+                                            if (existing.did == checked.did) checked else existing
+                                        },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun verifyCandidate(
+        vm: CirclesViewModel,
+        candidate: CircleMemberProfile,
+        onVerified: (CircleMemberProfile) -> Unit,
+    ) {
+        val writer = vm.writeRepository
+        val did = vm.state.value.ownerDid
+        if (writer == null || did == null) return
+        val canVerify = candidate.isEncryptedSelectable && candidate.did !in vm.state.value.verifyingCandidateDids
+        if (!canVerify) return
+        val generation = vm.searchGeneration
+        vm.verifyJobs.remove(candidate.did)?.cancel()
+        vm.mutableState.update { it.copy(verifyingCandidateDids = it.verifyingCandidateDids + candidate.did) }
+        val job =
+            vm.viewModelScope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    currentCoroutineContext().ensureActive()
+                    val verified =
+                        runCatching { writer.checkPeerEligibility(did, candidate, verifyKeyWrap = true) }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrElse {
+                                candidate.copy(
+                                    eligibilityStatus = CircleEligibilityStatus.Ineligible,
+                                    eligibilityNote = "Could not verify encrypted keys on their server.",
+                                )
+                            }
+                    currentCoroutineContext().ensureActive()
+                    if (isCurrentSearch(vm, generation, did)) {
+                        vm.mutableState.update { cur ->
+                            cur.copy(
+                                verifyingCandidateDids = cur.verifyingCandidateDids - candidate.did,
+                                candidateResults =
+                                    cur.candidateResults.map { existing ->
+                                        if (existing.did == verified.did) verified else existing
+                                    },
+                            )
+                        }
+                        if (verified.isEncryptedEligible) {
+                            onVerified(verified)
+                        }
+                    }
+                } finally {
+                    val currentJob = currentCoroutineContext()[Job]
+                    if (vm.verifyJobs[candidate.did] === currentJob) {
+                        vm.verifyJobs.remove(candidate.did)
+                        vm.mutableState.update { cur ->
+                            cur.copy(verifyingCandidateDids = cur.verifyingCandidateDids - candidate.did)
+                        }
+                    }
+                }
+            }
+        vm.verifyJobs[candidate.did] = job
+        job.start()
+    }
+}
 
 private object CircleViewModelOps {
     fun isCurrent(
