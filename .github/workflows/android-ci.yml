@@ -636,8 +636,9 @@ jobs:
             android/Catbird/app/build/outputs/mapping/release/mapping.txt
             android/Catbird/app/build/outputs/mapping/release/missing_rules.txt
             android/Catbird/app/build/outputs/mapping/release/configuration.txt
-            android/Catbird/app/build/reports/lint-results-*.html
-            android/Catbird/app/build/reports/lint-results-*.xml
+            android/Catbird/app/build/intermediates/lint_vital_intermediate_text_report/release/lintVitalReportRelease/lint-results-release.txt
+            android/Catbird/app/build/reports/lint-results-release.html
+            android/Catbird/app/build/reports/lint-results-release.xml
           if-no-files-found: warn
 
       - name: Clean up ephemeral keystore
