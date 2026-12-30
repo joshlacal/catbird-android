@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
@@ -33,6 +34,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -396,9 +398,11 @@ class ConversationScreenPlumbingTest {
             )
         var observedOrder: List<String> = emptyList()
         var observedBubbleWidth: Dp? = null
+        lateinit var density: Density
 
         composeRule.setContent {
             MaterialTheme {
+                density = LocalDensity.current
                 Box(modifier = Modifier.width(300.dp).height(300.dp)) {
                     ConversationLoadingViewport(
                         isLoading = isLoading,
@@ -425,7 +429,35 @@ class ConversationScreenPlumbingTest {
 
         composeRule.onNodeWithText("Loaded: newest").assertIsDisplayed()
         assertEquals(listOf("newest", "middle", "oldest"), observedOrder)
-        assertEquals(calculateChatBubbleMaxWidth(300.dp), observedBubbleWidth)
+        val expectedContainerWidth = with(density) { 300.dp.roundToPx().toDp() }
+        assertEquals(calculateChatBubbleMaxWidth(expectedContainerWidth), observedBubbleWidth)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-420dpi")
+    fun loadingViewport_derivesPixelRoundedBubbleWidthAtFractionalDensity() {
+        var observedBubbleWidth: Dp? = null
+        lateinit var density: Density
+
+        composeRule.setContent {
+            MaterialTheme {
+                density = LocalDensity.current
+                Box(modifier = Modifier.width(300.dp).height(300.dp)) {
+                    ConversationLoadingViewport(
+                        isLoading = false,
+                        messages = listOf(FakeMessage("m1", 1_000L)),
+                        contentPadding = PaddingValues(0.dp),
+                    ) { _, maxBubbleWidth ->
+                        observedBubbleWidth = maxBubbleWidth
+                        Text("Loaded")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val expectedContainerWidth = with(density) { 300.dp.roundToPx().toDp() }
+        assertEquals(calculateChatBubbleMaxWidth(expectedContainerWidth), observedBubbleWidth)
     }
 
     private class SharedComposerHarness {

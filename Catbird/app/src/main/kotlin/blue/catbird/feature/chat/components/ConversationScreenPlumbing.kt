@@ -365,6 +365,7 @@ internal fun ConversationTopAppBar(
     memberCount: Int,
     showBackButton: Boolean,
     onBack: () -> Unit,
+    modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     titleLeadingIcon: (@Composable () -> Unit)? = null,
     overflowMenuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
@@ -372,6 +373,7 @@ internal fun ConversationTopAppBar(
     var showOverflow by rememberSaveable { mutableStateOf(false) }
 
     TopAppBar(
+        modifier = modifier,
         windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
         title = {
             val titleColumn: @Composable () -> Unit = {
