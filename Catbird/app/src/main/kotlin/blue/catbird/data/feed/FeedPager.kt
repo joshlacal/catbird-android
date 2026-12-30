@@ -371,12 +371,12 @@ class FeedPager(
         if (descriptor is FeedDescriptor.Feedgen && descriptor.uri in FeedConstants.KNOWN_SHUTDOWN_FEEDS) {
             stageBRows.add(FeedRow.ShutdownNotice(descriptor.uri, "shutdown-notice-${descriptor.uri}"))
         }
-
-        if (isHomeOrDiscover()) {
+        if (descriptor is FeedDescriptor.Following) {
             stageBRows.add(FeedRow.InterstitialSlot(0, InterstitialKind.PROGRESS_GUIDE, "interstitial-progress-guide"))
+        }
+        if (isHomeOrDiscover()) {
             stageBRows.add(FeedRow.InterstitialSlot(0, InterstitialKind.COMPOSER_PROMPT, "interstitial-composer-prompt"))
         }
-
         appendSlicesToStageBLocked(stageABaseSlices, hiddenDids, hiddenFromShowLess)
 
         if (loadMoreError) {

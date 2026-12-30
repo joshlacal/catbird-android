@@ -16,8 +16,10 @@ import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertArrayEquals
@@ -26,6 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
 
 class CircleReadRepositoryTest {
     private val owner = "did:plc:ownerfixturecirclesaaaaa"
@@ -340,5 +343,66 @@ class CircleReadRepositoryTest {
             assertEquals(CircleAvailability.Unsupported, resolved.availability)
             assertEquals(resolved, repo.cachedCapabilities(owner))
             assertEquals(resolved, repo.observeCapabilities(owner).first())
+        }
+
+    @Test
+    fun sharedKeysAndAuthorsDeduplicateInFlightRequestsAndDecryptConcurrently() =
+        runTest {
+            val native = mockk<CatbirdMlsClient>()
+            every { mls.activeCircleClient(owner) } returns native
+            every { moderation.moderatePost(any()) } returns ModerationDecision(emptyList(), false)
+            val authorB = "did:plc:peerfixturecirclesbbbbbb"
+            val envV3 = fixture("rust_circle_post_record")
+            val envV4 = envV3.replace("\"keyVersion\": 3", "\"keyVersion\": 4")
+            val wrapV3 = fixture("rust_circle_key_record")
+            val wrapV4 = wrapV3.replace("\"keyVersion\": 3", "\"keyVersion\": 4")
+            val epoch = CircleRawJson.parse(fixture("rust_author_mailbox_keys").encodeToByteArray())
+            val (getKeysCalls, pdsCalls, mailboxCalls) = listOf(AtomicInteger(0), AtomicInteger(0), AtomicInteger(0))
+            coEvery { transport.authorPds(any()) } coAnswers {
+                pdsCalls.incrementAndGet()
+                delay(100)
+                if (firstArg<String>() == owner) "https://a.example.com".toHttpUrl() else "https://b.example.com".toHttpUrl()
+            }
+            coEvery { transport.mailboxRecord(any(), any(), "self") } coAnswers {
+                mailboxCalls.incrementAndGet()
+                delay(100)
+                epoch
+            }
+            val (key3, key4) = ByteArray(32) { 33 } to ByteArray(32) { 44 }
+            every { native.circleKeyOpen(wrapV3, space, owner) } returns CircleKeyOpenResult(key3, circleId, 3uL)
+            every { native.circleKeyOpen(wrapV4, space, owner) } returns CircleKeyOpenResult(key4, circleId, 4uL)
+            every { native.circlePostOpen(any()) } returns fixture("swift_circle_post_payload")
+            val specs =
+                listOf(
+                    Triple("at://$owner/blue.catbird.circle.post/3l7post2222aa", owner, envV3),
+                    Triple("at://$owner/blue.catbird.circle.post/3l7post2222ab", owner, envV3),
+                    Triple("at://$authorB/blue.catbird.circle.post/3l7post2222ac", authorB, envV4),
+                    Triple("at://$authorB/blue.catbird.circle.post/3l7post2222ad", authorB, envV4),
+                )
+            val feedItems =
+                specs.joinToString(",") { (uri, did, rec) ->
+                    """{"circle":$summary,"post":{"${'$'}type":"blue.catbird.circle.defs#encryptedPostView","uri":"$uri",""" +
+                        """"cid":"bafyreicid","author":{"did":"$did","handle":"h.example"},"record":$rec,"indexedAt":"2026-11-07T12:00:00.000Z"}}"""
+                }
+            every { transport.bind(owner) } returns
+                CircleBoundSession(owner, {}) { endpoint, params ->
+                    if (endpoint == "blue.catbird.circle.getFeed") {
+                        CircleHttpResult(200, """{"feed":[$feedItems]}""".encodeToByteArray())
+                    } else {
+                        getKeysCalls.incrementAndGet()
+                        delay(100)
+                        val (ver, rec) = if (params["sinceVersion"] == "2") 3 to wrapV3 else 4 to wrapV4
+                        CircleHttpResult(200, """{"keys":[{"keyVersion":$ver,"record":$rec}]}""".encodeToByteArray())
+                    }
+                }
+            val repo = CircleReadRepository(transport, mls, moderation, StandardTestDispatcher(testScheduler))
+            val start = currentTime
+            val page = repo.feed(owner, space)
+            val elapsed = currentTime - start
+            assertEquals(specs.map { it.first }, page.items.map { it.uri })
+            assertEquals(listOf(2, 2, 2), listOf(getKeysCalls.get(), pdsCalls.get(), mailboxCalls.get()))
+            assertTrue("Expected concurrent decryption (<= 250ms), took ${elapsed}ms", elapsed <= 250L)
+            assertArrayEquals(ByteArray(32), key3)
+            assertArrayEquals(ByteArray(32), key4)
         }
 }

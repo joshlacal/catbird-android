@@ -587,35 +587,47 @@ jobs:
         with:
           gradle-home-cache-cleanup: true
 
-      - name: Ensure debug keystore exists for local-signing R8 smoke
+      - name: Generate ephemeral release verification keystore
         run: |
           set -euo pipefail
-          if [[ ! -f "$HOME/.android/debug.keystore" ]]; then
-            mkdir -p "$HOME/.android"
-            keytool -genkeypair -noprompt \
-              -keystore "$HOME/.android/debug.keystore" \
-              -storepass android \
-              -keypass android \
-              -alias androiddebugkey \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
-          fi
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-release-verify.keystore"
+          VERIFY_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$VERIFY_PASSWORD"
+          keytool -genkeypair -noprompt \
+            -storetype PKCS12 \
+            -keystore "$KEYSTORE_PATH" \
+            -storepass "$VERIFY_PASSWORD" \
+            -keypass "$VERIFY_PASSWORD" \
+            -alias catbird-release-verify \
+            -keyalg RSA -keysize 3072 -validity 2 \
+            -dname "CN=Catbird Android CI VERIFY - NOT FOR DISTRIBUTION"
+          chmod 600 "$KEYSTORE_PATH"
+          {
+            echo "CATBIRD_RELEASE_STORE_FILE=$KEYSTORE_PATH"
+            echo "CATBIRD_RELEASE_STORE_PASSWORD=$VERIFY_PASSWORD"
+            echo "CATBIRD_RELEASE_KEY_ALIAS=catbird-release-verify"
+            echo "CATBIRD_RELEASE_KEY_PASSWORD=$VERIFY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
-      - name: Verify pins, JNI bundle, and assemble R8-minified release APK
+      - name: Verify pins, JNI bundle, assemble R8-minified release APK & run vital lint
         working-directory: android/Catbird
+        env:
+          CATBIRD_REQUIRE_RELEASE_SIGNING: "true"
         run: |
+          set -euo pipefail
           ./gradlew --no-daemon \
             -PcatbirdStrictSiblingPins=true \
             -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
             -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
             -PpetrelKotlinDir="${{ github.workspace }}/Petrel/kotlin" \
             -PpetrelCatbirdKotlinDir="${{ github.workspace }}/PetrelCatbird/kotlin" \
-            -PcatbirdAllowDebugReleaseSigning=true \
+            -PcatbirdRequireReleaseSigning=true \
             :verifySiblingPins \
             :mlsffi:verifyMlsJniBundle \
-            :app:assembleRelease
+            :app:assembleRelease \
+            :app:lintVitalRelease
 
-      - name: Upload R8 mapping and diagnostics
+      - name: Upload R8 mapping, diagnostics, and release vital lint reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -624,7 +636,19 @@ jobs:
             android/Catbird/app/build/outputs/mapping/release/mapping.txt
             android/Catbird/app/build/outputs/mapping/release/missing_rules.txt
             android/Catbird/app/build/outputs/mapping/release/configuration.txt
+            android/Catbird/app/build/intermediates/lint_vital_intermediate_text_report/release/lintVitalReportRelease/lint-results-release.txt
+            android/Catbird/app/build/reports/lint-results-release.html
+            android/Catbird/app/build/reports/lint-results-release.xml
           if-no-files-found: warn
+
+      - name: Clean up ephemeral keystore
+        if: always()
+        run: |
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/catbird-release-verify.keystore"
+          if [[ -f "$KEYSTORE_PATH" ]]; then
+            shred -u "$KEYSTORE_PATH" 2>/dev/null || rm -f "$KEYSTORE_PATH"
+          fi
 
   android-managed-device-smoke:
     name: Android Managed Device Smoke (Pixel 6 API 35 ATD)

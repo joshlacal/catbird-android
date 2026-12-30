@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -64,6 +63,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -270,12 +270,18 @@ fun BskyConversationScreen(
             TopAppBar(
                 windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                 title = {
+                    val profileDid =
+                        uiState.otherMemberDid?.takeIf { !uiState.isGroup && onNavigateToProfile != null }
                     Column(
                         modifier =
-                            Modifier.clickable {
-                                if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
-                                    onNavigateToProfile(uiState.otherMemberDid!!)
-                                }
+                            if (profileDid != null && onNavigateToProfile != null) {
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable(role = Role.Button) {
+                                        onNavigateToProfile(profileDid)
+                                    }
+                            } else {
+                                Modifier
                             },
                     ) {
                         Text(
@@ -430,10 +436,9 @@ fun BskyConversationScreen(
         bottomBar = {
             Column(
                 modifier =
-                    Modifier
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                        ).navigationBarsPadding(),
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                    ),
             ) {
                 // Connection or send failure banners
                 if (uiState.busError) {

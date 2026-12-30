@@ -185,6 +185,8 @@
     <string name="settings_detail_exclude_users_you_follow">Excluir usuarios a los que sigues</string>
     <string name="settings_detail_you_haven_t_muted_any_words">Todavía no has silenciado ninguna palabra ni etiqueta</string>
     <string name="settings_detail_unmute_word">Dejar de silenciar palabra</string>
+    <string name="settings_detail_edit_muted_word">Editar palabra silenciada</string>
+    <string name="settings_detail_keep_current_duration">Mantener actual</string>
     <string name="settings_detail_this_will_delete_from_your_muted">Esto eliminará «%1$s» de tus palabras silenciadas. Las publicaciones que la contengan aparecerán con normalidad.</string>
     <string name="settings_detail_renew">· Renovar ▾</string>
     <string name="settings_detail_notification_settings">Ajustes de notificaciones</string>

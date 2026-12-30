@@ -190,6 +190,7 @@ data class ConversationDetailUiState(
     val draftRestored: String? = null,
     val photoForReview: ChatPhotoSelection? = null,
     val photoSendError: String? = null,
+    val members: List<MemberEntity> = emptyList(),
 )
 
 // Pre-existing large ViewModel; voice encoding, upload, and playback live in feature/chat/voice/.
@@ -254,6 +255,7 @@ class ConversationDetailViewModel
 
         private val senderNames = mutableMapOf<String, String>()
         private val memberLabels = mutableMapOf<String, String>()
+        internal var payloadParseCache: MlsPayloadParseCache = MlsPayloadParseCache()
         private val memberDids = MutableStateFlow<Set<String>>(emptySet())
         private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
         private var lastComposerText: String = ""
@@ -291,9 +293,14 @@ class ConversationDetailViewModel
                     lastLoadedCount = bounded.size
                     val observedIds = entities.mapTo(HashSet(entities.size)) { it.messageID }
                     lastObservedMessageIds = observedIds
+                    val activeCacheIds =
+                        bounded.mapNotNullTo(HashSet(bounded.size)) { entity ->
+                            if (entity.plaintextExpired || entity.statusLine != null) null else entity.messageID
+                        }
+                    payloadParseCache.retainOnly(activeCacheIds)
                     val baseItems =
                         bounded
-                            .map { it.toChatItem(userDid, senderNames) }
+                            .map { it.toChatItem(userDid, senderNames, payloadParseCache) }
                             .filterNot { it.id in retried && it.deliveryStatus.isFailed }
                     val pendingItems =
                         pendingSends
@@ -462,13 +469,16 @@ class ConversationDetailViewModel
             if (members.isEmpty()) return
             memberLabels.putAll(QuarantineState.buildMemberLabelMap(members))
             _uiState.update { current ->
-                val quarantine = current.quarantine ?: return@update current
-                current.copy(
-                    quarantine =
+                val updatedQuarantine =
+                    current.quarantine?.let { quarantine ->
                         quarantine.copy(
                             suspectedMemberLabels =
                                 QuarantineState.resolveSuspectedMemberLabels(quarantine.suspectedDids, memberLabels),
-                        ),
+                        )
+                    }
+                current.copy(
+                    members = members,
+                    quarantine = updatedQuarantine,
                 )
             }
         }
@@ -1069,6 +1079,7 @@ class ConversationDetailViewModel
 
         override fun onCleared() {
             super.onCleared()
+            payloadParseCache.close()
             voicePlayer.release()
             typingIndicatorManager?.clearConversation(conversationId)
         }
@@ -1348,25 +1359,23 @@ private fun userFriendlySendError(e: Throwable): String {
 internal fun MessageEntity.toChatItem(
     userDid: String,
     senderNames: Map<String, String>,
+    payloadParseCache: MlsPayloadParseCache? = null,
 ): ChatMessageItem {
     val rawText = displayText
     val bareSender = MlsSdkManager.stripDidFragment(senderDID)
-    val isOwnMessage = MlsSdkManager.canonicalDidEquals(senderDID, userDid) || isSent
+    val isOwnMessage = isSent || (bareSender.isNotEmpty() && bareSender == MlsSdkManager.stripDidFragment(userDid))
     val knownSenderName = senderNames[bareSender] ?: senderNames[senderDID]
     val attributedStatus = statusLine?.let { attributedStatusLine(it, isOwnMessage, knownSenderName, bareSender) }
-    val parsedPayload = if (attributedStatus == null) parseMlsPayload(rawText) else null
-    val finalText = attributedStatus ?: rawText
-    val isRetryableFailure =
-        processingState == "failed" ||
-            processingState == "failed_retryable" ||
-            error != null
-    val status =
+    val parsedPayload =
         when {
-            processingState == "failed_terminal" -> MessageDeliveryStatus.FAILED_TERMINAL
-            isRetryableFailure -> MessageDeliveryStatus.FAILED_RETRYABLE
-            !isDelivered && isOwnMessage -> MessageDeliveryStatus.PENDING
-            else -> MessageDeliveryStatus.DELIVERED
+            attributedStatus != null || plaintextExpired -> {
+                payloadParseCache?.remove(messageID)
+                null
+            }
+            else -> payloadParseCache?.getOrParse(messageID, rawText) ?: parseMlsPayload(rawText)
         }
+    val finalText = attributedStatus ?: rawText
+    val status = resolveDeliveryStatus(isOwnMessage)
     return ChatMessageItem(
         id = messageID,
         senderDid = bareSender,

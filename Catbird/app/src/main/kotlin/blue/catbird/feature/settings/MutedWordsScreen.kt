@@ -20,16 +20,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -75,6 +78,7 @@ fun MutedWordsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var wordToEdit by remember { mutableStateOf<MutedWord?>(null) }
     var wordToDelete by remember { mutableStateOf<MutedWord?>(null) }
 
     CatbirdModalBottomSheet(
@@ -278,15 +282,36 @@ fun MutedWordsScreen(
                     }
                 }
             } else {
-                items(uiState.words, key = { "${it.value}_${it.id}" }) { word ->
+                itemsIndexed(
+                    items = uiState.words,
+                    key = { index, word -> word.id?.takeIf { it.isNotBlank() } ?: "legacy_${index}_${word.value}" },
+                ) { _, word ->
                     MutedWordItemRow(
                         word = word,
+                        onEdit = { wordToEdit = word },
                         onDelete = { wordToDelete = word },
                         onRenew = { dur -> viewModel.renew(word, dur) },
                     )
                 }
             }
         }
+    }
+
+    wordToEdit?.let { word ->
+        EditMutedWordDialog(
+            word = word,
+            isSaving = uiState.isSaving,
+            onDismiss = { wordToEdit = null },
+            onSave = { tagsOnly, excludeFollowing, duration ->
+                viewModel.update(
+                    word = word,
+                    tagsOnly = tagsOnly,
+                    excludeFollowing = excludeFollowing,
+                    duration = duration,
+                )
+                wordToEdit = null
+            },
+        )
     }
 
     wordToDelete?.let { word ->
@@ -316,6 +341,7 @@ fun MutedWordsScreen(
 @Composable
 private fun MutedWordItemRow(
     word: MutedWord,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
     onRenew: (MuteDuration) -> Unit,
 ) {
@@ -402,14 +428,164 @@ private fun MutedWordItemRow(
                 }
             }
 
-            IconButton(onClick = onDelete) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Delete",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.size(20.dp),
-                )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = stringResource(R.string.common_edit),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        imageVector = Icons.Default.Delete,
+                        contentDescription = stringResource(R.string.common_delete),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
         }
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EditMutedWordDialog(
+    word: MutedWord,
+    isSaving: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (tagsOnly: Boolean, excludeFollowing: Boolean, duration: MuteDuration?) -> Unit,
+) {
+    var tagsOnly by remember(word) { mutableStateOf(!word.targets.contains(MutedWordTarget.CONTENT)) }
+    var excludeFollowing by remember(word) { mutableStateOf(word.actorTarget == "exclude-following") }
+    var selectedDuration by remember(word) { mutableStateOf<MuteDuration?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.settings_detail_edit_muted_word)) },
+        text = {
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+            ) {
+                Text(
+                    text = word.value,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                Text(
+                    text = stringResource(R.string.settings_detail_mute_in),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        selected = !tagsOnly,
+                        onClick = { tagsOnly = false },
+                        label = {
+                            Text(
+                                stringResource(R.string.settings_detail_text_tags),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                    )
+                    FilterChip(
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        selected = tagsOnly,
+                        onClick = { tagsOnly = true },
+                        label = {
+                            Text(
+                                stringResource(R.string.settings_detail_tags_only),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .toggleable(
+                                value = excludeFollowing,
+                                role = Role.Checkbox,
+                                onValueChange = { excludeFollowing = it },
+                            ).padding(horizontal = 4.dp, vertical = 4.dp),
+                ) {
+                    Checkbox(
+                        checked = excludeFollowing,
+                        onCheckedChange = null,
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.settings_detail_exclude_users_you_follow),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.live_duration),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilterChip(
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                        selected = selectedDuration == null,
+                        onClick = { selectedDuration = null },
+                        label = {
+                            Text(
+                                stringResource(R.string.settings_detail_keep_current_duration),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        },
+                    )
+                    MuteDuration.entries.forEach { dur ->
+                        FilterChip(
+                            modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                            selected = selectedDuration == dur,
+                            onClick = { selectedDuration = dur },
+                            label = { Text(dur.label, style = MaterialTheme.typography.labelSmall) },
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = !isSaving,
+                onClick = { onSave(tagsOnly, excludeFollowing, selectedDuration) },
+            ) {
+                Text(stringResource(R.string.common_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.common_cancel))
+            }
+        },
+    )
 }
