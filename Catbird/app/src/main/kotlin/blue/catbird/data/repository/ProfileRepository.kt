@@ -233,17 +233,24 @@ class ProfileRepositoryImpl
 
         override suspend fun getProfile(actor: String): Result<ProfileDetailed> =
             runCatching {
+                val requestedActor = normalizeActor(actor)
+                val requestDid = atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
                 val response =
                     atProtoClient.app.bsky.actor.getProfile(
-                        AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(normalizeActor(actor))),
+                        AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(requestedActor)),
                     )
                 if (response.responseCode !in 200..299) {
                     throw IllegalStateException("getProfile failed with HTTP ${response.responseCode}")
                 }
                 val profile = response.data?.toDomain() ?: throw IllegalStateException("getProfile returned null body")
-                val myDid = atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
-                if (!myDid.isNullOrBlank() && MlsSdkManager.canonicalDidEquals(myDid, profile.did)) {
-                    followProgressGuideRepository?.syncFollowCount(myDid, profile.followsCount)
+                val matchesRequestedAccount =
+                    !requestedActor.startsWith("did:", ignoreCase = true) ||
+                        MlsSdkManager.canonicalDidEquals(requestedActor, profile.did)
+                if (matchesRequestedAccount &&
+                    !requestDid.isNullOrBlank() &&
+                    MlsSdkManager.canonicalDidEquals(requestDid, profile.did)
+                ) {
+                    followProgressGuideRepository?.syncFollowCount(requestDid, profile.followsCount)
                 }
                 profile
             }
@@ -418,10 +425,17 @@ class ProfileRepositoryImpl
 
         override suspend fun unfollowUser(followUri: String): Result<Unit> =
             runCatching {
+                val recordOwnerDid =
+                    followUri
+                        .removePrefix("at://")
+                        .split("/")
+                        .firstOrNull()
+                        ?.takeIf { it.startsWith("did:", ignoreCase = true) }
+                        ?.let(MlsSdkManager::stripDidFragment)
+                        ?: atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
                 deleteRecord(followUri)
-                val myDid = atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
-                if (!myDid.isNullOrBlank()) {
-                    followProgressGuideRepository?.recordUnfollow(myDid)
+                if (!recordOwnerDid.isNullOrBlank()) {
+                    followProgressGuideRepository?.recordUnfollow(recordOwnerDid)
                 }
             }
 

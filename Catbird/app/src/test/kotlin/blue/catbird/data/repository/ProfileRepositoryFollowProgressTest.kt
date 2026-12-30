@@ -15,6 +15,9 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -91,5 +94,92 @@ class ProfileRepositoryFollowProgressTest {
             val result = repository.unfollowUser("at://$myDid/app.bsky.graph.follow/3abc")
             assertTrue(result.isSuccess)
             verify(exactly = 1) { followProgressGuideRepository.recordUnfollow(myDid) }
+        }
+
+    @Test
+    fun unfollowUser_bindsUpdateToOriginalOwnerWhenActiveAccountSwitchesBeforeResponse() =
+        runTest {
+            val aliceDid = "did:plc:alice123"
+            val bobDid = "did:plc:bob456"
+            var activeDid = aliceDid
+            coEvery { atProtoClient.networkService.getDid() } answers { activeDid }
+
+            val deferredResponse = CompletableDeferred<ATProtoResponse<ComAtprotoRepoDeleteRecordOutput>>()
+            val repoNamespace = atProtoClient.com.atproto.repo
+            coEvery {
+                repoNamespace.deleteRecord(any<ComAtprotoRepoDeleteRecordInput>())
+            } coAnswers { deferredResponse.await() }
+
+            val unfollowJob = async { repository.unfollowUser("at://$aliceDid/app.bsky.graph.follow/3abc") }
+            runCurrent()
+
+            activeDid = bobDid
+            deferredResponse.complete(ATProtoResponse(responseCode = 200, data = ComAtprotoRepoDeleteRecordOutput()))
+
+            val result = unfollowJob.await()
+            assertTrue(result.isSuccess)
+            verify(exactly = 1) { followProgressGuideRepository.recordUnfollow(aliceDid) }
+            verify(exactly = 0) { followProgressGuideRepository.recordUnfollow(bobDid) }
+        }
+
+    @Test
+    fun unfollowUser_withHandleUri_bindsUpdateToPreSuspendDidWhenAccountSwitches() =
+        runTest {
+            val aliceDid = "did:plc:alice123"
+            val bobDid = "did:plc:bob456"
+            var activeDid = aliceDid
+            coEvery { atProtoClient.networkService.getDid() } answers { activeDid }
+
+            val deferredResponse = CompletableDeferred<ATProtoResponse<ComAtprotoRepoDeleteRecordOutput>>()
+            val repoNamespace = atProtoClient.com.atproto.repo
+            coEvery {
+                repoNamespace.deleteRecord(any<ComAtprotoRepoDeleteRecordInput>())
+            } coAnswers { deferredResponse.await() }
+
+            val unfollowJob = async { repository.unfollowUser("at://alice.bsky.social/app.bsky.graph.follow/3abc") }
+            runCurrent()
+
+            activeDid = bobDid
+            deferredResponse.complete(ATProtoResponse(responseCode = 200, data = ComAtprotoRepoDeleteRecordOutput()))
+
+            val result = unfollowJob.await()
+            assertTrue(result.isSuccess)
+            verify(exactly = 1) { followProgressGuideRepository.recordUnfollow(aliceDid) }
+            verify(exactly = 0) { followProgressGuideRepository.recordUnfollow(bobDid) }
+        }
+
+    @Test
+    fun getProfile_doesNotStoreHydrationWhenReturnedProfileDoesNotMatchRequestedAccount() =
+        runTest {
+            val aliceDid = "did:plc:alice123"
+            val bobDid = "did:plc:bob456"
+            var activeDid = aliceDid
+            coEvery { atProtoClient.networkService.getDid() } answers { activeDid }
+
+            val deferredResponse = CompletableDeferred<ATProtoResponse<AppBskyActorDefsProfileViewDetailed>>()
+            val actorNamespace = atProtoClient.app.bsky.actor
+            coEvery {
+                actorNamespace.getProfile(any<AppBskyActorGetProfileParameters>())
+            } coAnswers { deferredResponse.await() }
+
+            val profileJob = async { repository.getProfile(aliceDid) }
+            runCurrent()
+
+            activeDid = bobDid
+            deferredResponse.complete(
+                ATProtoResponse(
+                    responseCode = 200,
+                    data =
+                        AppBskyActorDefsProfileViewDetailed(
+                            did = DID.parse(bobDid),
+                            handle = Handle("bob.bsky.social"),
+                            followsCount = 25L,
+                        ),
+                ),
+            )
+
+            val result = profileJob.await()
+            assertTrue(result.isSuccess)
+            verify(exactly = 0) { followProgressGuideRepository.syncFollowCount(any(), any()) }
         }
 }
