@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -225,7 +224,7 @@ internal fun SharedMessageInputBar(
     }
 }
 
-/** Applies horizontal `safeDrawing` insets and bottom `navigationBarsPadding` for chat bottom bars. */
+/** Applies horizontal `safeDrawing` insets for chat bottom bars; bottom nav/IME insets are owned by `nestedScaffoldImePadding`. */
 @Composable
 internal fun Modifier.conversationBottomBarInsets(): Modifier =
-    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).navigationBarsPadding()
+    windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))

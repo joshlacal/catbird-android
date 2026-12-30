@@ -171,4 +171,11 @@ class FakeListRepository : ListRepository {
   override suspend fun removeMember(itemUri: String) = removeMemberResult
   override suspend fun awaitListVisible(listUri: String, predicate: (AppList) -> Boolean): Boolean = true
   override suspend fun getListsWithMembership(actorDid: String, cursor: String?): Result<Pair<List<blue.catbird.domain.model.ListWithMembership>, String?>> = Result.success(emptyList<blue.catbird.domain.model.ListWithMembership>() to null)
+
+    var addMembersBatchResult: Result<Unit> = Result.success(Unit)
+
+    override suspend fun addMembersBatch(
+        listUri: String,
+        dids: List<String>,
+    ) = addMembersBatchResult
 }

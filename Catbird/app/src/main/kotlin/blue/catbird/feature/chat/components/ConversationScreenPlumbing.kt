@@ -374,33 +374,33 @@ internal fun ConversationTopAppBar(
     TopAppBar(
         windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
         title = {
-            Column(modifier = titleModifier) {
-                val titleText: @Composable () -> Unit = {
+            val titleColumn: @Composable () -> Unit = {
+                Column(modifier = titleModifier) {
                     Text(
                         text = conversationName,
                         style = topBarInlineTitleStyle(),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                if (titleLeadingIcon != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        titleLeadingIcon()
-                        titleText()
+                    if (isGroup && memberCount > 0) {
+                        Text(
+                            text = stringResource(R.string.chat_members, memberCount),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                } else {
-                    titleText()
                 }
-                if (isGroup && memberCount > 0) {
-                    Text(
-                        text = stringResource(R.string.chat_members, memberCount),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            }
+            if (titleLeadingIcon != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    titleLeadingIcon()
+                    titleColumn()
                 }
+            } else {
+                titleColumn()
             }
         },
         navigationIcon = {

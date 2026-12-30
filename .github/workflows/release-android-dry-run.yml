@@ -55,6 +55,9 @@ jobs:
           path: android
           persist-credentials: false
 
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
       - name: Validate dry-run version inputs
         id: version
         env:
@@ -142,6 +145,17 @@ jobs:
             :mlsffi:verifyMlsJniBundle \
             :app:bundleRelease \
             :app:assembleRelease
+
+      - name: Verify dry-run APK & AAB signatures
+        run: |
+          set -euo pipefail
+          python3 android/Catbird/scripts/verify_release_signatures.py \
+            --apk android/Catbird/app/build/outputs/apk/release/app-release.apk \
+            --aab android/Catbird/app/build/outputs/bundle/release/app-release.aab \
+            --min-sdk-version 26 \
+            --keystore "$CATBIRD_RELEASE_STORE_FILE" \
+            --key-alias "$CATBIRD_RELEASE_KEY_ALIAS" \
+            --storepass-env CATBIRD_RELEASE_STORE_PASSWORD
 
       - name: Stage dry-run artifacts and generate SHA256SUMS.txt
         env:

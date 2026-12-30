@@ -41,6 +41,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -201,6 +202,8 @@ fun BskyConversationScreen(
             contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
+                val profileDid =
+                    uiState.otherMemberDid?.takeIf { !uiState.isGroup && onNavigateToProfile != null }
                 ConversationTopAppBar(
                     conversationName = uiState.conversationName,
                     isGroup = uiState.isGroup,
@@ -208,10 +211,14 @@ fun BskyConversationScreen(
                     showBackButton = showBackButton,
                     onBack = onBack,
                     titleModifier =
-                        Modifier.clickable {
-                            if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
-                                onNavigateToProfile(uiState.otherMemberDid!!)
-                            }
+                        if (profileDid != null && onNavigateToProfile != null) {
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable(role = Role.Button) {
+                                    onNavigateToProfile(profileDid)
+                                }
+                        } else {
+                            Modifier
                         },
                 ) { dismiss ->
                     if (uiState.isGroup) {
