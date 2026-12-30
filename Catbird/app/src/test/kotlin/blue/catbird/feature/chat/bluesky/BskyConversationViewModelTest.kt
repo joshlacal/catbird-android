@@ -7,7 +7,6 @@ import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
-import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.BlueskyConvo
@@ -15,6 +14,7 @@ import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfileViewerState
+import blue.catbird.domain.model.ReportSubject
 import blue.catbird.petrel.client.ATProtoClient
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -46,7 +46,6 @@ class BskyConversationViewModelTest {
     private val testScope = TestScope(testDispatcher)
 
     private lateinit var fakeRepository: FakeBlueskyConversationRepository
-    private lateinit var moderationRepository: ModerationRepository
     private lateinit var profileRepository: ProfileRepository
     private lateinit var postLookupRepository: PostLookupRepository
     private lateinit var sessionManager: SessionManager
@@ -59,7 +58,6 @@ class BskyConversationViewModelTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         fakeRepository = FakeBlueskyConversationRepository()
-        moderationRepository = mockk(relaxed = true)
         profileRepository = mockk(relaxed = true)
         postLookupRepository = mockk(relaxed = true)
         sessionManager = mockk(relaxed = true)
@@ -86,7 +84,6 @@ class BskyConversationViewModelTest {
         val savedState = SavedStateHandle(mapOf("convoId" to convoId))
         return BskyConversationViewModel(
             repository = fakeRepository,
-            moderationRepository = moderationRepository,
             profileRepository = profileRepository,
             postLookupRepository = postLookupRepository,
             chatEventBus = chatEventBus,
@@ -216,7 +213,6 @@ class BskyConversationViewModelTest {
             val vm =
                 BskyConversationViewModel(
                     repository = fakeRepository,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,
@@ -320,7 +316,6 @@ class BskyConversationViewModelTest {
             val vm =
                 BskyConversationViewModel(
                     repository = trackingRepo,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,
@@ -365,7 +360,6 @@ class BskyConversationViewModelTest {
             val vm =
                 BskyConversationViewModel(
                     repository = trackingRepo,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,
@@ -399,7 +393,6 @@ class BskyConversationViewModelTest {
             val vm =
                 BskyConversationViewModel(
                     repository = trackingRepo,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,
@@ -550,6 +543,88 @@ class BskyConversationViewModelTest {
         }
 
     @Test
+    fun `resolveConversationReportSubject prefers latest non-deleted message from another member in 1-to-1 chat`() =
+        runTest {
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+            fakeRepository.messages =
+                listOf(
+                    BlueskyMessage(
+                        id = "m4",
+                        rev = "4",
+                        senderDid = "did:plc:other",
+                        text = "",
+                        sentAt = Date(),
+                        isFromMe = false,
+                        isDeleted = true,
+                    ),
+                    makeMessage("m3", "From me", isFromMe = true),
+                    makeMessage("m2", "Latest valid from other", isFromMe = false),
+                    makeMessage("m1", "Older from other", isFromMe = false),
+                )
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            assertEquals(
+                ReportSubject.ConvoMessage(
+                    convoId = "convo-1",
+                    messageId = "m2",
+                    senderDid = "did:plc:other",
+                ),
+                vm.resolveConversationReportSubject(),
+            )
+        }
+
+    @Test
+    fun `resolveConversationReportSubject falls back to convoRef in 1-to-1 chat with only own and deleted messages`() =
+        runTest {
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+            fakeRepository.messages =
+                listOf(
+                    BlueskyMessage(
+                        id = "m2",
+                        rev = "2",
+                        senderDid = "did:plc:other",
+                        text = "",
+                        sentAt = Date(),
+                        isFromMe = false,
+                        isDeleted = true,
+                    ),
+                    makeMessage("m1", "Only my message", isFromMe = true),
+                )
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            assertEquals(
+                ReportSubject.ConvoMessage(
+                    convoId = "convo-1",
+                    messageId = "",
+                    senderDid = "did:plc:other",
+                ),
+                vm.resolveConversationReportSubject(),
+            )
+        }
+
+    @Test
+    fun `clearError clears active uiState error`() =
+        runTest {
+            coEvery { profileRepository.blockUser("did:plc:other") } returns
+                Result.failure(RuntimeException("Block failed"))
+            fakeRepository.conversations = listOf(makeConvo("convo-1"))
+
+            val vm = createViewModel()
+            advanceUntilIdle()
+
+            vm.blockAndReject()
+            advanceUntilIdle()
+            assertEquals("Failed to block user", vm.uiState.value.error)
+
+            vm.clearError()
+            assertNull(vm.uiState.value.error)
+        }
+
+    @Test
     fun `pendingText seeds empty draft and persists to draftStore`() =
         runTest {
             val sharedUrl = "https://bsky.app/profile/alice.bsky.social"
@@ -563,7 +638,6 @@ class BskyConversationViewModelTest {
             val vm =
                 BskyConversationViewModel(
                     repository = fakeRepository,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,
@@ -592,7 +666,6 @@ class BskyConversationViewModelTest {
             val vm =
                 BskyConversationViewModel(
                     repository = fakeRepository,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,
@@ -621,7 +694,6 @@ class BskyConversationViewModelTest {
             val firstVm =
                 BskyConversationViewModel(
                     repository = fakeRepository,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,
@@ -635,7 +707,6 @@ class BskyConversationViewModelTest {
             val recreatedVm =
                 BskyConversationViewModel(
                     repository = fakeRepository,
-                    moderationRepository = moderationRepository,
                     profileRepository = profileRepository,
                     postLookupRepository = postLookupRepository,
                     chatEventBus = chatEventBus,

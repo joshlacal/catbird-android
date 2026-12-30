@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.feature.composer.state.ComposerAction
 import kotlinx.coroutines.CancellationException
@@ -164,6 +165,7 @@ private fun ComposerPostCardSlot(
     )
     val state = cardState ?: return
     val post = state.post
+    val context = LocalContext.current
     ComposerPostCard(
         post = post,
         userAvatarUrl = state.userAvatarUrl,
@@ -180,6 +182,7 @@ private fun ComposerPostCardSlot(
         onConsumeCursorSelection = viewModel::consumeCursorSelection,
         onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
         onTextChange = { text, start, end -> viewModel.onTextChanged(post.id, text, end, start) },
+        onPasteImages = { uris -> viewModel.pasteImages(uris, context.contentResolver, post.id) },
         onRemoveSticker = { viewModel.dispatch(ComposerAction.SetSticker(post.id, null)) },
         onRemoveBluemoji = { placement -> viewModel.removeBluemoji(post.id, placement) },
         onRemovePost = {
@@ -228,6 +231,7 @@ internal fun ComposerFooterHost(
     onOpenLanguages: () -> Unit,
     onOpenLabels: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCamera: (() -> Unit)? = null,
 ) {
     val footer by viewModel.footerState.collectAsStateWithLifecycle()
     ComposerFooter(
@@ -242,6 +246,7 @@ internal fun ComposerFooterHost(
         postButtonText = footer.postButtonText,
         onAddPost = { viewModel.dispatch(ComposerAction.AddPost) },
         onOpenPhotos = onOpenPhotos,
+        onOpenCamera = onOpenCamera,
         onOpenVideo = onOpenVideo,
         onOpenGif = viewModel::openGifPicker,
         onOpenBluemoji = onOpenBluemoji,

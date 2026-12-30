@@ -18,6 +18,7 @@ fun MessageActionsSheet(
     onReply: () -> Unit,
     onDeleteForSelf: () -> Unit,
     onReport: () -> Unit,
+    onTranslate: ((String) -> Unit)? = null,
 ) {
     val isUnsettled = message.isPending || message.deliveryStatus != MessageDeliveryStatus.DELIVERED
     ChatMessageActionsSheet(
@@ -29,5 +30,6 @@ fun MessageActionsSheet(
         onReply = onReply,
         onDeleteForSelf = if (!isUnsettled) onDeleteForSelf else null,
         onReport = if (!isUnsettled && !message.isFromMe) onReport else null,
+        onTranslate = if (!message.isDeleted) onTranslate else null,
     )
 }

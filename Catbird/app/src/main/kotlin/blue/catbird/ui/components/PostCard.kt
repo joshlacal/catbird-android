@@ -56,6 +56,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -124,6 +125,8 @@ import blue.catbird.ui.lightbox.LocalLightboxController
 import blue.catbird.ui.lightbox.lightboxSharedBounds
 import blue.catbird.ui.lightbox.lightboxSharedElementKey
 import blue.catbird.ui.moderation.ModeratedPostContent
+import blue.catbird.ui.richtext.HashtagUtils
+import blue.catbird.ui.richtext.LocalRichTextAuthorHandle
 import blue.catbird.ui.richtext.LocalRichTextLinkHandler
 import blue.catbird.ui.richtext.RichLinkTarget
 import blue.catbird.ui.richtext.RichTextSpans
@@ -328,13 +331,25 @@ fun rememberHighlightedPostText(
 ): AnnotatedString {
     val accentColor = accentTextColor()
     val handler = if (interactive) LocalRichTextLinkHandler.current else null
+    val authorHandle = HashtagUtils.normalizeAuthorHandle(LocalRichTextAuthorHandle.current)
     val spans = remember(text, facets) { RichTextSpans.build(text, facets) }
-    return remember(text, spans, accentColor, highlightStyle, handler) {
+    return remember(text, spans, accentColor, highlightStyle, handler, authorHandle) {
         buildRichText(
             text = text,
             spans = spans,
             style = highlightStyle ?: SpanStyle(color = accentColor, fontWeight = FontWeight.Medium),
-            onClick = handler?.let { h -> { target -> h.onLinkClick(target) } },
+            onClick =
+                handler?.let { h ->
+                    { target ->
+                        val enriched =
+                            if (target is RichLinkTarget.Hashtag && target.authorHandle == null && authorHandle != null) {
+                                target.copy(authorHandle = authorHandle)
+                            } else {
+                                target
+                            }
+                        h.onLinkClick(enriched)
+                    }
+                },
         )
     }
 }
@@ -799,14 +814,18 @@ fun PostCard(
                 // Post body with facet highlighting (@mentions, #hashtags, links)
                 val caption = post.embed.authoredCaption(post.text, post.facets)
                 if (caption.isNotBlank()) {
-                    BluemojiPostText(
-                        text = caption,
-                        facets = post.facets,
-                        postUri = post.postUri,
-                        mediaUi = post.moderationMediaUi,
-                        style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    CompositionLocalProvider(
+                        LocalRichTextAuthorHandle provides HashtagUtils.normalizeAuthorHandle(post.authorHandle),
+                    ) {
+                        BluemojiPostText(
+                            text = caption,
+                            facets = post.facets,
+                            postUri = post.postUri,
+                            mediaUi = post.moderationMediaUi,
+                            style = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Content),
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                     if (postActionController != null && post.postUri.isNotBlank()) {
                         val translationService = postActionController.translationService
                         val translationFlow =
@@ -1417,15 +1436,19 @@ private fun QuoteEmbedCard(
             val media = quote.embed
             val caption = media.authoredCaption(quote.text, quote.facets)
             if (caption.isNotBlank()) {
-                BluemojiPostText(
-                    text = caption,
-                    facets = quote.facets,
-                    postUri = quote.uri,
-                    style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
-                    maxLines = 6,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
+                CompositionLocalProvider(
+                    LocalRichTextAuthorHandle provides HashtagUtils.normalizeAuthorHandle(quote.author.handle),
+                ) {
+                    BluemojiPostText(
+                        text = caption,
+                        facets = quote.facets,
+                        postUri = quote.uri,
+                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Content),
+                        maxLines = 6,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
             if (media is FeedEmbed.Sticker) {
                 BluemojiSticker(media, quote.uri, Modifier.padding(top = 8.dp), compact = true, caption = caption)

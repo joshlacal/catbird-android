@@ -73,4 +73,11 @@
     <string name="composer_saving">Saving…</string>
     <string name="composer_save_and_switch">Save &amp; switch</string>
     <string name="composer_discard_and_switch">Discard &amp; switch</string>
+    <string name="composer_take_photo">Take photo</string>
+    <string name="composer_camera_permission_denied">Camera permission is required to take a photo. You can still attach photos from your gallery.</string>
+    <string name="composer_camera_unavailable">No camera app is available. You can still attach photos from your gallery.</string>
+    <string name="composer_camera_capture_failed">Couldn’t capture photo. Try again or choose one from your gallery.</string>
+    <string name="composer_paste_images_blocked_video">Remove the video before pasting images</string>
+    <string name="composer_paste_images_blocked_gif">Remove the GIF before pasting images</string>
+    <string name="composer_paste_images_blocked_sticker">Remove the sticker before pasting images</string>
 </resources>

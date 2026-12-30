@@ -227,4 +227,10 @@
 
     <!-- Notification channels -->
     <string name="notification_channel_system_description">Background sync and security maintenance</string>
+
+    <!-- Interests settings -->
+    <string name="settings_detail_your_interests">Your interests</string>
+    <string name="settings_detail_your_interests_subtitle">Choose topics to personalize Discover and Explore recommendations</string>
+    <string name="settings_interests_description">Pick your interests to help tailor your Discover feed and Explore recommendations. Changes are saved automatically.</string>
+    <string name="settings_interests_empty_tip">Select a few topics above to get more personalized feed, account, and starter pack recommendations. You can change these anytime.</string>
 </resources>

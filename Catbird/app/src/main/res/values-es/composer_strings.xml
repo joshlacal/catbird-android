@@ -72,4 +72,11 @@
     <string name="composer_saving">Guardando…</string>
     <string name="composer_save_and_switch">Guardar y cambiar</string>
     <string name="composer_discard_and_switch">Descartar y cambiar</string>
+    <string name="composer_take_photo">Tomar foto</string>
+    <string name="composer_camera_permission_denied">Se requiere permiso de cámara para tomar una foto. Aún puedes adjuntar fotos desde tu galería.</string>
+    <string name="composer_camera_unavailable">No hay ninguna app de cámara disponible. Aún puedes adjuntar fotos desde tu galería.</string>
+    <string name="composer_camera_capture_failed">No se pudo capturar la foto. Inténtalo de nuevo o elige una de tu galería.</string>
+    <string name="composer_paste_images_blocked_video">Elimina el video antes de pegar imágenes</string>
+    <string name="composer_paste_images_blocked_gif">Elimina el GIF antes de pegar imágenes</string>
+    <string name="composer_paste_images_blocked_sticker">Elimina el sticker antes de pegar imágenes</string>
 </resources>

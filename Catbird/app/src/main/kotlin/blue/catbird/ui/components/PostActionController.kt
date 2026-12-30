@@ -49,6 +49,7 @@ import androidx.navigation.NavHostController
 import blue.catbird.R
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.repository.ThreadgateRepository
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.domain.model.FeedPost
@@ -63,6 +64,7 @@ import blue.catbird.services.interactions.PostShareService
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
+import blue.catbird.ui.richtext.HashtagUtils
 import blue.catbird.ui.richtext.RichTextLinkHost
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -105,6 +107,11 @@ data class ChatPickerRequest(
     val shareUrl: String,
 )
 
+data class HashtagActionRequest(
+    val tag: String,
+    val authorHandle: String? = null,
+)
+
 internal fun buildBskyShareRoute(
     convoId: String,
     postUri: String?,
@@ -129,6 +136,7 @@ class PostActionController(
     private val onOpenShare: (PostShareRequest) -> Unit,
     private val onOpenReport: (ReportSubject.Post) -> Unit,
     private val onTranslateTarget: (PostMenuTarget) -> Unit,
+    private val onOpenHashtag: (HashtagActionRequest) -> Unit = {},
 ) {
     fun openMenu(
         post: FeedPost,
@@ -160,6 +168,19 @@ class PostActionController(
     ) = onOpenReport(ReportSubject.Post(uri, cid))
 
     fun translate(target: PostMenuTarget) = onTranslateTarget(target)
+
+    fun openHashtag(
+        tag: String,
+        authorHandle: String? = null,
+    ) {
+        if (HashtagUtils.displayTag(tag).isBlank()) return
+        onOpenHashtag(
+            HashtagActionRequest(
+                tag = tag,
+                authorHandle = HashtagUtils.normalizeAuthorHandle(authorHandle),
+            ),
+        )
+    }
 }
 
 /**
@@ -177,7 +198,7 @@ class PostActionHostViewModel
         val unifiedChatRepository: UnifiedChatRepository,
         val translationService: TranslationService,
         val postShareService: PostShareService,
-        preferencesRepository: PreferencesRepository,
+        private val preferencesRepository: PreferencesRepository,
         threadgateRepository: ThreadgateRepository,
     ) : ViewModel() {
         val hiddenPosts: StateFlow<Set<String>> =
@@ -185,11 +206,51 @@ class PostActionHostViewModel
                 .map { it.moderationPrefs.hiddenPosts }
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+        val mutedWords: StateFlow<List<MutedWord>> =
+            preferencesRepository.preferences
+                .map { it.moderationPrefs.mutedWords }
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
         val locallyHiddenReplies: StateFlow<Map<String, Set<String>>> =
             threadgateRepository.locallyHiddenReplies
 
         private val _feedback = MutableSharedFlow<PostActionFeedback>(extraBufferCapacity = 8)
         val feedback: SharedFlow<PostActionFeedback> = _feedback.asSharedFlow()
+
+        fun isHashtagMuted(
+            tag: String,
+            words: List<MutedWord> = preferencesRepository.preferences.value.moderationPrefs.mutedWords,
+        ): Boolean = HashtagUtils.isTagMuted(words, tag)
+
+        fun copyHashtag(
+            tag: String,
+            clipLabel: String,
+            successMessage: String,
+        ) {
+            val displayTag = HashtagUtils.displayTag(tag)
+            if (displayTag.isBlank()) return
+            postShareService.copyToClipboard(clipLabel, displayTag)
+            _feedback.tryEmit(PostActionFeedback.Success(successMessage))
+        }
+
+        fun toggleMuteHashtag(
+            tag: String,
+            mutedMessage: String,
+            unmutedMessage: String,
+            errorMessage: String,
+            currentlyMuted: Boolean? = null,
+        ) {
+            if (HashtagUtils.normalizeTagForMute(tag).isBlank()) return
+            val targetMuted = !(currentlyMuted ?: isHashtagMuted(tag))
+            executeAction {
+                preferencesRepository.setHashtagMuted(tag, muted = targetMuted).fold(
+                    onSuccess = {
+                        PostActionFeedback.Success(if (targetMuted) mutedMessage else unmutedMessage)
+                    },
+                    onFailure = { PostActionFeedback.Error(errorMessage) },
+                )
+            }
+        }
 
         fun copyPostText(target: PostMenuTarget) {
             val text =
@@ -240,8 +301,10 @@ fun PostActionControllerHost(
     var activeChatPickerRequest by remember { mutableStateOf<ChatPickerRequest?>(null) }
     var activeInteractionSettingsUri by remember { mutableStateOf<String?>(null) }
     var activeReportSubject by remember { mutableStateOf<ReportSubject.Post?>(null) }
+    var activeHashtagRequest by remember { mutableStateOf<HashtagActionRequest?>(null) }
 
     val hiddenPosts by viewModel.hiddenPosts.collectAsStateWithLifecycle()
+    val mutedWords by viewModel.mutedWords.collectAsStateWithLifecycle()
     val locallyHiddenReplies by viewModel.locallyHiddenReplies.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -277,13 +340,19 @@ fun PostActionControllerHost(
                 onOpenShare = { activeShareRequest = it },
                 onOpenReport = { activeReportSubject = it },
                 onTranslateTarget = { viewModel.translatePost(it) },
+                onOpenHashtag = { activeHashtagRequest = it },
             )
         }
 
     CompositionLocalProvider(LocalPostActionController provides controller) {
         Box(modifier = Modifier.fillMaxSize()) {
             // App-wide tap handler for mentions, hashtags and links in rich text.
-            RichTextLinkHost(onNavigate = { route -> DeepLinkHandler.navigate(navController, route) }) {
+            RichTextLinkHost(
+                onNavigate = { route -> DeepLinkHandler.navigate(navController, route) },
+                onHashtagMenu = { tag, authorHandle ->
+                    controller.openHashtag(tag = tag, authorHandle = authorHandle)
+                },
+            ) {
                 content()
             }
 
@@ -472,6 +541,49 @@ fun PostActionControllerHost(
         ReportSheet(
             subject = subject,
             onDismiss = { activeReportSubject = null },
+        )
+    }
+
+    activeHashtagRequest?.let { req ->
+        val displayTag = HashtagUtils.displayTag(req.tag)
+        val routeTag = HashtagUtils.routeTag(req.tag)
+        val isMuted = viewModel.isHashtagMuted(req.tag, mutedWords)
+        val clipLabel = stringResource(R.string.hashtag_clipboard_label)
+        val copiedMessage = stringResource(R.string.hashtag_copied, displayTag)
+        val mutedMessage = stringResource(R.string.hashtag_muted, displayTag)
+        val unmutedMessage = stringResource(R.string.hashtag_unmuted, displayTag)
+        val muteErrorMessage = stringResource(R.string.hashtag_mute_error, displayTag)
+
+        HashtagActionSheet(
+            tag = req.tag,
+            authorHandle = req.authorHandle,
+            isMuted = isMuted,
+            onSeePosts = {
+                navController.navigate(Routes.hashtag(routeTag))
+            },
+            onSeePostsByAuthor = {
+                navController.navigate(Routes.hashtag(routeTag, author = req.authorHandle))
+            },
+            onPostWithTag = {
+                navController.navigate(Routes.composer(initialText = HashtagUtils.composerInitialText(req.tag)))
+            },
+            onCopyTag = {
+                viewModel.copyHashtag(
+                    tag = req.tag,
+                    clipLabel = clipLabel,
+                    successMessage = copiedMessage,
+                )
+            },
+            onToggleMute = {
+                viewModel.toggleMuteHashtag(
+                    tag = req.tag,
+                    mutedMessage = mutedMessage,
+                    unmutedMessage = unmutedMessage,
+                    errorMessage = muteErrorMessage,
+                    currentlyMuted = isMuted,
+                )
+            },
+            onDismiss = { activeHashtagRequest = null },
         )
     }
 }

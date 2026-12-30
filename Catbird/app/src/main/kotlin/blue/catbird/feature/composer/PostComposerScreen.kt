@@ -1,6 +1,7 @@
 package blue.catbird.feature.composer
 
 import android.content.res.Configuration
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -63,8 +64,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -79,8 +78,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
@@ -88,6 +85,7 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -97,9 +95,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -138,6 +134,7 @@ fun PostComposerScreen(
         SideEffect { probe(PostComposerCompositionProbe.SCREEN_ROOT) }
     }
     val context = LocalContext.current
+    val resources = LocalResources.current
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val feedback = rememberCatbirdFeedback()
@@ -176,6 +173,7 @@ fun PostComposerScreen(
 
     val addPhotoSticker = rememberPhotoSticker(viewModel)
     val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
+    val openCamera = rememberCameraCapture(viewModel)
 
     val photoPickerLauncher =
         rememberLauncherForActivityResult(
@@ -218,6 +216,9 @@ fun PostComposerScreen(
             when (event) {
                 is ComposerEvent.ShowToast -> {
                     snackbarHostState.showSnackbar(event.message)
+                }
+                is ComposerEvent.ShowToastRes -> {
+                    snackbarHostState.showSnackbar(resources.getString(event.messageRes))
                 }
                 is ComposerEvent.PostSuccess -> {
                     feedback.play(FeedbackMoment.POST_PUBLISHED, view = view)
@@ -364,6 +365,7 @@ fun PostComposerScreen(
                     viewModel.beginPhotoPicker()
                     photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
+                onOpenCamera = openCamera,
                 onOpenVideo = {
                     videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 },
@@ -651,6 +653,7 @@ internal fun ComposerPostCard(
     isQuoteLoading: Boolean = false,
     pendingCursorSelection: CursorSelectionRequest? = null,
     onConsumeCursorSelection: (Long) -> Unit = {},
+    onPasteImages: (List<Uri>) -> Unit = {},
     isVideoPlaybackActive: Boolean = false,
     onToggleVideoPlayback: () -> Unit = {},
     onStopVideoPlayback: () -> Unit = {},
@@ -702,52 +705,16 @@ internal fun ComposerPostCard(
             Spacer(modifier = Modifier.width(10.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                var textFieldValue by rememberSaveable(post.id, stateSaver = TextFieldValue.Saver) {
-                    mutableStateOf(TextFieldValue(text = post.text, selection = TextRange(post.text.length)))
-                }
-
-                LaunchedEffect(post.text, pendingCursorSelection) {
-                    val requestedCursor = pendingCursorSelection?.cursorPosition?.coerceIn(0, post.text.length)
-                    if (post.text != textFieldValue.text || requestedCursor != null) {
-                        textFieldValue =
-                            textFieldValue.copy(
-                                text = post.text,
-                                selection = TextRange(requestedCursor ?: post.text.length),
-                            )
-                        if (pendingCursorSelection != null) {
-                            onConsumeCursorSelection(pendingCursorSelection.nonce)
-                        }
-                    }
-                }
-
-                TextField(
-                    value = textFieldValue,
-                    onValueChange = { newTfv ->
-                        textFieldValue = newTfv
-                        onTextChange(newTfv.text, newTfv.selection.start, newTfv.selection.end)
-                    },
-                    textStyle = MaterialTheme.typography.bodyLarge,
-                    placeholder = {
-                        Text(
-                            text = stringResource(R.string.composer_what_s_up),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                        )
-                    },
-                    minLines = if (isLandscape) 1 else 3,
-                    colors =
-                        TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            disabledContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                        ),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { if (it.isFocused && !isActive) onFocus() }
-                            .testTag("composer_input"),
+                ComposerPostTextField(
+                    postId = post.id,
+                    postText = post.text,
+                    isActive = isActive,
+                    isLandscape = isLandscape,
+                    pendingCursorSelection = pendingCursorSelection,
+                    onFocus = onFocus,
+                    onTextChange = onTextChange,
+                    onConsumeCursorSelection = onConsumeCursorSelection,
+                    onPasteImages = onPasteImages,
                 )
             }
 

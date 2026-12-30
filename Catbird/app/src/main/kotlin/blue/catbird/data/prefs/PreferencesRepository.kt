@@ -29,20 +29,35 @@ import blue.catbird.petrel.generated.putPreferences
 import blue.catbird.util.Tid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import timber.log.Timber
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import javax.inject.Inject
 import javax.inject.Singleton
 
+class PreferencesAccountChangedException(
+    message: String = "Active account changed during preferences update",
+) : IllegalStateException(message)
+
+data class AccountPreferencesSnapshot(
+    val accountDid: String,
+    val preferences: BskyPreferences,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class PreferencesRepository
     @Inject
@@ -57,6 +72,9 @@ class PreferencesRepository
         private val _preferences = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
         val preferences: StateFlow<BskyPreferences> = _preferences.asStateFlow()
 
+        private val _preferencesSnapshot = MutableStateFlow<AccountPreferencesSnapshot?>(null)
+        val preferencesSnapshot: StateFlow<AccountPreferencesSnapshot?> = _preferencesSnapshot.asStateFlow()
+
         private val writeMutex = Mutex()
         private val prefs: SharedPreferences = context.getSharedPreferences("catbird_preferences_meta", Context.MODE_PRIVATE)
 
@@ -69,26 +87,34 @@ class PreferencesRepository
 
         init {
             scope.launch {
-                authRepository.authState.collect { authState ->
-                    when (authState) {
-                        is AuthState.Authenticated -> {
-                            loadCachedPreferences(authState.did)
+                authRepository.authState
+                    .map { (it as? AuthState.Authenticated)?.did }
+                    .distinctUntilChanged()
+                    .collectLatest { did ->
+                        if (did != null) {
+                            if (_preferencesSnapshot.value?.accountDid != did) {
+                                _preferencesSnapshot.value = null
+                            }
+                            loadCachedPreferences(did)
                             refresh()
-                        }
-                        else -> {
+                        } else {
+                            _preferencesSnapshot.value = null
                             _preferences.value = PreferencesMapper.LOGGED_OUT_DEFAULTS
                         }
                     }
-                }
             }
         }
+
+        private fun currentAuthenticatedDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
 
         private suspend fun loadCachedPreferences(did: String) {
             try {
                 val cached = dao.get(did)
-                if (cached != null) {
+                if (cached != null && currentAuthenticatedDid() == did) {
                     val raw = json.decodeFromString<List<AppBskyActorDefsPreferencesPreferencesUnion>>(cached.rawJson)
-                    _preferences.value = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
+                    val parsed = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
+                    _preferences.value = parsed
+                    _preferencesSnapshot.value = AccountPreferencesSnapshot(accountDid = did, preferences = parsed)
                 }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to load cached preferences for $did")
@@ -97,11 +123,14 @@ class PreferencesRepository
 
         suspend fun refresh(): Result<BskyPreferences> {
             val currentDid =
-                (authRepository.authState.value as? AuthState.Authenticated)?.did
+                currentAuthenticatedDid()
                     ?: return Result.success(PreferencesMapper.LOGGED_OUT_DEFAULTS)
 
             return runCatching {
                 val raw = fetchRemote().getOrThrow()
+                if (currentAuthenticatedDid() != currentDid) {
+                    return@runCatching _preferences.value
+                }
                 val parsed = PreferencesMapper.fromUnion(raw)
 
                 // Check and run one-shot legacy migration if needed
@@ -111,6 +140,9 @@ class PreferencesRepository
                         // Legacy prefs were migrated and pushed
                         migrated
                     } else {
+                        if (currentAuthenticatedDid() != currentDid) {
+                            return@runCatching _preferences.value
+                        }
                         publish(currentDid, raw, parsed)
                         parsed
                     }
@@ -158,8 +190,12 @@ class PreferencesRepository
             raw: List<AppBskyActorDefsPreferencesPreferencesUnion>,
             decoded: BskyPreferences,
         ) {
+            if (currentAuthenticatedDid() != did) {
+                return
+            }
             val parsed = withLocalThreadView(did, decoded)
             _preferences.value = parsed
+            _preferencesSnapshot.value = AccountPreferencesSnapshot(accountDid = did, preferences = parsed)
             try {
                 val rawJson = json.encodeToString(raw)
                 dao.put(PreferencesCacheEntity(ownerDid = did, rawJson = rawJson, fetchedAtMs = System.currentTimeMillis()))
@@ -172,14 +208,21 @@ class PreferencesRepository
             }
         }
 
-        private suspend fun mutate(transform: (BskyPreferences) -> BskyPreferences): Result<Unit> =
+        private suspend fun mutate(
+            expectedDid: String? = null,
+            transform: (BskyPreferences) -> BskyPreferences,
+        ): Result<Unit> =
             writeMutex.withLock {
                 val currentDid =
                     (authRepository.authState.value as? AuthState.Authenticated)?.did
                         ?: return Result.failure(IllegalStateException("User is not authenticated"))
+                if (expectedDid != null && currentDid != expectedDid) {
+                    return Result.failure(PreferencesAccountChangedException())
+                }
 
                 runCatching {
                     val freshRaw = fetchRemote().getOrThrow()
+                    ensureActiveAccountMatches(expectedDid)
                     val freshDomain = PreferencesMapper.fromUnion(freshRaw)
                     val updated =
                         try {
@@ -198,11 +241,20 @@ class PreferencesRepository
                         atProtoClient.app.bsky.actor
                             .putPreferences(input)
                     check(resp.responseCode in 200..299) { "putPreferences failed: ${resp.responseCode} ${resp.errorBody}" }
+                    ensureActiveAccountMatches(expectedDid)
                     publish(currentDid, updatedRaw, updated)
                 }.onFailure { e ->
                     Timber.e(e, "Preferences mutation failed")
                 }
             }
+
+        private fun ensureActiveAccountMatches(expectedDid: String?) {
+            if (expectedDid == null) return
+            val activeDid = (authRepository.authState.value as? AuthState.Authenticated)?.did
+            if (activeDid != expectedDid) {
+                throw PreferencesAccountChangedException()
+            }
+        }
 
         private suspend fun checkAndMigrateLegacyPrefs(
             did: String,
@@ -264,7 +316,7 @@ class PreferencesRepository
                     atProtoClient.app.bsky.actor.putPreferences(
                         AppBskyActorPutPreferencesInput(preferences = updatedRaw),
                     )
-                if (resp.responseCode in 200..299) {
+                if (resp.responseCode in 200..299 && currentAuthenticatedDid() == did) {
                     publish(did, updatedRaw, migrated)
                     prefs.edit { putBoolean(migrationKey, true) }
                     migrated
@@ -326,7 +378,12 @@ class PreferencesRepository
                     (authRepository.authState.value as? AuthState.Authenticated)?.did
                         ?: return Result.failure(IllegalStateException("User is not authenticated"))
                 prefs.edit { putBoolean(treeViewKey(did), treeViewEnabled) }
-                _preferences.value = withLocalThreadView(did, _preferences.value)
+                val updated = withLocalThreadView(did, _preferences.value)
+                _preferences.value = updated
+                val currentSnapshot = _preferencesSnapshot.value
+                if (currentSnapshot != null && currentSnapshot.accountDid == did) {
+                    _preferencesSnapshot.value = currentSnapshot.copy(preferences = updated)
+                }
             }
             // Tree view is local-only; only a sort change needs a server write.
             return if (sort == null) {
@@ -544,13 +601,42 @@ class PreferencesRepository
                 current.copy(moderationPrefs = current.moderationPrefs.copy(labelers = current.moderationPrefs.labelers - did))
             }
 
+        /**
+         * Atomically applies a hashtag-only mute or unmute mutation against current server
+         * preferences, preserving unrelated targets, actor scope, expiry, identity, expired rules,
+         * and same-value legacy (`id == null`) rules.
+         */
+        suspend fun setHashtagMuted(
+            rawTag: String,
+            muted: Boolean,
+            now: Instant = Instant.now(),
+        ): Result<Unit> {
+            if (HashtagMuteRules.normalizeTagForMute(rawTag).isBlank()) {
+                return Result.success(Unit)
+            }
+            return mutate { current ->
+                val updatedWords =
+                    HashtagMuteRules.applyTagMuteMutation(
+                        mutedWords = current.moderationPrefs.mutedWords,
+                        rawTag = rawTag,
+                        muted = muted,
+                        now = now,
+                        nextId = Tid::next,
+                    )
+                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = updatedWords))
+            }
+        }
+
         suspend fun setVerificationHideBadges(hide: Boolean): Result<Unit> =
             mutate { current ->
                 current.copy(verificationHideBadges = hide)
             }
 
-        suspend fun setInterests(tags: List<String>): Result<Unit> =
-            mutate { current ->
+        suspend fun setInterests(
+            tags: List<String>,
+            expectedDid: String? = null,
+        ): Result<Unit> =
+            mutate(expectedDid = expectedDid) { current ->
                 current.copy(interests = tags)
             }
 

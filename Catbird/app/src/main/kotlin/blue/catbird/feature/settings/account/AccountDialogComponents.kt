@@ -22,6 +22,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 
 @Composable
@@ -29,16 +30,20 @@ internal fun AccountSettingsAlertDialog(
     title: String,
     onDismissRequest: () -> Unit,
     confirmButton: @Composable () -> Unit,
-    dismissButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null,
     errorMessage: String? = null,
     applyImePadding: Boolean = true,
+    icon: (@Composable () -> Unit)? = null,
+    properties: DialogProperties = DialogProperties(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
+        properties = properties,
         modifier = Modifier.adaptiveDialogWidth(),
         shape = RoundedCornerShape(28.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        icon = icon,
         title = {
             Text(
                 text = title,
@@ -87,14 +92,20 @@ internal fun AccountDialogTextField(
     onValueChange: (String) -> Unit,
     label: String,
     enabled: Boolean = true,
+    isError: Boolean = false,
+    supportingText: (@Composable () -> Unit)? = null,
     suffix: (@Composable () -> Unit)? = null,
+    trailingIcon: (@Composable () -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(label) },
+        isError = isError,
+        supportingText = supportingText,
         suffix = suffix,
+        trailingIcon = trailingIcon,
         visualTransformation = visualTransformation,
         singleLine = true,
         enabled = enabled,

@@ -12,7 +12,6 @@ import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.chat.TypingIndicatorManager
 import blue.catbird.data.chat.TypingIndicatorState
 import blue.catbird.data.repository.BlueskyConversationRepository
-import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
@@ -21,18 +20,16 @@ import blue.catbird.domain.model.BlueskyEmbedInput
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.components.ChatMessageTranslationController
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.components.MentionSuggestion
 import blue.catbird.ui.components.MentionSuggestionsState
-import blue.catbird.ui.components.MentionToken
-import blue.catbird.ui.components.detectMentionToken
-import blue.catbird.ui.components.filterAndRankLocalMentions
-import blue.catbird.ui.components.mergeMentionSuggestions
-import blue.catbird.ui.components.normalizeMentionHandle
 import blue.catbird.util.Graphemes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,7 +71,6 @@ class BskyConversationViewModel
     @Inject
     constructor(
         private val repository: BlueskyConversationRepository,
-        private val moderationRepository: ModerationRepository,
         private val profileRepository: ProfileRepository,
         private val postLookupRepository: PostLookupRepository,
         private val chatEventBus: ChatEventBus,
@@ -84,6 +80,7 @@ class BskyConversationViewModel
         private val savedStateHandle: SavedStateHandle,
         private val typingIndicatorManager: TypingIndicatorManager? = null,
         private val searchRepository: SearchRepository? = null,
+        private val translationService: TranslationService? = null,
     ) : ViewModel() {
         companion object {
             private const val KEY_DRAFT_TEXT = "draft_text"
@@ -111,20 +108,31 @@ class BskyConversationViewModel
         private val _uiState = MutableStateFlow(BskyConversationUiState(conversationId = convoId))
         val uiState: StateFlow<BskyConversationUiState> = _uiState.asStateFlow()
 
+        private val mentionController =
+            BskyConversationMentionController(
+                myDid = myDid,
+                membersProvider = { _uiState.value.members },
+                searchRepository = searchRepository,
+                scope = viewModelScope,
+            )
+
         /**
          * Kept separate from [uiState] so typing `@` or updating mention suggestions recomposes
          * only the composer section, never the screen root or message list.
          */
-        private val _mentionState = MutableStateFlow(MentionSuggestionsState())
-        val mentionState: StateFlow<MentionSuggestionsState> = _mentionState.asStateFlow()
+        val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
 
         private var embedResolutionJob: Job? = null
         private var dismissedEmbedUri: String? = null
-        private var mentionSearchJob: Job? = null
-        private var activeMentionToken: MentionToken? = null
-        private var dismissedMentionToken: MentionToken? = null
         private var lastComposerText: String = ""
-        private val selectedMentionDids = mutableMapOf<String, String>()
+        private val translationController =
+            ChatMessageTranslationController(
+                keyPrefix = "bsky_dm",
+                accountDid = myDid,
+                conversationId = convoId,
+                translationService = translationService,
+                scope = viewModelScope,
+            )
 
         init {
             session.init()
@@ -172,6 +180,10 @@ class BskyConversationViewModel
                             _uiState.value.replyTarget
                         }
 
+                    if (sessionState.items.isNotEmpty() || (!sessionState.isLoading && sessionState.initError == null)) {
+                        translationController.syncActiveMessages(activeTranslatableBskyTexts(sessionState.items))
+                    }
+
                     _uiState.update { current ->
                         current.copy(
                             conversationName = convo?.displayName(myDid) ?: current.conversationName,
@@ -195,7 +207,7 @@ class BskyConversationViewModel
                     }
 
                     // Refresh active local mention suggestions if conversation members loaded/changed.
-                    refreshLocalMentionSuggestionsIfActive()
+                    mentionController.refreshLocalIfActive()
 
                     // Check profile viewer blocking state for direct conversation
                     if (otherMember != null && !_uiState.value.isGroup) {
@@ -230,7 +242,7 @@ class BskyConversationViewModel
             savedStateHandle[KEY_DRAFT_TEXT] = currentText
             draftStore.set(convoId, currentText)
             typingIndicatorManager?.onLocalMessageSent { }
-            clearMentionSuggestions()
+            mentionController.clear()
             session.background()
         }
 
@@ -246,19 +258,14 @@ class BskyConversationViewModel
                 lastComposerText = text
                 persistComposerText(text)
             }
-            updateMentionSuggestions(detectMentionToken(value))
+            mentionController.updateFromComposer(value)
         }
 
         fun onMentionSelected(
             suggestion: MentionSuggestion,
             updatedValue: TextFieldValue,
         ) {
-            val normalizedHandle = normalizeMentionHandle(suggestion.handle)?.lowercase()
-            if (normalizedHandle != null && suggestion.did.isNotBlank()) {
-                selectedMentionDids[normalizedHandle] = suggestion.did
-            }
-            dismissedMentionToken = null
-            clearMentionSuggestions()
+            mentionController.onMentionSelected(suggestion)
             if (updatedValue.text != lastComposerText) {
                 lastComposerText = updatedValue.text
                 persistComposerText(updatedValue.text)
@@ -266,8 +273,7 @@ class BskyConversationViewModel
         }
 
         fun dismissMentions() {
-            dismissedMentionToken = activeMentionToken ?: _mentionState.value.token
-            clearMentionSuggestions()
+            mentionController.dismiss()
         }
 
         private fun persistComposerText(text: String) {
@@ -281,113 +287,6 @@ class BskyConversationViewModel
             val detectedUri = MessageEmbedDetector.detectPostUri(text)
             if (detectedUri != null && detectedUri != dismissedEmbedUri) {
                 resolveEmbedUri(detectedUri)
-            }
-        }
-
-        private fun localMentionCandidates(): List<MentionSuggestion> =
-            _uiState.value.members.mapNotNull { profile ->
-                val handle = normalizeMentionHandle(profile.handle) ?: return@mapNotNull null
-                MentionSuggestion(
-                    did = profile.did,
-                    handle = handle,
-                    displayName = profile.displayName?.takeIf { it.isNotBlank() },
-                    avatarUrl = profile.avatarUrl?.takeIf { it.isNotBlank() },
-                    isLocalMember = true,
-                )
-            }
-
-        private fun refreshLocalMentionSuggestionsIfActive() {
-            val token = activeMentionToken ?: return
-            if (token == dismissedMentionToken) return
-            val localMatches = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
-            _mentionState.update { current ->
-                if (current.token != token) {
-                    current
-                } else {
-                    val existingRemote = current.suggestions.filter { !it.isLocalMember }
-                    current.copy(suggestions = mergeMentionSuggestions(localMatches, existingRemote))
-                }
-            }
-        }
-
-        private fun updateMentionSuggestions(token: MentionToken?) {
-            when {
-                token == null -> {
-                    dismissedMentionToken = null
-                    clearMentionSuggestions()
-                }
-                token == dismissedMentionToken -> clearMentionSuggestions()
-                token == activeMentionToken && _mentionState.value.token == token -> Unit
-                else -> activateMentionToken(token)
-            }
-        }
-
-        private fun activateMentionToken(token: MentionToken) {
-            dismissedMentionToken = null
-            activeMentionToken = token
-            mentionSearchJob?.cancel()
-
-            val localMatches = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
-            val repo = searchRepository
-            if (token.query.isEmpty() || repo == null) {
-                _mentionState.value = MentionSuggestionsState(token = token, suggestions = localMatches, isLoading = false)
-            } else {
-                _mentionState.value = MentionSuggestionsState(token = token, suggestions = localMatches, isLoading = true)
-                launchRemoteMentionSearch(token, repo)
-            }
-        }
-
-        private fun launchRemoteMentionSearch(
-            token: MentionToken,
-            repo: SearchRepository,
-        ) {
-            mentionSearchJob =
-                viewModelScope.launch {
-                    delay(MENTION_SEARCH_DEBOUNCE_MS)
-                    if (activeMentionToken != token) return@launch
-                    repo.searchActorsTypeahead(query = token.query, limit = MENTION_REMOTE_LIMIT).fold(
-                        onSuccess = { remoteProfiles ->
-                            if (activeMentionToken != token) return@fold
-                            val latestLocal = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
-                            val remoteSuggestions =
-                                remoteProfiles.mapNotNull { profile ->
-                                    val handle = normalizeMentionHandle(profile.handle) ?: return@mapNotNull null
-                                    MentionSuggestion(
-                                        did = profile.did,
-                                        handle = handle,
-                                        displayName = profile.displayName?.takeIf { it.isNotBlank() },
-                                        avatarUrl = profile.avatarUrl?.takeIf { it.isNotBlank() },
-                                        isLocalMember = false,
-                                    )
-                                }
-                            _mentionState.value =
-                                MentionSuggestionsState(
-                                    token = token,
-                                    suggestions = mergeMentionSuggestions(latestLocal, remoteSuggestions),
-                                    isLoading = false,
-                                )
-                        },
-                        onFailure = { err ->
-                            Timber.w(err, "Mention typeahead search failed for query=%s", token.query)
-                            if (activeMentionToken != token) return@fold
-                            val latestLocal = filterAndRankLocalMentions(localMentionCandidates(), token.query, myDid)
-                            _mentionState.value =
-                                MentionSuggestionsState(
-                                    token = token,
-                                    suggestions = latestLocal,
-                                    isLoading = false,
-                                )
-                        },
-                    )
-                }
-        }
-
-        private fun clearMentionSuggestions() {
-            mentionSearchJob?.cancel()
-            mentionSearchJob = null
-            activeMentionToken = null
-            if (_mentionState.value != MentionSuggestionsState()) {
-                _mentionState.value = MentionSuggestionsState()
             }
         }
 
@@ -430,14 +329,7 @@ class BskyConversationViewModel
             if (!message.canSend(embed != null)) return
 
             val replyToId = _uiState.value.replyTarget?.id
-            val knownMentionDids =
-                buildMap {
-                    for (member in _uiState.value.members) {
-                        val handle = normalizeMentionHandle(member.handle)?.lowercase() ?: continue
-                        if (member.did.isNotBlank()) put(handle, member.did)
-                    }
-                    putAll(selectedMentionDids)
-                }
+            val knownMentionDids = mentionController.resolveKnownMentionDids()
             session.send(message.value, replyToId, embed, knownMentionDids)
             typingIndicatorManager?.onLocalMessageSent { }
 
@@ -447,10 +339,8 @@ class BskyConversationViewModel
             savedStateHandle.remove<String>(KEY_STAGED_EMBED_URI)
             draftStore.clear(convoId)
             dismissedEmbedUri = null
-            selectedMentionDids.clear()
             lastComposerText = ""
-            dismissedMentionToken = null
-            clearMentionSuggestions()
+            mentionController.resetAfterSend()
             _uiState.update {
                 it.copy(
                     replyTarget = null,
@@ -617,70 +507,50 @@ class BskyConversationViewModel
             }
         }
 
-        fun reportMessage(
-            messageId: String,
-            reasonType: String,
-            details: String?,
-        ) {
-            val msg = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
+        fun blockReportedSender(reportedSenderDid: String?) {
+            val targetDid =
+                resolveBlockableReportedPartnerDid(
+                    reportedSenderDid = reportedSenderDid,
+                    myDid = myDid,
+                    uiState = _uiState.value,
+                ) ?: return
+
             viewModelScope.launch {
-                moderationRepository
-                    .createReport(
-                        reasonType = reasonType,
-                        subject =
-                            ReportSubject.ChatMessage(
-                                did = msg.senderDid,
-                                convoId = convoId,
-                                messageId = messageId,
-                            ),
-                        reason = details,
-                    ).fold(
-                        onSuccess = {
-                            _uiState.update { it.copy(snackbarMessage = "Report submitted") }
-                        },
-                        onFailure = { err ->
-                            Timber.e(err, "Failed to report message $messageId")
-                            _uiState.update { it.copy(error = "Failed to submit report") }
-                        },
-                    )
+                profileRepository.blockUser(targetDid).fold(
+                    onSuccess = { uri ->
+                        _uiState.update {
+                            it.copy(
+                                blockedByMe = true,
+                                blockUri = uri,
+                                snackbarMessage = "Account blocked",
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        Timber.e(err, "Failed to block user $targetDid")
+                        _uiState.update {
+                            it.copy(
+                                error = "Failed to block user",
+                                snackbarMessage = "Failed to block user",
+                            )
+                        }
+                    },
+                )
             }
         }
 
-        fun reportConversation(
-            reasonType: String,
-            details: String?,
-        ) {
-            val lastOtherMessage = _uiState.value.messages.lastOrNull { !it.isFromMe && !it.isDeleted }
-            val otherDid = _uiState.value.otherMemberDid ?: return
+        fun resolveConversationReportTarget(): ConversationReportTarget =
+            resolveConversationReportTarget(
+                convoId = convoId,
+                myDid = myDid,
+                messages = _uiState.value.messages,
+                isGroup = _uiState.value.isGroup,
+                otherMemberDid = _uiState.value.otherMemberDid,
+                members = _uiState.value.members,
+            )
 
-            val subject =
-                if (lastOtherMessage != null) {
-                    ReportSubject.ChatMessage(
-                        did = lastOtherMessage.senderDid,
-                        convoId = convoId,
-                        messageId = lastOtherMessage.id,
-                    )
-                } else {
-                    ReportSubject.Account(did = otherDid)
-                }
-
-            viewModelScope.launch {
-                moderationRepository
-                    .createReport(
-                        reasonType = reasonType,
-                        subject = subject,
-                        reason = details,
-                    ).fold(
-                        onSuccess = {
-                            _uiState.update { it.copy(snackbarMessage = "Report submitted") }
-                        },
-                        onFailure = { err ->
-                            Timber.e(err, "Failed to report conversation")
-                            _uiState.update { it.copy(error = "Failed to submit report") }
-                        },
-                    )
-            }
-        }
+        fun resolveConversationReportSubject(): ReportSubject.ConvoMessage? =
+            (resolveConversationReportTarget() as? ConversationReportTarget.Resolved)?.subject
 
         fun toggleMute() {
             val currentMuted = _uiState.value.isMuted
@@ -740,9 +610,24 @@ class BskyConversationViewModel
             _uiState.update { it.copy(snackbarMessage = null) }
         }
 
+        fun clearError() {
+            _uiState.update { it.copy(error = null) }
+        }
+
+        fun observeMessageTranslation(messageId: String): Flow<TranslationService.TranslationState> =
+            translationController.observe(messageId)
+
+        fun translateMessage(
+            messageId: String,
+            text: String,
+        ) = translationController.translate(messageId, text)
+
+        fun clearMessageTranslation(messageId: String) = translationController.clear(messageId)
+
         override fun onCleared() {
             super.onCleared()
-            clearMentionSuggestions()
+            translationController.dispose()
+            mentionController.clear()
             typingIndicatorManager?.clearConversation(convoId)
             session.dispose()
         }
@@ -763,6 +648,135 @@ internal class BlueskyMessageText(
         const val MAX_GRAPHEMES = 1000
         const val MAX_BYTES = 10_000
     }
+}
+
+private fun activeTranslatableBskyTexts(items: List<BlueskyMessage>): Map<String, String> =
+    buildMap {
+        for (message in items) {
+            if (!message.isDeleted && message.text.isNotBlank()) {
+                put(message.id, message.text)
+            }
+        }
+    }
+
+sealed interface ConversationReportTarget {
+    data class Resolved(
+        val subject: ReportSubject.ConvoMessage,
+    ) : ConversationReportTarget
+
+    data object SelectMessage : ConversationReportTarget
+
+    data object NoTarget : ConversationReportTarget
+}
+
+internal fun resolveConversationReportTarget(
+    convoId: String,
+    myDid: String,
+    messages: List<BlueskyMessage>,
+    isGroup: Boolean,
+    otherMemberDid: String?,
+    members: List<BlueskyProfile>,
+): ConversationReportTarget {
+    val nonSelfMemberDids = extractNonSelfMemberDids(members, myDid)
+    val reportableMessages = messages.filter { msg -> isReportableOtherMessage(msg, myDid) }
+    val confirmedPartnerDid = resolveConfirmedOneToOnePartner(isGroup, nonSelfMemberDids, otherMemberDid)
+    val hasDisagreeingSender =
+        confirmedPartnerDid != null && reportableMessages.any { it.senderDid != confirmedPartnerDid }
+
+    return when {
+        convoId.isBlank() -> ConversationReportTarget.NoTarget
+        isGroup || nonSelfMemberDids.size > 1 || hasDisagreeingSender -> ConversationReportTarget.SelectMessage
+        confirmedPartnerDid == null ->
+            if (reportableMessages.isNotEmpty() || nonSelfMemberDids.isNotEmpty()) {
+                ConversationReportTarget.SelectMessage
+            } else {
+                ConversationReportTarget.NoTarget
+            }
+        else ->
+            ConversationReportTarget.Resolved(
+                ReportSubject.ConvoMessage(
+                    convoId = convoId,
+                    messageId = reportableMessages.lastOrNull()?.id.orEmpty(),
+                    senderDid = confirmedPartnerDid,
+                ),
+            )
+    }
+}
+
+internal fun resolveBlockableReportedPartnerDid(
+    reportedSenderDid: String?,
+    myDid: String,
+    uiState: BskyConversationUiState,
+): String? {
+    val normalizedSenderDid = reportedSenderDid?.takeIf { it.isNotBlank() }
+    val isAlreadyBlocked = uiState.blockedByMe || !uiState.blockUri.isNullOrBlank()
+    return if (normalizedSenderDid == null || isAlreadyBlocked) {
+        null
+    } else {
+        val nonSelfMemberDids = extractNonSelfMemberDids(uiState.members, myDid)
+        val confirmedPartnerDid =
+            resolveConfirmedOneToOnePartner(
+                isGroup = uiState.isGroup,
+                nonSelfMemberDids = nonSelfMemberDids,
+                otherMemberDid = uiState.otherMemberDid,
+            )
+        confirmedPartnerDid?.takeIf { it == normalizedSenderDid }
+    }
+}
+
+private fun extractNonSelfMemberDids(
+    members: List<BlueskyProfile>,
+    myDid: String,
+): List<String> =
+    members
+        .asSequence()
+        .map { it.did }
+        .filter { it.isNotBlank() && it != myDid }
+        .distinct()
+        .toList()
+
+internal fun resolveConversationReportSubject(
+    convoId: String,
+    myDid: String,
+    messages: List<BlueskyMessage>,
+    isGroup: Boolean,
+    otherMemberDid: String?,
+    members: List<BlueskyProfile>,
+): ReportSubject.ConvoMessage? =
+    (
+        resolveConversationReportTarget(
+            convoId = convoId,
+            myDid = myDid,
+            messages = messages,
+            isGroup = isGroup,
+            otherMemberDid = otherMemberDid,
+            members = members,
+        ) as? ConversationReportTarget.Resolved
+    )?.subject
+
+private fun resolveConfirmedOneToOnePartner(
+    isGroup: Boolean,
+    nonSelfMemberDids: List<String>,
+    otherMemberDid: String?,
+): String? {
+    val rosterPartnerDid = nonSelfMemberDids.singleOrNull()
+    val normalizedOtherDid = otherMemberDid?.takeIf { it.isNotBlank() }
+    val partnerMatchesRoster = normalizedOtherDid == null || normalizedOtherDid == rosterPartnerDid
+    return if (!isGroup && rosterPartnerDid != null && partnerMatchesRoster) {
+        rosterPartnerDid
+    } else {
+        null
+    }
+}
+
+private fun isReportableOtherMessage(
+    msg: BlueskyMessage,
+    myDid: String,
+): Boolean {
+    val isFromOther = !msg.isFromMe && msg.senderDid != myDid
+    val isDelivered = !msg.isDeleted && !msg.isPending
+    val hasIds = msg.id.isNotBlank() && msg.senderDid.isNotBlank()
+    return isFromOther && isDelivered && hasIds
 }
 
 private const val KEY_DRAFT_TEXT_TOP = "draft_text"

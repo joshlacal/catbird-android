@@ -23,6 +23,7 @@ enum class DeleteStep {
     SEND_CODE,
     VERIFY_CODE,
     CONFIRM,
+    LOCAL_WIPE_WARNING,
 }
 
 data class DangerZoneUiState(
@@ -30,133 +31,184 @@ data class DangerZoneUiState(
     val deleteStep: DeleteStep = DeleteStep.SEND_CODE,
     val deletePending: Boolean = false,
     val error: String? = null,
+    val localWipeWarning: String? = null,
     val handle: String? = null,
     val email: String? = null,
 )
 
 @HiltViewModel
-class DangerZoneViewModel @Inject constructor(
-    private val accountRepository: AccountRepository,
-    private val authRepository: AuthRepository,
-) : ViewModel() {
+class DangerZoneViewModel
+    @Inject
+    constructor(
+        private val accountRepository: AccountRepository,
+        private val authRepository: AuthRepository,
+    ) : ViewModel() {
+        // AccountScopedShell replaces this model on a switch. A confirmation can still
+        // arrive in the frame before that happens. Never retarget a dialog to the new account.
+        private val screenDid = signedInDid
+        private val _uiState = MutableStateFlow(DangerZoneUiState())
+        val uiState: StateFlow<DangerZoneUiState> = _uiState.asStateFlow()
 
-    private val _uiState = MutableStateFlow(DangerZoneUiState())
-    val uiState: StateFlow<DangerZoneUiState> = _uiState.asStateFlow()
-
-    init {
-        loadAccountInfo()
-    }
-
-    private fun loadAccountInfo() {
-        val info = accountRepository.accountInfo.value
-        _uiState.value = _uiState.value.copy(
-            handle = info?.handle,
-            email = info?.email,
-        )
-    }
-
-    /**
-     * The account this screen acts on: the one that is signed in, as published by
-     * [AuthRepository.authState]. Not the session store's selection and not the account
-     * details shown here, either of which can name another saved account.
-     */
-    private fun signedInDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
-
-    fun deactivate(onDone: () -> Unit) {
-        if (_uiState.value.deactivatePending) return
-        val did = signedInDid()
-        if (did == null) {
-            _uiState.value = _uiState.value.copy(error = "Account session error.")
-            return
+        init {
+            observeAccountInfo()
         }
-        _uiState.value = _uiState.value.copy(deactivatePending = true, error = null)
 
-        viewModelScope.launch {
-            val result = accountRepository.deactivateAccount(did)
-            when (result) {
-                is AccountResult.Success -> {
-                    // The purge signs the account out as well. Nothing may follow it: a
-                    // sign-out here would have nobody left to name.
-                    val purge = authRepository.purgeLocalAccountData(did)
-                    _uiState.value = _uiState.value.copy(
-                        deactivatePending = false,
-                        error = localWipeWarning(purge),
+        private fun observeAccountInfo() {
+            val initial = accountRepository.accountInfo.value
+            if (initial != null) {
+                _uiState.value =
+                    _uiState.value.copy(
+                        handle = initial.handle,
+                        email = initial.email,
                     )
-                    onDone()
+            }
+            viewModelScope.launch {
+                accountRepository.accountInfo.collect { info ->
+                    _uiState.value =
+                        _uiState.value.copy(
+                            handle = info?.handle,
+                            email = info?.email,
+                        )
                 }
-                is AccountResult.Failure -> {
-                    val errorMessage = if (result.error == AccountError.BAD_TOKEN_SCOPE) {
-                        "You are signed in with an App Password. Please sign in with your main password to deactivate."
-                    } else {
-                        "Failed to deactivate account. Please try again."
+            }
+        }
+
+        /**
+         * The account this screen acts on: the one that is signed in, as published by
+         * [AuthRepository.authState]. Not the session store's selection and not the account
+         * details shown here, either of which can name another saved account.
+         */
+        private val signedInDid: String?
+            get() = (authRepository.authState.value as? AuthState.Authenticated)?.did
+
+        private fun activeDialogDid(): String? {
+            if (screenDid != null && signedInDid == screenDid) return screenDid
+            _uiState.value = _uiState.value.copy(error = "Account session error.")
+            return null
+        }
+
+        fun clearError() {
+            if (activeDialogDid() == null) return
+            _uiState.value = _uiState.value.copy(error = null)
+        }
+
+        fun acknowledgeLocalWipeWarning(onDone: () -> Unit = {}) {
+            _uiState.value =
+                _uiState.value.copy(
+                    deleteStep = DeleteStep.SEND_CODE,
+                    deletePending = false,
+                    deactivatePending = false,
+                    error = null,
+                    localWipeWarning = null,
+                )
+            onDone()
+        }
+
+        fun deactivate(onDone: () -> Unit) {
+            if (_uiState.value.deactivatePending) return
+            val did = activeDialogDid() ?: return
+            _uiState.value =
+                _uiState.value.copy(
+                    deactivatePending = true,
+                    error = null,
+                    localWipeWarning = null,
+                )
+
+            viewModelScope.launch {
+                val result = accountRepository.deactivateAccount(did)
+                when (result) {
+                    is AccountResult.Success -> {
+                        // The purge signs the account out as well. Nothing may follow it: a
+                        // sign-out here would have nobody left to name.
+                        val purge = authRepository.purgeLocalAccountData(did)
+                        val warning = localWipeWarning(purge)
+                        if (warning != null) {
+                            _uiState.value =
+                                _uiState.value.copy(
+                                    deactivatePending = false,
+                                    error = null,
+                                    localWipeWarning = warning,
+                                )
+                        } else {
+                            _uiState.value =
+                                _uiState.value.copy(
+                                    deactivatePending = false,
+                                    error = null,
+                                    localWipeWarning = null,
+                                )
+                            onDone()
+                        }
                     }
-                    _uiState.value = _uiState.value.copy(
-                        deactivatePending = false,
-                        error = errorMessage,
-                    )
+                    is AccountResult.Failure -> {
+                        val errorMessage =
+                            if (result.error == AccountError.BAD_TOKEN_SCOPE) {
+                                "You are signed in with an App Password. Please sign in with your main password to deactivate."
+                            } else {
+                                "Failed to deactivate account. Please try again."
+                            }
+                        _uiState.value =
+                            _uiState.value.copy(
+                                deactivatePending = false,
+                                error = errorMessage,
+                            )
+                    }
                 }
             }
         }
-    }
 
-    /**
-     * The account is already deactivated or deleted and signed out at this point, so an
-     * incomplete local wipe cannot block the flow. It must not pass as a clean one either.
-     */
-    private fun localWipeWarning(vararg outcomes: LocalWipeOutcome): String? {
-        val leftovers = outcomes.filterIsInstance<LocalWipeOutcome.Incomplete>().flatMap { it.leftovers }.distinct()
-        if (leftovers.isEmpty()) return null
-        Timber.e("Local encrypted chat wipe incomplete after account closure: %s", leftovers.joinToString(", "))
-        return LOCAL_WIPE_INCOMPLETE_MESSAGE
-    }
+        /**
+         * The account is already deactivated or deleted and signed out at this point, so an
+         * incomplete local wipe cannot block the flow. It must not pass as a clean one either.
+         */
+        private fun localWipeWarning(vararg outcomes: LocalWipeOutcome): String? {
+            val leftovers = outcomes.filterIsInstance<LocalWipeOutcome.Incomplete>().flatMap { it.leftovers }.distinct()
+            if (leftovers.isEmpty()) return null
+            Timber.e("Local encrypted chat wipe incomplete after account closure: %s", leftovers.joinToString(", "))
+            return LOCAL_WIPE_INCOMPLETE_MESSAGE
+        }
 
-    fun sendDeleteCode() {
-        _uiState.value = _uiState.value.copy(deletePending = true, error = null)
-        viewModelScope.launch {
-            val result = accountRepository.requestAccountDelete()
-            when (result) {
-                is AccountResult.Success -> {
-                    _uiState.value = _uiState.value.copy(
-                        deletePending = false,
-                        deleteStep = DeleteStep.VERIFY_CODE,
-                    )
-                }
-                is AccountResult.Failure -> {
-                    _uiState.value = _uiState.value.copy(
-                        deletePending = false,
-                        error = "Failed to send deletion code: ${result.message ?: "Please try again."}",
-                    )
+        fun sendDeleteCode() {
+            if (_uiState.value.deletePending) return
+            val did = activeDialogDid() ?: return
+            _uiState.value = _uiState.value.copy(deletePending = true, error = null)
+            viewModelScope.launch {
+                val result = accountRepository.requestAccountDelete(did)
+                when (result) {
+                    is AccountResult.Success -> {
+                        _uiState.value =
+                            _uiState.value.copy(
+                                deletePending = false,
+                                deleteStep = DeleteStep.VERIFY_CODE,
+                            )
+                    }
+                    is AccountResult.Failure -> {
+                        _uiState.value =
+                            _uiState.value.copy(
+                                deletePending = false,
+                                error = "Failed to send deletion code: ${result.message ?: "Please try again."}",
+                            )
+                    }
                 }
             }
         }
-    }
 
-    fun advanceToConfirm(code: String, password: String) {
-        if (code.isBlank()) {
-            _uiState.value = _uiState.value.copy(error = "Please enter the deletion code.")
-            return
-        }
-        if (password.length < 8) {
-            _uiState.value = _uiState.value.copy(error = "Password must be at least 8 characters.")
-            return
-        }
-        _uiState.value = _uiState.value.copy(
-            deleteStep = DeleteStep.CONFIRM,
-            error = null,
-        )
-    }
-
-    fun confirmDelete(code: String, password: String, onDone: () -> Unit) {
-        val did = signedInDid()
-        if (did == null) {
-            _uiState.value = _uiState.value.copy(error = "Account session error.")
-            return
+        fun advanceToConfirm(
+            code: String,
+            password: String,
+        ) {
+            if (activeDialogDid() == null) return
+            _uiState.value =
+                when {
+                    code.isBlank() -> _uiState.value.copy(error = "Please enter the deletion code.")
+                    password.length < 8 -> _uiState.value.copy(error = "Password must be at least 8 characters.")
+                    else -> _uiState.value.copy(deleteStep = DeleteStep.CONFIRM, error = null)
+                }
         }
 
-        _uiState.value = _uiState.value.copy(deletePending = true, error = null)
-        viewModelScope.launch {
+        private suspend fun eraseEncryptedChatDataBeforeDeletion(did: String): Boolean =
             try {
                 authRepository.deleteEncryptedChatDataBeforeAccountDeletion(did)
+                true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -167,49 +219,83 @@ class DangerZoneViewModel @Inject constructor(
                         fallbackTitle = "Couldn't erase encrypted chat data",
                         fallbackMessage = "We couldn't erase your encrypted chat data before account deletion. Please try again.",
                     )
-                _uiState.value = _uiState.value.copy(
-                    deletePending = false,
-                    error = mapped.message,
-                )
-                return@launch
+                _uiState.value =
+                    _uiState.value.copy(
+                        deletePending = false,
+                        error = mapped.message,
+                    )
+                false
             }
 
-            val result = accountRepository.deleteAccount(did, password, code)
-            when (result) {
-                is AccountResult.Success -> {
-                    // The purge signs the account out as well; see deactivate.
-                    val purge = authRepository.purgeLocalAccountData(did)
-                    _uiState.value = _uiState.value.copy(
-                        deletePending = false,
-                        error = localWipeWarning(purge),
-                    )
-                    onDone()
-                }
-                is AccountResult.Failure -> {
-                    // The encrypted chat data was erased above, but the account still exists
-                    // and stays signed in: let the chat layer work out where that leaves it.
-                    try {
-                        authRepository.refreshMLSEligibility(did)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w(e, "Could not re-check encrypted chat eligibility after a failed account deletion")
+        fun confirmDelete(
+            code: String,
+            password: String,
+            onDone: () -> Unit,
+        ) {
+            if (_uiState.value.deletePending) return
+            val did = activeDialogDid() ?: return
+
+            _uiState.value =
+                _uiState.value.copy(
+                    deletePending = true,
+                    error = null,
+                    localWipeWarning = null,
+                )
+            viewModelScope.launch {
+                if (!eraseEncryptedChatDataBeforeDeletion(did)) return@launch
+
+                when (val result = accountRepository.deleteAccount(did, password, code)) {
+                    is AccountResult.Success -> {
+                        // The purge signs the account out as well; see deactivate.
+                        val purge = authRepository.purgeLocalAccountData(did)
+                        val warning = localWipeWarning(purge)
+                        if (warning != null) {
+                            _uiState.value =
+                                _uiState.value.copy(
+                                    deletePending = false,
+                                    deleteStep = DeleteStep.LOCAL_WIPE_WARNING,
+                                    error = null,
+                                    localWipeWarning = warning,
+                                )
+                        } else {
+                            _uiState.value =
+                                _uiState.value.copy(
+                                    deletePending = false,
+                                    error = null,
+                                    localWipeWarning = null,
+                                )
+                            onDone()
+                        }
                     }
-                    _uiState.value = _uiState.value.copy(
-                        deletePending = false,
-                        deleteStep = DeleteStep.VERIFY_CODE,
-                        error = "Failed to delete account: ${result.message ?: "Invalid code or password."}",
-                    )
+                    is AccountResult.Failure -> {
+                        // The encrypted chat data was erased above, but the account still exists
+                        // and stays signed in: let the chat layer work out where that leaves it.
+                        try {
+                            authRepository.refreshMLSEligibility(did)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.w(e, "Could not re-check encrypted chat eligibility after a failed account deletion")
+                        }
+                        _uiState.value =
+                            _uiState.value.copy(
+                                deletePending = false,
+                                deleteStep = DeleteStep.VERIFY_CODE,
+                                error = "Failed to delete account: ${result.message ?: "Invalid code or password."}",
+                            )
+                    }
                 }
             }
         }
-    }
 
-    fun resetDelete() {
-        _uiState.value = _uiState.value.copy(
-            deleteStep = DeleteStep.SEND_CODE,
-            deletePending = false,
-            error = null,
-        )
+        fun resetDelete() {
+            if (activeDialogDid() == null) return
+            _uiState.value =
+                _uiState.value.copy(
+                    deleteStep = DeleteStep.SEND_CODE,
+                    deletePending = false,
+                    error = null,
+                    localWipeWarning = null,
+                )
+        }
     }
-}

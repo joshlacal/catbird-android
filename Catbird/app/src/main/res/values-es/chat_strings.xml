@@ -15,6 +15,7 @@
     <string name="chat_block_sender_2">¿Bloquear remitente?</string>
     <string name="chat_they_will_not_be_able_to">No podrá enviarte mensajes y saldrás de todas las conversaciones compartidas.</string>
     <string name="chat_copy_text">Copiar texto</string>
+    <string name="chat_translate">Traducir</string>
     <string name="chat_conversation_paused_reset_to_continue">Conversación en pausa. Restablécela para continuar.</string>
     <string name="chat_message">Mensaje</string>
     <string name="chat_this_conversation_is_paused">Esta conversación está en pausa</string>
@@ -191,4 +192,8 @@
     <string name="chat_request_detail_placeholder_title">Selecciona una solicitud de chat</string>
     <string name="chat_request_detail_placeholder_message">Elige una solicitud de la lista para ver una vista previa de la conversación antes de decidir.</string>
     <string name="chat_unread_state">Sin leer</string>
+    <string name="chat_thank_you_for_submitting_this_report_group">Gracias por enviar esta denuncia. ¿Quieres salir de la conversación?</string>
+    <string name="chat_report_no_target">No se puede denunciar esta conversación porque no hay otros participantes ni mensajes para denunciar.</string>
+    <string name="chat_report_group_select_message">Mantén presionado un mensaje específico de este grupo para denunciarlo.</string>
+    <string name="chat_report_select_message">Mantén presionado un mensaje específico para denunciarlo.</string>
 </resources>

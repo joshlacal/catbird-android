@@ -33,6 +33,7 @@ import blue.catbird.petrel.generated.listSpaces
 import blue.catbird.petrel.generated.resolveDid
 import blue.catbird.services.notifications.BskyPushRegistrar
 import blue.catbird.services.notifications.FirebaseMessagingSupport
+import blue.catbird.services.translation.TranslationService
 import blue.catbird.workers.BskyPushTokenSyncWorker
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
@@ -76,6 +77,7 @@ class AuthRepository(
     private val accountManager: AccountManager,
     private val mlsImageCache: MLSImageCache? = null,
     private val sessionExpiryCoordinator: SessionExpiryCoordinator = SessionExpiryCoordinator(),
+    private val translationService: TranslationService? = null,
 ) {
     companion object {
         private const val TAG = "AuthRepository"
@@ -1021,8 +1023,10 @@ class AuthRepository(
                                 ?: throw CancellationException("Account switch superseded")
                         if (prevDid != null && !sameAccount(prevDid, did)) {
                             mlsImageCache?.evictAccount(prevDid)
+                            translationService?.clearAll()
                         } else if (prevDid == null) {
                             mlsImageCache?.clear()
+                            translationService?.clearAll()
                         }
                         gatewaySessionStore.setCurrentDid(did)
                         resetGatewayClient()
@@ -1080,6 +1084,7 @@ class AuthRepository(
         invalidateCircleAppViewAuth(did)
         runCatching { mlsImageCache?.evictAccount(did) }
             .onFailure { Timber.w("MLS image cache eviction failed: ${it.message}") }
+        translationService?.clearAll()
         boundedTeardownCall("MLS push deactivation") {
             mlsSdkManager.deactivatePushForSignOut(did)
         }
@@ -2162,6 +2167,7 @@ class AuthRepository(
             } finally {
                 synchronized(stateLock) {
                     mlsImageCache?.clear()
+                    translationService?.clearAll()
                     sessionManager.clearSession()
                     resetGatewayClient()
                     _authState.value = AuthState.Unauthenticated

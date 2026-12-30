@@ -177,6 +177,7 @@ object RepositoryModule {
         accountManager: blue.catbird.data.auth.AccountManager,
         mlsImageCache: blue.catbird.mls.MLSImageCache,
         sessionExpiryCoordinator: blue.catbird.data.auth.SessionExpiryCoordinator,
+        translationService: blue.catbird.services.translation.TranslationService,
     ): blue.catbird.data.auth.AuthRepository {
         return blue.catbird.data.auth.AuthRepository(
             context = context,
@@ -187,6 +188,7 @@ object RepositoryModule {
             accountManager = accountManager,
             mlsImageCache = mlsImageCache,
             sessionExpiryCoordinator = sessionExpiryCoordinator,
+            translationService = translationService,
         )
     }
 

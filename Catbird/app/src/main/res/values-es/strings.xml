@@ -225,4 +225,10 @@
 
     <!-- Notification channels -->
     <string name="notification_channel_system_description">Sincronización en segundo plano y mantenimiento de seguridad</string>
+
+    <!-- Interests settings -->
+    <string name="settings_detail_your_interests">Tus intereses</string>
+    <string name="settings_detail_your_interests_subtitle">Elige temas para personalizar las recomendaciones de Descubrir y Explorar</string>
+    <string name="settings_interests_description">Elige tus intereses para ayudar a personalizar tu feed Descubrir y las recomendaciones de Explorar. Los cambios se guardan automáticamente.</string>
+    <string name="settings_interests_empty_tip">Selecciona algunos temas arriba para recibir recomendaciones más personalizadas de feeds, cuentas y paquetes de inicio. Puedes cambiarlos en cualquier momento.</string>
 </resources>

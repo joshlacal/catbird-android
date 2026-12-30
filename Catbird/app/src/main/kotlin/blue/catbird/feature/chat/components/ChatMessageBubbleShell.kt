@@ -64,6 +64,7 @@ internal fun ChatMessageBubbleShell(
     deliveryStatus: MessageDeliveryStatus = MessageDeliveryStatus.DELIVERED,
     onRetrySend: (() -> Unit)? = null,
     overlayMenu: (@Composable BoxScope.() -> Unit)? = null,
+    translation: (@Composable ColumnScope.() -> Unit)? = null,
     reactions: (@Composable ColumnScope.() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
@@ -127,6 +128,8 @@ internal fun ChatMessageBubbleShell(
                 overlayMenu?.invoke(this)
             }
         }
+
+        translation?.invoke(this)
 
         reactions?.invoke(this)
 

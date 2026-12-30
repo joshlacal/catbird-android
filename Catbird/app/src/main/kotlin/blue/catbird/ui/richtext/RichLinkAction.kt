@@ -20,13 +20,20 @@ sealed interface RichLinkAction {
     data class ConfirmUrl(
         val url: String,
     ) : RichLinkAction
+
+    /** Open the contextual hashtag action sheet with optional author context. */
+    data class OpenHashtagMenu(
+        val tag: String,
+        val authorHandle: String? = null,
+    ) : RichLinkAction
 }
 
 /**
  * Pure tap routing shared by posts, bios and chat. Mentions go to the profile (DID from a facet,
- * or a handle the profile screen resolves), hashtags to the tag feed. Links whose target and
- * visible text disagree, or whose target is unsafe, always go through the warning first; clean
- * bsky.app / catbird.blue links open in app; everything else opens in the browser.
+ * or a handle the profile screen resolves), hashtags open the contextual hashtag action sheet.
+ * Links whose target and visible text disagree, or whose target is unsafe, always go through the
+ * warning first; clean bsky.app / catbird.blue links open in app; everything else opens in the
+ * browser.
  */
 fun resolveRichLinkAction(
     target: RichLinkTarget,
@@ -35,7 +42,11 @@ fun resolveRichLinkAction(
 ): RichLinkAction =
     when (target) {
         is RichLinkTarget.Mention -> RichLinkAction.Navigate(Routes.profile(target.didOrHandle))
-        is RichLinkTarget.Hashtag -> RichLinkAction.Navigate(Routes.hashtag(target.tag))
+        is RichLinkTarget.Hashtag ->
+            RichLinkAction.OpenHashtagMenu(
+                tag = target.tag,
+                authorHandle = HashtagUtils.normalizeAuthorHandle(target.authorHandle),
+            )
         is RichLinkTarget.Url ->
             when {
                 requiresWarning(target.url, target.label) -> RichLinkAction.ConfirmUrl(target.url)

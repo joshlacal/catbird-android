@@ -46,7 +46,10 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +74,7 @@ fun ReportWizardSheet(
     subject: ReportSubject,
     onDismiss: () -> Unit,
     videoTimestampSeconds: Int? = null,
+    onReportSubmitted: (() -> Unit)? = null,
     viewModel: ReportWizardViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -78,13 +82,27 @@ fun ReportWizardSheet(
     val context = LocalContext.current
     val sessionKey = remember { Any() }
     val nciiOpenError = stringResource(R.string.thread_mod_ncii_open_browser_error)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentOnReportSubmitted by rememberUpdatedState(onReportSubmitted)
+    var handledDoneSession by remember(sessionKey) { mutableStateOf(false) }
     val dismissSheet: () -> Unit = {
         viewModel.reset()
-        onDismiss()
+        currentOnDismiss()
     }
 
     LaunchedEffect(sessionKey, subject, videoTimestampSeconds) {
+        handledDoneSession = false
         viewModel.resetForSession(subject, videoTimestampSeconds)
+    }
+
+    LaunchedEffect(state.done, state.subject, onReportSubmitted) {
+        val isCompletedSession = state.done && state.subject == subject && !handledDoneSession
+        if (isCompletedSession && onReportSubmitted != null) {
+            handledDoneSession = true
+            viewModel.reset()
+            currentOnDismiss()
+            currentOnReportSubmitted?.invoke()
+        }
     }
 
     CatbirdModalBottomSheet(
@@ -137,6 +155,9 @@ fun ReportWizardSheet(
             Spacer(modifier = Modifier.height(8.dp))
 
             if (state.done) {
+                if (onReportSubmitted != null) {
+                    return@Column
+                }
                 // Done state
                 Box(
                     modifier =

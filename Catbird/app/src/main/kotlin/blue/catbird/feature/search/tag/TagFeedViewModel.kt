@@ -3,6 +3,7 @@ package blue.catbird.feature.search.tag
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.TopicSearchMode
 import blue.catbird.domain.error.UiErrorMapper
@@ -16,11 +17,15 @@ import blue.catbird.feature.search.withLoadedPage
 import blue.catbird.navigation.Routes
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
+import blue.catbird.ui.richtext.HashtagUtils
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -30,13 +35,31 @@ import javax.inject.Inject
 
 enum class TagSort { TOP, LATEST }
 
+sealed interface TagMuteEvent {
+    data class Muted(
+        val displayTag: String,
+    ) : TagMuteEvent
+
+    data class Unmuted(
+        val displayTag: String,
+    ) : TagMuteEvent
+
+    data class Error(
+        val displayTag: String,
+        val targetMuted: Boolean = true,
+    ) : TagMuteEvent
+}
+
 data class TagFeedUiState(
     val title: String = "",
+    val displayTag: String = "",
     val authorHandle: String? = null,
     val sort: TagSort = TagSort.TOP,
     val top: TabPage<FeedPost> = TabPage(),
     val latest: TabPage<FeedPost> = TabPage(),
     val isHashtag: Boolean = true,
+    val isMuted: Boolean = false,
+    val isMuteUpdating: Boolean = false,
     val topicModes: Map<TagSort, TopicSearchMode> = emptyMap(),
 ) {
     val page: TabPage<FeedPost> get() = if (sort == TagSort.TOP) top else latest
@@ -51,6 +74,7 @@ class TagFeedViewModel
         private val searchRepository: SearchRepository,
         private val postInteractionService: PostInteractionService,
         private val postShadowManager: PostShadowManager,
+        private val preferencesRepository: PreferencesRepository,
         savedStateHandle: SavedStateHandle,
     ) : ViewModel() {
         private val rawTag: String? = savedStateHandle.get<String>("tag")
@@ -58,11 +82,15 @@ class TagFeedViewModel
         private val rawTopic: String? = savedStateHandle.get<String>("topic")
 
         private val isHashtag: Boolean = rawTag != null
+        private val fullDisplayTag: String
         private val query: String
         private val filters: SearchFilters
 
         private val _uiState: MutableStateFlow<TagFeedUiState>
         val uiState: StateFlow<TagFeedUiState>
+
+        private val _muteEvents = MutableSharedFlow<TagMuteEvent>(extraBufferCapacity = 4)
+        val muteEvents: SharedFlow<TagMuteEvent> = _muteEvents.asSharedFlow()
 
         private val fetchJobs = mutableMapOf<TagSort, Job>()
 
@@ -73,12 +101,14 @@ class TagFeedViewModel
                     val isCashtag = tag.startsWith("$")
                     val cleanTag = if (isCashtag) tag.substring(1).uppercase() else tag.removePrefix("#").lowercase()
                     val fullDisplay = if (isCashtag) "$$cleanTag" else "#$cleanTag"
+                    fullDisplayTag = fullDisplay
                     val ellipsizedTitle = ellipsizeMiddle(fullDisplay, 24)
                     val q = if (isCashtag) "#$$cleanTag" else "#$cleanTag"
                     val f = if (authorParam != null) SearchFilters(author = authorParam) else SearchFilters()
                     Triple(ellipsizedTitle, q, f)
                 } else {
                     val decoded = Routes.decodeRouteParam(rawTopic.orEmpty())
+                    fullDisplayTag = ""
                     Triple(decoded, decoded, SearchFilters())
                 }
 
@@ -89,31 +119,75 @@ class TagFeedViewModel
                 MutableStateFlow(
                     TagFeedUiState(
                         title = formattedTitle,
+                        displayTag = fullDisplayTag,
                         authorHandle = authorParam.takeIf { isHashtag },
                         sort = TagSort.TOP,
                         isHashtag = isHashtag,
+                        isMuted =
+                            if (isHashtag) {
+                                HashtagUtils.isTagMuted(
+                                    preferencesRepository.preferences.value.moderationPrefs.mutedWords,
+                                    rawTag.orEmpty(),
+                                )
+                            } else {
+                                false
+                            },
                     ),
                 )
             uiState = _uiState.asStateFlow()
 
-            observeShadowRevisions()
+            observeExternalState()
             fetchPosts(null)
         }
 
-        private fun observeShadowRevisions() {
+        private fun observeExternalState() {
             viewModelScope.launch {
                 postShadowManager.revision.collect {
                     _uiState.update { state ->
                         state.copy(
-                            top = state.top.withShadows(),
-                            latest = state.latest.withShadows(),
+                            top = state.top.copy(items = state.top.items.mapNotNull(postShadowManager::mergeInto)),
+                            latest = state.latest.copy(items = state.latest.items.mapNotNull(postShadowManager::mergeInto)),
                         )
+                    }
+                }
+            }
+            if (isHashtag) {
+                val tag = rawTag.orEmpty()
+                viewModelScope.launch {
+                    preferencesRepository.preferences.collect { prefs ->
+                        val muted = HashtagUtils.isTagMuted(prefs.moderationPrefs.mutedWords, tag)
+                        _uiState.update { state ->
+                            if (state.isMuted == muted) state else state.copy(isMuted = muted)
+                        }
                     }
                 }
             }
         }
 
-        private fun TabPage<FeedPost>.withShadows() = copy(items = items.mapNotNull(postShadowManager::mergeInto))
+        fun toggleMuteTag(targetMuted: Boolean = !_uiState.value.isMuted) {
+            if (!isHashtag || _uiState.value.isMuteUpdating) return
+            val tag = rawTag.orEmpty()
+            if (HashtagUtils.normalizeTagForMute(tag).isBlank()) return
+
+            _uiState.update { it.copy(isMuteUpdating = true) }
+            viewModelScope.launch {
+                try {
+                    preferencesRepository.setHashtagMuted(tag, muted = targetMuted).fold(
+                        onSuccess = {
+                            _muteEvents.emit(
+                                if (targetMuted) TagMuteEvent.Muted(fullDisplayTag) else TagMuteEvent.Unmuted(fullDisplayTag),
+                            )
+                        },
+                        onFailure = { failure ->
+                            Timber.e(failure, "Failed to update mute for tag %s", fullDisplayTag)
+                            _muteEvents.emit(TagMuteEvent.Error(fullDisplayTag, targetMuted = targetMuted))
+                        },
+                    )
+                } finally {
+                    _uiState.update { it.copy(isMuteUpdating = false) }
+                }
+            }
+        }
 
         fun toggleLike(post: FeedPost) {
             viewModelScope.launch {

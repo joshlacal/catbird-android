@@ -5,13 +5,18 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import blue.catbird.R
+import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.feature.composer.state.MAX_GALLERY_IMAGES
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.services.posting.PostingService
@@ -26,7 +31,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -300,10 +307,146 @@ class PostComposerSharedMediaTest {
                 state,
                 ComposerAction.SetGif(
                     post.id,
-                    blue.catbird.feature.composer.state
-                        .ComposerGif("https://example.test/gif"),
+                    ComposerGif("https://example.test/gif"),
                 ),
             ),
         )
     }
+
+    @Test
+    fun `pasteImages respects MAX_GALLERY_IMAGES cap and emits toast feedback`() =
+        runTest {
+            val vm = createViewModel(SavedStateHandle())
+            val events = mutableListOf<ComposerEvent>()
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+            try {
+                val uris = (1..12).map { Uri.parse("content://clipboard/image/$it") }
+                mockkStatic(Context::processAndSaveImage)
+                try {
+                    for (index in uris.indices) {
+                        every { context.processAndSaveImage(uris[index], contentResolver) } returns
+                            Triple(File("/cache/pasted_${index + 1}.jpg"), 100, 100)
+                    }
+
+                    vm.pasteImages(uris, contentResolver)
+                    advanceUntilIdle()
+
+                    assertEquals(MAX_GALLERY_IMAGES, vm.uiState.value.activePost.images.size)
+                    assertTrue(
+                        events.any {
+                            it is ComposerEvent.ShowToast &&
+                                it.message.contains("Only $MAX_GALLERY_IMAGES of 12")
+                        },
+                    )
+
+                    vm.pasteImages(listOf(Uri.parse("content://clipboard/image/13")), contentResolver)
+                    advanceUntilIdle()
+
+                    assertEquals(MAX_GALLERY_IMAGES, vm.uiState.value.activePost.images.size)
+                    assertTrue(
+                        events.any {
+                            it is ComposerEvent.ShowToast &&
+                                it.message.contains("up to $MAX_GALLERY_IMAGES images")
+                        },
+                    )
+                } finally {
+                    unmockkStatic(Context::processAndSaveImage)
+                }
+            } finally {
+                collector.cancel()
+            }
+        }
+
+    @Test
+    fun `pasteImages emits toast and blocks import when post already has video, GIF, or Bluemoji sticker`() =
+        runTest {
+            val pastedUri = listOf(Uri.parse("content://clipboard/image/blocked"))
+            val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
+            val asset = "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"
+            val sticker =
+                BluemojiItem(
+                    uri = "at://$did/blue.moji.collection.item/wave",
+                    cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa",
+                    did = did,
+                    name = ":catbird_wave:",
+                    alt = "Wave",
+                    inlineFormats = mapOf("png_128" to asset),
+                    stickerFormats = mapOf("png_512" to asset),
+                )
+
+            val blockedCases =
+                listOf<Triple<Int, String, (PostComposerViewModel, String) -> Unit>>(
+                    Triple(R.string.composer_paste_images_blocked_video, "video") { vm, postId ->
+                        vm.dispatch(ComposerAction.SetVideo(postId, ComposerVideoState.Idle("content://video/1")))
+                    },
+                    Triple(R.string.composer_paste_images_blocked_gif, "GIF") { vm, postId ->
+                        vm.dispatch(ComposerAction.SetGif(postId, ComposerGif("https://example.test/gif")))
+                    },
+                    Triple(R.string.composer_paste_images_blocked_sticker, "sticker") { vm, postId ->
+                        vm.dispatch(ComposerAction.SetSticker(postId, sticker))
+                    },
+                )
+
+            val appContext = ApplicationProvider.getApplicationContext<Context>()
+            for ((expectedRes, expectedLabel, attachBlocker) in blockedCases) {
+                val vm = createViewModel(SavedStateHandle())
+                val postId = vm.uiState.value.activePost.id
+                attachBlocker(vm, postId)
+                val events = mutableListOf<ComposerEvent>()
+                val collector = launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+                try {
+                    vm.pasteImages(pastedUri, contentResolver, postId)
+                    advanceUntilIdle()
+
+                    assertTrue(
+                        "Expected images to stay empty when blocked by $expectedLabel",
+                        vm.uiState.value.activePost.images
+                            .isEmpty(),
+                    )
+                    assertTrue(
+                        "Expected ShowToastRes($expectedRes) for $expectedLabel, got $events",
+                        events.contains(ComposerEvent.ShowToastRes(expectedRes)),
+                    )
+                    assertTrue(
+                        "Expected localized resource to mention $expectedLabel",
+                        appContext.getString(expectedRes).contains(expectedLabel),
+                    )
+                } finally {
+                    collector.cancel()
+                }
+            }
+        }
+
+    @Test
+    fun `pasteImages ignores unsupported file and android resource schemes`() =
+        runTest {
+            val vm = createViewModel(SavedStateHandle())
+            val contentUri = Uri.parse("content://clipboard/image/allowed.png")
+            val fileUri = Uri.parse("file:///storage/emulated/0/Pictures/private.png")
+            val resourceUri = Uri.parse("android.resource://blue.catbird/drawable/sample.png")
+            mockkStatic(Context::processAndSaveImage)
+            try {
+                every { context.processAndSaveImage(contentUri, contentResolver) } returns
+                    Triple(File("/cache/pasted_allowed.jpg"), 100, 100)
+
+                vm.pasteImages(listOf(fileUri, resourceUri), contentResolver)
+                advanceUntilIdle()
+                assertTrue(
+                    vm.uiState.value.activePost.images
+                        .isEmpty(),
+                )
+
+                vm.pasteImages(listOf(fileUri, contentUri, resourceUri), contentResolver)
+                advanceUntilIdle()
+                assertEquals(
+                    1,
+                    vm.uiState.value.activePost.images.size,
+                )
+                io.mockk.verify(exactly = 1) { context.processAndSaveImage(contentUri, contentResolver) }
+                io.mockk.verify(exactly = 0) { context.processAndSaveImage(fileUri, contentResolver) }
+                io.mockk.verify(exactly = 0) { context.processAndSaveImage(resourceUri, contentResolver) }
+            } finally {
+                unmockkStatic(Context::processAndSaveImage)
+            }
+        }
 }

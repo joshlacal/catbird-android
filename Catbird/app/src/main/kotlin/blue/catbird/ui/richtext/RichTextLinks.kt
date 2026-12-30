@@ -15,6 +15,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextDecoration
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.navigation.Routes
 import blue.catbird.ui.components.LinkWarningDialog
 import blue.catbird.util.InAppBrowser
 
@@ -46,15 +47,16 @@ fun buildRichText(
     }
 
 /**
- * Provides the shared tap handler: profile and hashtag routes go to [onNavigate] (or the
- * mention / hashtag overrides), links through [resolveRichLinkAction] and the link warning
- * before [InAppBrowser].
+ * Provides the shared tap handler: profile routes go to [onNavigate] (or [onMentionClick]),
+ * hashtags open [onHashtagMenu] (or [onHashtagClick] / tag feed fallback), and links go through
+ * [resolveRichLinkAction] and the link warning before [InAppBrowser].
  */
 @Composable
 fun RichTextLinkHost(
     onNavigate: ((String) -> Unit)?,
     onMentionClick: ((String) -> Unit)? = null,
     onHashtagClick: ((String) -> Unit)? = null,
+    onHashtagMenu: ((tag: String, authorHandle: String?) -> Unit)? = null,
     onUrlClick: ((RichLinkTarget.Url) -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
@@ -64,25 +66,22 @@ fun RichTextLinkHost(
     val navigate by rememberUpdatedState(onNavigate)
     val mention by rememberUpdatedState(onMentionClick)
     val hashtag by rememberUpdatedState(onHashtagClick)
+    val hashtagMenu by rememberUpdatedState(onHashtagMenu)
     val url by rememberUpdatedState(onUrlClick)
 
     val handler =
         remember(context, settings) {
             RichTextLinkHandler { target ->
-                val mentionOverride = mention
-                val hashtagOverride = hashtag
-                val urlOverride = url
-                when {
-                    target is RichLinkTarget.Url && urlOverride != null -> urlOverride(target)
-                    target is RichLinkTarget.Mention && mentionOverride != null -> mentionOverride(target.didOrHandle)
-                    target is RichLinkTarget.Hashtag && hashtagOverride != null -> hashtagOverride(target.tag)
-                    else ->
-                        when (val action = resolveRichLinkAction(target, inAppRoute = { url -> navigate?.let { deepLinkRouteFor(url) } })) {
-                            is RichLinkAction.Navigate -> navigate?.invoke(action.route)
-                            is RichLinkAction.OpenUrl -> InAppBrowser.openUrl(context, action.url, settings.useInAppBrowser)
-                            is RichLinkAction.ConfirmUrl -> pendingWarningUrl = action.url
-                        }
-                }
+                dispatchRichLinkTarget(
+                    target = target,
+                    onNavigate = navigate,
+                    onMentionClick = mention,
+                    onHashtagClick = hashtag,
+                    onHashtagMenu = hashtagMenu,
+                    onUrlClick = url,
+                    onOpenExternalUrl = { openUrl -> InAppBrowser.openUrl(context, openUrl, settings.useInAppBrowser) },
+                    onConfirmUrl = { warnUrl -> pendingWarningUrl = warnUrl },
+                )
             }
         }
 
@@ -97,5 +96,36 @@ fun RichTextLinkHost(
             },
             onDismiss = { pendingWarningUrl = null },
         )
+    }
+}
+
+@Suppress("LongParameterList")
+private fun dispatchRichLinkTarget(
+    target: RichLinkTarget,
+    onNavigate: ((String) -> Unit)?,
+    onMentionClick: ((String) -> Unit)?,
+    onHashtagClick: ((String) -> Unit)?,
+    onHashtagMenu: ((tag: String, authorHandle: String?) -> Unit)?,
+    onUrlClick: ((RichLinkTarget.Url) -> Unit)?,
+    onOpenExternalUrl: (String) -> Unit,
+    onConfirmUrl: (String) -> Unit,
+) {
+    when {
+        target is RichLinkTarget.Url && onUrlClick != null -> onUrlClick(target)
+        target is RichLinkTarget.Mention && onMentionClick != null -> onMentionClick(target.didOrHandle)
+        target is RichLinkTarget.Hashtag && onHashtagClick != null -> onHashtagClick(target.tag)
+        else ->
+            when (val action = resolveRichLinkAction(target, inAppRoute = { url -> onNavigate?.let { deepLinkRouteFor(url) } })) {
+                is RichLinkAction.Navigate -> onNavigate?.invoke(action.route)
+                is RichLinkAction.OpenUrl -> onOpenExternalUrl(action.url)
+                is RichLinkAction.ConfirmUrl -> onConfirmUrl(action.url)
+                is RichLinkAction.OpenHashtagMenu -> {
+                    if (onHashtagMenu != null) {
+                        onHashtagMenu(action.tag, action.authorHandle)
+                    } else {
+                        onNavigate?.invoke(Routes.hashtag(HashtagUtils.routeTag(action.tag), author = action.authorHandle))
+                    }
+                }
+            }
     }
 }

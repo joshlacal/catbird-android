@@ -15,6 +15,7 @@
     <string name="chat_block_sender_2">送信者をブロックしますか？</string>
     <string name="chat_they_will_not_be_able_to">相手はあなたにメッセージを送信できなくなり、共有しているすべての会話から退出します。</string>
     <string name="chat_copy_text">テキストをコピー</string>
+    <string name="chat_translate">翻訳</string>
     <string name="chat_conversation_paused_reset_to_continue">会話は一時停止中です。続行するにはリセットしてください。</string>
     <string name="chat_message">メッセージ</string>
     <string name="chat_this_conversation_is_paused">この会話は一時停止中です</string>
@@ -187,4 +188,8 @@
     <string name="chat_request_detail_placeholder_title">チャットリクエストを選択</string>
     <string name="chat_request_detail_placeholder_message">リストからリクエストを選択すると、決定する前に会話のプレビューを確認できます。</string>
     <string name="chat_unread_state">未読</string>
+    <string name="chat_thank_you_for_submitting_this_report_group">通報を送信いただきありがとうございます。会話を退出しますか？</string>
+    <string name="chat_report_no_target">通報できる他の参加者やメッセージがないため、この会話を通報できません。</string>
+    <string name="chat_report_group_select_message">このグループ内の特定のメッセージを長押しして通報してください。</string>
+    <string name="chat_report_select_message">特定のメッセージを長押しして通報してください。</string>
 </resources>

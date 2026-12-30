@@ -10,6 +10,7 @@ import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ import timber.log.Timber
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -53,6 +55,9 @@ class TranslationService
             ) : TranslationState
         }
 
+        private val stateLock = Any()
+        private val requestSeq = AtomicLong(0L)
+        private val activeRequests = HashMap<String, Long>()
         private val _states = MutableStateFlow<Map<String, TranslationState>>(emptyMap())
         val states: StateFlow<Map<String, TranslationState>> = _states.asStateFlow()
         private val translators = ConcurrentHashMap<String, Translator>()
@@ -74,56 +79,81 @@ class TranslationService
             targetLang: String = defaultTargetLang(),
             sourceLangHints: List<String> = emptyList(),
         ) {
-            _states.update { it + (key to TranslationState.Loading) }
+            val requestId = requestSeq.incrementAndGet()
+            synchronized(stateLock) {
+                activeRequests[key] = requestId
+                _states.update { it + (key to TranslationState.Loading) }
+            }
 
             try {
                 val sourceLang = resolveSourceLang(text, sourceLangHints)
                 val mlKitSource = TranslateLanguage.fromLanguageTag(sourceLang)
                 val mlKitTarget = TranslateLanguage.fromLanguageTag(targetLang)
 
-                if (mlKitSource == null || mlKitTarget == null) {
-                    _states.update {
-                        it + (key to TranslationState.Error("Language not supported for on-device translation"))
+                val resultState =
+                    when {
+                        mlKitSource == null || mlKitTarget == null ->
+                            TranslationState.Error("Language not supported for on-device translation")
+                        mlKitSource == mlKitTarget ->
+                            TranslationState.Success(translatedText = text, sourceLang = sourceLang)
+                        else -> {
+                            val translatorKey = "$mlKitSource->$mlKitTarget"
+                            val translator =
+                                translators.getOrPut(translatorKey) {
+                                    val options =
+                                        TranslatorOptions
+                                            .Builder()
+                                            .setSourceLanguage(mlKitSource)
+                                            .setTargetLanguage(mlKitTarget)
+                                            .build()
+                                    Translation.getClient(options)
+                                }
+                            translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).awaitTask()
+                            val translated = translator.translate(text).awaitTask()
+                            TranslationState.Success(translatedText = translated, sourceLang = sourceLang)
+                        }
                     }
-                    return
-                }
-
-                if (mlKitSource == mlKitTarget) {
-                    _states.update {
-                        it + (key to TranslationState.Success(translatedText = text, sourceLang = sourceLang))
-                    }
-                    return
-                }
-
-                val translatorKey = "$mlKitSource->$mlKitTarget"
-                val translator =
-                    translators.getOrPut(translatorKey) {
-                        val options =
-                            TranslatorOptions
-                                .Builder()
-                                .setSourceLanguage(mlKitSource)
-                                .setTargetLanguage(mlKitTarget)
-                                .build()
-                        Translation.getClient(options)
-                    }
-
-                val conditions = DownloadConditions.Builder().build()
-                translator.downloadModelIfNeeded(conditions).awaitTask()
-
-                val translated = translator.translate(text).awaitTask()
-                _states.update {
-                    it + (key to TranslationState.Success(translatedText = translated, sourceLang = sourceLang))
-                }
+                finishRequest(key, requestId, resultState)
+            } catch (e: CancellationException) {
+                finishRequest(key, requestId, state = null)
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Translation failed for key $key")
-                _states.update {
-                    it + (key to TranslationState.Error(e.message ?: "Translation failed"))
+                finishRequest(key, requestId, TranslationState.Error(e.message ?: "Translation failed"))
+            }
+        }
+
+        private fun finishRequest(
+            key: String,
+            requestId: Long,
+            state: TranslationState?,
+        ) {
+            synchronized(stateLock) {
+                if (activeRequests[key] == requestId) {
+                    activeRequests.remove(key)
+                    _states.update { current ->
+                        when {
+                            state != null -> current + (key to state)
+                            key in current -> current - key
+                            else -> current
+                        }
+                    }
                 }
             }
         }
 
         fun clear(key: String) {
-            _states.update { current -> if (key in current) current - key else current }
+            synchronized(stateLock) {
+                activeRequests.remove(key)
+                _states.update { current -> if (key in current) current - key else current }
+            }
+        }
+
+        fun clearAll() {
+            synchronized(stateLock) {
+                activeRequests.clear()
+                _states.value = emptyMap()
+            }
         }
 
         fun googleTranslateUrl(
@@ -159,6 +189,8 @@ class TranslationService
                             return normalized
                         }
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     Timber.w(e, "Language identification failed")
                 }

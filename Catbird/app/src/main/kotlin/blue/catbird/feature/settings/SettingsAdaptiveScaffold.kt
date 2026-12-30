@@ -28,6 +28,7 @@ import blue.catbird.feature.moderation.ModerationListsScreen
 import blue.catbird.feature.moderation.VerificationSettingsScreen
 import blue.catbird.feature.moderation.inbox.ModerationInboxScreen
 import blue.catbird.feature.settings.prefs.FollowingFeedPrefsScreen
+import blue.catbird.feature.settings.prefs.InterestsSettingsScreen
 import blue.catbird.feature.settings.prefs.ThreadPrefsScreen
 import blue.catbird.feature.settings.privacy.ActivityPrivacyScreen
 import blue.catbird.feature.settings.privacy.PrivacySecurityScreen
@@ -205,6 +206,15 @@ sealed interface SettingsDestination : Parcelable {
     }
 
     @Parcelize
+    data object Interests : SettingsDestination {
+        @IgnoredOnParcel
+        override val route: String = Routes.SETTINGS_INTERESTS
+
+        @IgnoredOnParcel
+        override val isNested: Boolean = true
+    }
+
+    @Parcelize
     data object Appearance : SettingsDestination {
         @IgnoredOnParcel
         override val route: String = Routes.SETTINGS_APPEARANCE
@@ -287,6 +297,7 @@ sealed interface SettingsDestination : Parcelable {
                     ContentMedia,
                     SmartFilters,
                     ExternalMedia,
+                    Interests,
                     FollowingFeedPrefs,
                     ThreadPrefs,
                     Appearance,
@@ -557,6 +568,11 @@ fun SettingsAdaptiveScaffold(
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.ExternalMedia)
                                 }
                             },
+                            onInterestsClick = {
+                                coroutineScope.launch {
+                                    navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.Interests)
+                                }
+                            },
                             onSmartFiltersClick = {
                                 coroutineScope.launch {
                                     navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, SettingsDestination.SmartFilters)
@@ -589,6 +605,12 @@ fun SettingsAdaptiveScaffold(
                     }
                     SettingsDestination.ThreadPrefs -> {
                         ThreadPrefsScreen(
+                            onBack = onDetailBack,
+                            showBackButton = showDetailBackButton,
+                        )
+                    }
+                    SettingsDestination.Interests -> {
+                        InterestsSettingsScreen(
                             onBack = onDetailBack,
                             showBackButton = showDetailBackButton,
                         )

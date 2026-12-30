@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import blue.catbird.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -299,5 +300,64 @@ class ChatMessageActionsSheetTest {
         composeTestRule.onNodeWithContentDescription("More reactions").performClick()
         composeTestRule.waitForIdle()
         assertTrue(pickerOpened)
+    }
+
+    @Test
+    fun `translate action appears for non-blank text when onTranslate is provided, invokes callback, and dismisses`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val translateLabel = context.getString(R.string.chat_translate)
+        var translatedText: String? = null
+        var dismissed = false
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatMessageActionsSheet(
+                    copyableText = "Bonjour le monde",
+                    canReact = true,
+                    canReply = true,
+                    onDismiss = { dismissed = true },
+                    onReact = {},
+                    onReply = {},
+                    onTranslate = { translatedText = it },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText(translateLabel).assertIsDisplayed()
+        composeTestRule.onNodeWithText(translateLabel).performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("Bonjour le monde", translatedText)
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun `translate action is hidden when copyableText is blank or onTranslate is null`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val translateLabel = context.getString(R.string.chat_translate)
+        var copyableText by mutableStateOf<String?>("   ")
+        var onTranslate by mutableStateOf<((String) -> Unit)?>(value = {})
+
+        composeTestRule.setContent {
+            MaterialTheme {
+                ChatMessageActionsSheet(
+                    copyableText = copyableText,
+                    canReact = true,
+                    canReply = true,
+                    onDismiss = {},
+                    onReact = {},
+                    onReply = {},
+                    onTranslate = onTranslate,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText(translateLabel).assertDoesNotExist()
+
+        copyableText = "Hola"
+        onTranslate = null
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText(translateLabel).assertDoesNotExist()
     }
 }
