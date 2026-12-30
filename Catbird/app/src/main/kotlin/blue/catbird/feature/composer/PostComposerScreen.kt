@@ -2,7 +2,6 @@ package blue.catbird.feature.composer
 
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,7 +36,6 @@ import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -51,23 +48,15 @@ import androidx.compose.material.icons.filled.AddReaction
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.FolderOpen
-import androidx.compose.material.icons.filled.Gif
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.KeyboardHide
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -78,11 +67,12 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -115,14 +105,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiPlacement
 import blue.catbird.data.repository.ResolvedLink
 import blue.catbird.domain.model.TypeaheadProfile
-import blue.catbird.feature.composer.drafts.DraftsSheet
-import blue.catbird.feature.composer.drafts.IncompleteDraftDialog
-import blue.catbird.feature.composer.state.ComposerAction
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerQuotePreview
 import blue.catbird.services.posting.PublishStage
@@ -136,52 +125,6 @@ import blue.catbird.ui.delight.rememberCatbirdFeedback
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 
-private sealed interface AltTextTarget {
-    val postId: String
-    val label: String
-
-    data class Image(
-        override val postId: String,
-        val imageId: String,
-    ) : AltTextTarget {
-        override val label: String = "Describe this image"
-    }
-
-    data class Video(
-        override val postId: String,
-    ) : AltTextTarget {
-        override val label: String = "Describe this video"
-    }
-
-    data class Gif(
-        override val postId: String,
-    ) : AltTextTarget {
-        override val label: String = "Describe this GIF"
-    }
-
-    companion object {
-        val Saver =
-            listSaver<AltTextTarget?, String>(
-                save = { target ->
-                    when (target) {
-                        null -> emptyList()
-                        is Image -> listOf("image", target.postId, target.imageId)
-                        is Video -> listOf("video", target.postId)
-                        is Gif -> listOf("gif", target.postId)
-                    }
-                },
-                restore = { list ->
-                    when (list.firstOrNull()) {
-                        "image" -> if (list.size >= 3) Image(list[1], list[2]) else null
-                        "video" -> if (list.size >= 2) Video(list[1]) else null
-                        "gif" -> if (list.size >= 2) Gif(list[1]) else null
-                        else -> null
-                    }
-                },
-            )
-    }
-}
-
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PostComposerScreen(
@@ -191,11 +134,27 @@ fun PostComposerScreen(
     quoteUri: String? = null,
     viewModel: PostComposerViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    LocalPostComposerCompositionProbe.current?.let { probe ->
+        SideEffect { probe(PostComposerCompositionProbe.SCREEN_ROOT) }
+    }
     val context = LocalContext.current
     val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val feedback = rememberCatbirdFeedback()
     val snackbarHostState = remember { SnackbarHostState() }
+
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_STOP) {
+                    viewModel.flushPendingStatePersistence()
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     var showInteractionSettings by rememberSaveable { mutableStateOf(false) }
     var showBluemoji by rememberSaveable { mutableStateOf(false) }
@@ -209,13 +168,11 @@ fun PostComposerScreen(
     var postToDeleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeVideoPostId by rememberSaveable { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(uiState.isPosting, uiState.threadState.posts) {
-        if (uiState.isPosting) {
-            activeVideoPostId = null
-        } else if (activeVideoPostId != null && uiState.threadState.posts.none { it.id == activeVideoPostId && it.video != null }) {
-            activeVideoPostId = null
-        }
-    }
+    ComposerVideoPlaybackGuard(
+        viewModel = viewModel,
+        activeVideoPostId = activeVideoPostId,
+        onClearActiveVideo = { activeVideoPostId = null },
+    )
 
     val addPhotoSticker = rememberPhotoSticker(viewModel)
     val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
@@ -249,12 +206,12 @@ fun PostComposerScreen(
             }
         }
 
-    LaunchedEffect(uiState.openGalleryOnStart) {
-        if (uiState.openGalleryOnStart) {
-            viewModel.beginPhotoPicker()
+    ComposerOpenGalleryEffect(
+        viewModel = viewModel,
+        onLaunchPhotoPicker = {
             photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }
-    }
+        },
+    )
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
@@ -273,10 +230,6 @@ fun PostComposerScreen(
         }
     }
 
-    val hasContent = uiState.threadState.posts.any { !it.isEmpty }
-    val hasBluemoji = uiState.threadState.posts.any { it.hasBluemoji }
-    val unresolved = uiState.threadState.hasUnresolvedPhotos
-    val requiresConfirmation = hasContent && (uiState.threadState.isDirty || hasBluemoji || unresolved)
     var pendingDraftAction by remember { mutableStateOf<BluemojiDraftAction?>(null) }
 
     fun confirmDraftAction(
@@ -284,7 +237,7 @@ fun PostComposerScreen(
         action: () -> Unit,
         switching: Boolean = false,
     ) {
-        if (hasBluemoji) {
+        if (viewModel.hasBluemojiNow()) {
             pendingDraftAction = BluemojiDraftAction(label, action, switching)
         } else {
             action()
@@ -292,7 +245,7 @@ fun PostComposerScreen(
     }
 
     fun handleBackPress() {
-        if (requiresConfirmation) {
+        if (viewModel.requiresCloseConfirmationNow()) {
             showCancelPrompt = true
         } else {
             onClose()
@@ -302,17 +255,12 @@ fun PostComposerScreen(
     val predictiveProgress = remember { Animatable(0f) }
     val gestureReturnSpec = CatbirdMotion.spatialFast<Float>()
 
-    PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
-        try {
-            progress.collect { backEvent ->
-                predictiveProgress.snapTo(backEvent.progress)
-            }
-            predictiveProgress.animateTo(0f, gestureReturnSpec)
-            showCancelPrompt = true
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            predictiveProgress.animateTo(0f, gestureReturnSpec)
-        }
-    }
+    ComposerBackHandlerHost(
+        viewModel = viewModel,
+        predictiveProgress = predictiveProgress,
+        gestureReturnSpec = gestureReturnSpec,
+        onShowCancelPrompt = { showCancelPrompt = true },
+    )
 
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -320,8 +268,6 @@ fun PostComposerScreen(
     val windowHeightDp = with(LocalDensity.current) { windowHeightPx.toDp() }
     // A compact-height window can have less than two control rows left above the IME.
     val inlineActions = isLandscape && windowHeightDp < 480.dp && WindowInsets.isImeVisible
-
-    val postButtonText = composerPostButtonLabel(uiState)
 
     if (showCancelPrompt) {
         BackHandler { showCancelPrompt = false }
@@ -339,22 +285,10 @@ fun PostComposerScreen(
             },
         topBar = {
             if (!inlineActions) {
-                ComposerTopBar(
-                    title =
-                        when {
-                            uiState.isReplying -> "Reply"
-                            uiState.isQuoting -> "Quote"
-                            uiState.threadState.isThread -> "Thread"
-                            else -> "New Post"
-                        },
-                    postLabel = postButtonText,
-                    canPost = uiState.canPost,
-                    isPosting = uiState.isPosting,
-                    draftSaveStatus = uiState.draftSaveStatus,
+                ComposerTopBarHost(
+                    viewModel = viewModel,
                     onRetrySaveDraft = { confirmDraftAction("Retry save", viewModel::retrySaveDraft) },
                     onClose = ::handleBackPress,
-                    onDrafts = if (uiState.isReplying || unresolved) null else viewModel::openDrafts,
-                    onPost = viewModel::publish,
                 )
             }
         },
@@ -366,230 +300,16 @@ fun PostComposerScreen(
             ),
     ) { innerPadding ->
         val contextCards: @Composable () -> Unit = {
-            uiState.error?.let { errorMessage ->
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp)
-                            .testTag("composer_error_banner"),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = errorMessage,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            if (uiState.canPost) {
-                                FilledTonalButton(
-                                    onClick = viewModel::publish,
-                                    enabled = !uiState.isPosting,
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text(stringResource(R.string.composer_try_again), fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                            if (uiState.canQueueOffline && uiState.canPost) {
-                                Button(
-                                    onClick = viewModel::queuePostOffline,
-                                    enabled = !uiState.isPosting,
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text(stringResource(R.string.composer_queue_offline), fontWeight = FontWeight.SemiBold)
-                                }
-                            }
-                            if (!unresolved && !uiState.isReplying && uiState.threadState.posts.any { !it.isEmpty }) {
-                                OutlinedButton(
-                                    onClick = { confirmDraftAction("Save draft", viewModel::saveDraftFromError) },
-                                    enabled = !uiState.isSavingDraft && !uiState.isPosting,
-                                    shape = CircleShape,
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                ) {
-                                    Text(stringResource(R.string.composer_save_draft))
-                                }
-                            }
-                            TextButton(
-                                onClick = viewModel::dismissError,
-                                shape = CircleShape,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.entry_dismiss_notice),
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (uiState.targetFetchFailed) {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .testTag("composer_target_error_card"),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Text(
-                                text = uiState.targetFetchError ?: stringResource(R.string.composer_couldn_t_load_the_original_post),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            FilledTonalButton(
-                                onClick = viewModel::retryTargetFetch,
-                                enabled = !uiState.isLoadingTarget,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.composer_try_again), fontWeight = FontWeight.SemiBold)
-                            }
-                            OutlinedButton(
-                                onClick = viewModel::detachUnavailableTarget,
-                                shape = CircleShape,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.composer_post_as_new_post))
-                            }
-                        }
-                    }
-                }
-            }
-
-            if (uiState.autosaveDisabledForLimit && !unresolved) {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.composer_draft_limit_reached_autosave_paused),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TextButton(onClick = viewModel::openDrafts) {
-                            Text(stringResource(R.string.composer_manage_drafts), fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
-
-            if (uiState.missingAltWarning) {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            Icons.Default.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.composer_alt_text_is_required_for_all),
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
-            }
-
-            if (uiState.targetAuthorHandle != null && uiState.isReplying) {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp),
-                ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = stringResource(R.string.composer_replying_to, uiState.targetAuthorHandle.orEmpty()),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        if (!uiState.targetText.isNullOrBlank()) {
-                            Text(
-                                text = uiState.targetText!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(top = 2.dp),
-                            )
-                        }
-                    }
-                }
-            }
+            ComposerContextCardsHost(
+                viewModel = viewModel,
+                onSaveDraftFromError = { confirmDraftAction("Save draft", viewModel::saveDraftFromError) },
+            )
         }
         val mentionStrip: @Composable () -> Unit = {
-            if (uiState.mentionSuggestions.isNotEmpty() || uiState.mentionQueryActive) {
-                MentionSuggestionsStrip(
-                    suggestions = uiState.mentionSuggestions,
-                    isLoading = uiState.mentionQueryActive,
-                    isLandscape = isLandscape,
-                    onSelectMention = { profile -> viewModel.acceptMention(profile.handle) },
-                )
-            }
+            ComposerMentionStripHost(
+                viewModel = viewModel,
+                isLandscape = isLandscape,
+            )
         }
 
         ComposerEditorPane(
@@ -602,7 +322,7 @@ fun PostComposerScreen(
                 IconButton(onClick = { keyboard?.hide() }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Default.KeyboardHide, contentDescription = stringResource(R.string.composer_hide_keyboard))
                 }
-                PublishButton(postButtonText, uiState.canPost, uiState.isPosting, viewModel::publish)
+                ComposerInlinePublishButtonHost(viewModel = viewModel)
             },
             modifier =
                 Modifier
@@ -611,96 +331,35 @@ fun PostComposerScreen(
                     .consumeWindowInsets(innerPadding)
                     .imePadding(),
         ) {
-            LazyColumn(
+            ComposerPostList(
+                viewModel = viewModel,
+                isLandscape = isLandscape,
+                activeVideoPostId = activeVideoPostId,
+                onSetActiveVideoPostId = { activeVideoPostId = it },
+                onRequestDeletePost = { postToDeleteId = it },
+                onEditAlt = { target, initialAlt ->
+                    editingAltTarget = target
+                    if (initialAlt != null) editingAltText = initialAlt
+                },
+                onEditVideoCaptions = { postId ->
+                    viewModel.clearCaptionError()
+                    captionSheetPostId = postId
+                },
+                onCropImage = cropImage,
+                onPhotoSticker = addPhotoSticker,
                 modifier =
                     Modifier
                         .weight(1f)
                         .adaptiveContentWidth()
                         .imeNestedScroll(),
-            ) {
-                itemsIndexed(uiState.threadState.posts, key = { _, post -> post.id }) { index, post ->
-                    val isActive = index == uiState.threadState.activePostIndex
-                    ComposerPostCard(
-                        post = post,
-                        userAvatarUrl = uiState.userAvatarUrl,
-                        userHandle = uiState.userHandle,
-                        isActive = isActive,
-                        isThread = uiState.threadState.isThread,
-                        isLandscape = isLandscape,
-                        requireAltText = uiState.requireAltText,
-                        resolvedLink = post.linkUrl?.let { uiState.resolvedLinks[it] },
-                        isLinkLoading = post.linkUrl != null && post.linkUrl in uiState.loadingPreviewUrls,
-                        resolvedQuote = post.quotePreview ?: post.quoteUri?.let { uiState.resolvedQuotes[it] },
-                        isQuoteLoading = post.quoteUri != null && post.quoteUri in uiState.loadingPreviewUrls,
-                        pendingCursorSelection = uiState.pendingCursorSelection?.takeIf { it.postId == post.id },
-                        onConsumeCursorSelection = viewModel::consumeCursorSelection,
-                        onFocus = { viewModel.dispatch(ComposerAction.FocusPost(post.id)) },
-                        onTextChange = { text, start, end -> viewModel.onTextChanged(post.id, text, end, start) },
-                        onRemoveSticker = { viewModel.dispatch(ComposerAction.SetSticker(post.id, null)) },
-                        onRemoveBluemoji = { placement -> viewModel.removeBluemoji(post.id, placement) },
-                        onRemovePost = {
-                            if (!post.isEmpty) {
-                                postToDeleteId = post.id
-                            } else {
-                                viewModel.dispatch(ComposerAction.RemovePost(post.id))
-                            }
-                        },
-                        onRemoveImage = { imgId -> viewModel.dispatch(ComposerAction.RemoveImage(post.id, imgId)) },
-                        onEditAlt = { imgId, _ -> editingAltTarget = AltTextTarget.Image(post.id, imgId) },
-                        onMoveImage =
-                            if (uiState.isPosting) {
-                                null
-                            } else {
-                                { id, offset -> viewModel.dispatch(ComposerAction.MoveImage(post.id, id, offset)) }
-                            },
-                        onEditVideoAlt = { alt ->
-                            editingAltTarget = AltTextTarget.Video(post.id)
-                            editingAltText = alt
-                        },
-                        onEditVideoCaptions = {
-                            viewModel.clearCaptionError()
-                            captionSheetPostId = post.id
-                        },
-                        onEditGifAlt = { alt ->
-                            editingAltTarget = AltTextTarget.Gif(post.id)
-                            editingAltText = alt
-                        },
-                        onCropImage = cropImage,
-                        onPhotoSticker = addPhotoSticker,
-                        onRetryPhoto = { viewModel.retryPhoto(post.id, it) },
-                        isVideoPlaybackActive = activeVideoPostId == post.id,
-                        onToggleVideoPlayback = {
-                            activeVideoPostId = if (activeVideoPostId == post.id) null else post.id
-                        },
-                        onStopVideoPlayback = {
-                            if (activeVideoPostId == post.id) activeVideoPostId = null
-                        },
-                        onRemoveVideo = {
-                            if (activeVideoPostId == post.id) activeVideoPostId = null
-                            viewModel.removeVideo(post.id)
-                        },
-                        onRemoveGif = { viewModel.dispatch(ComposerAction.RemoveGif(post.id)) },
-                        onChangeLinkText = if (uiState.isPosting || uiState.publishQueued) null else viewModel::changeLinkText,
-                        onRemoveLink = { url -> viewModel.dispatch(ComposerAction.DismissLink(post.id, url)) },
-                        onRemoveQuote = { viewModel.dispatch(ComposerAction.RemoveQuote(post.id)) },
-                    )
-                }
-            }
+            )
 
             if (inlineActions) return@ComposerEditorPane
             mentionStrip()
             // Footer docked directly above soft keyboard
-            ComposerFooter(
-                activePost = uiState.activePost,
-                threadState = uiState.threadState,
-                requireAltText = uiState.requireAltText,
-                suggestedLanguage = uiState.suggestedLanguage,
+            ComposerFooterHost(
+                viewModel = viewModel,
                 isLandscape = isLandscape,
-                onPublish = null,
-                canPost = uiState.canPost,
-                isPosting = uiState.isPosting,
-                postButtonText = postButtonText,
-                onAddPost = { viewModel.dispatch(ComposerAction.AddPost) },
                 onOpenPhotos = {
                     viewModel.beginPhotoPicker()
                     photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -708,273 +367,45 @@ fun PostComposerScreen(
                 onOpenVideo = {
                     videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 },
-                onOpenGif = viewModel::openGifPicker,
                 onOpenBluemoji = { showBluemoji = true },
                 onOpenInteractionSettings = { showInteractionSettings = true },
                 onOpenLanguages = { showLanguageSheet = true },
                 onOpenLabels = { showSelfLabelSheet = true },
-                onAcceptLanguage = viewModel::acceptSuggestedLanguage,
-                onDismissLanguage = viewModel::dismissSuggestedLanguage,
                 modifier = Modifier.navigationBarsPadding(),
             )
         }
     }
 
-    captionSheetPostId?.let { postId ->
-        // Rendered only while the post still has a video; removing the video hides the sheet.
-        val captionVideo =
-            uiState.threadState.posts
-                .firstOrNull { it.id == postId }
-                ?.video
-        if (captionVideo != null) {
-            VideoCaptionsSheet(
-                captions = captionVideo.captions,
-                defaultLanguage =
-                    uiState.threadState.languages.firstOrNull()
-                        ?: configuration.locales[0].language.ifBlank { "en" },
-                error = uiState.captionError,
-                onPickFile = { lang ->
-                    pendingCaptionLang = lang
-                    // Providers label .vtt inconsistently (text/vtt, text/plain, octet-stream);
-                    // the view model checks the name, type and WEBVTT header.
-                    captionFileLauncher.launch(arrayOf("*/*"))
-                },
-                onRemove = { lang -> viewModel.removeVideoCaption(postId, lang) },
-                onDismiss = { captionSheetPostId = null },
-            )
-        }
-    }
-
-    editingAltTarget?.let { target ->
-        if (target is AltTextTarget.Image) {
-            PhotoDescriptionDialog(
-                thread = uiState.threadState,
-                postId = target.postId,
-                imageId = target.imageId,
-                onSave = viewModel::dispatch,
-                onDismiss = { editingAltTarget = null },
-            )
-        } else {
-            AltTextDialog(
-                initialText = editingAltText,
-                label = target.label,
-                onSave = { alt ->
-                    if (target is AltTextTarget.Video) {
-                        viewModel.dispatch(ComposerAction.SetVideoAlt(target.postId, alt))
-                    } else {
-                        viewModel.dispatch(ComposerAction.SetGifAlt(target.postId, alt))
-                    }
-                    editingAltTarget = null
-                },
-                onDismissRequest = { editingAltTarget = null },
-            )
-        }
-    }
-
-    pendingDraftAction?.let { action ->
-        BluemojiDraftWarning(
-            label = action.label,
-            switching = action.switching,
-            onConfirm = {
-                pendingDraftAction = null
-                action.proceed()
-            },
-            onDismiss = { pendingDraftAction = null },
-        )
-    }
-
-    // Autosave can mark a draft clean while its Bluemoji selections still exist only here.
-    if (showCancelPrompt && unresolved) {
-        AlertDialog(
-            onDismissRequest = { showCancelPrompt = false },
-            title = { Text(stringResource(R.string.photo_import_exit)) },
-            text = { Text(stringResource(R.string.photo_import_save)) },
-            confirmButton = {
-                TextButton(onClick = { showCancelPrompt = false }) { Text(stringResource(R.string.photo_import_edit)) }
-            },
-            dismissButton = {
-                TextButton(onClick = onClose) { Text(stringResource(R.string.photo_import_discard)) }
-            },
-        )
-    } else if (showCancelPrompt && uiState.isReplying) {
-        DiscardReplyDialog(
-            onDiscard = {
-                showCancelPrompt = false
-                onClose()
-            },
-            onKeepEditing = { showCancelPrompt = false },
-        )
-    } else if (showCancelPrompt && hasBluemoji) {
-        val unsaved = uiState.threadState.isDirty
-        BluemojiDraftWarning(
-            label = if (unsaved) "Save draft" else "Close draft",
-            onConfirm = {
-                showCancelPrompt = false
-                if (unsaved) viewModel.saveDraft(closeOnSuccess = true) else onClose()
-            },
-            onDiscard = if (unsaved) onClose else null,
-            onDismiss = { showCancelPrompt = false },
-            saving = uiState.isSavingDraft,
-        )
-    } else if (showCancelPrompt) {
-        AlertDialog(
-            onDismissRequest = { if (!uiState.isSavingDraft) showCancelPrompt = false },
-            title = {
-                Text(
-                    if (uiState.threadState.draftId !=
-                        null
-                    ) {
-                        stringResource(R.string.composer_save_changes)
-                    } else {
-                        stringResource(R.string.composer_save_draft_2)
-                    },
-                )
-            },
-            text = { Text(stringResource(R.string.composer_you_can_save_this_post_as)) },
-            confirmButton = {
-                TextButton(
-                    enabled = !uiState.isSavingDraft,
-                    onClick = {
-                        showCancelPrompt = false
-                        viewModel.saveDraft(closeOnSuccess = true)
-                    },
-                ) {
-                    Text(if (uiState.isSavingDraft) stringResource(R.string.live_saving) else stringResource(R.string.common_save))
-                }
-            },
-            dismissButton = {
-                TextButton(
-                    enabled = !uiState.isSavingDraft,
-                    onClick = {
-                        showCancelPrompt = false
-                        onClose()
-                    },
-                ) {
-                    Text(stringResource(R.string.photo_import_discard), color = MaterialTheme.colorScheme.error)
-                }
-            },
-        )
-    }
-
-    uiState.incompleteDraft?.let { summary ->
-        IncompleteDraftDialog(
-            hasText = summary.draft.posts.any { it.text.isNotBlank() },
-            onCopy = viewModel::copyIncompleteDraftText,
-            onCancel = viewModel::dismissIncompleteDraft,
-        )
-    }
-
-    if (uiState.showDraftsSheet) {
-        DraftsSheet(
-            state = uiState.draftsPanelState,
-            hasUnsavedEdits = uiState.hasUnsavedDraftEdits,
-            pendingDraftSelection = uiState.pendingDraftSelection,
-            isSavingDraft = uiState.isSavingDraft,
-            onRetry = viewModel::loadDrafts,
-            onDraftSelected = { draft ->
-                if (uiState.hasUnsavedDraftEdits) {
-                    viewModel.selectDraft(draft)
-                } else {
-                    viewModel.closeDrafts()
-                    confirmDraftAction("Switch drafts", { viewModel.selectDraft(draft) }, switching = true)
-                }
-            },
-            onSaveAndSwitch = viewModel::saveAndSwitchDraft,
-            onDiscardAndSwitch = viewModel::discardAndSwitchDraft,
-            onCancelSwitch = viewModel::cancelPendingDraftSwitch,
-            onDeleteDraft = viewModel::deleteDraft,
-            onDismiss = viewModel::closeDrafts,
-        )
-    }
-
-    if (showBluemoji) {
-        BluemojiPickerSheet(
-            did = uiState.userDid,
-            allowSticker = uiState.activePost.canAddSticker && !(uiState.isQuoting && uiState.threadState.activePostIndex == 0),
-            onSelect = { item, sticker ->
-                viewModel.selectBluemoji(item, sticker)
-                showBluemoji = false
-            },
-            onDismiss = { showBluemoji = false },
-        )
-    }
-
-    if (uiState.showGifPicker) {
-        GifPickerSheet(
-            state = uiState.gifPanelState,
-            onQueryChange = viewModel::onGifQueryChanged,
-            onLoadMore = viewModel::loadMoreGifs,
-            onRetry = viewModel::retryGifs,
-            onGifSelected = viewModel::selectGif,
-            onDismiss = viewModel::closeGifPicker,
-        )
-    }
-
-    // Discard single post prompt
-    postToDeleteId?.let { postId ->
-        AlertDialog(
-            onDismissRequest = { postToDeleteId = null },
-            title = { Text(stringResource(R.string.composer_discard_post)) },
-            text = { Text(stringResource(R.string.composer_this_post_has_content_that_will)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.dispatch(ComposerAction.RemovePost(postId))
-                        postToDeleteId = null
-                    },
-                ) {
-                    Text(stringResource(R.string.photo_import_discard), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { postToDeleteId = null }) {
-                    Text(stringResource(R.string.photo_import_edit))
-                }
-            },
-        )
-    }
-
-    if (showInteractionSettings) {
-        PostInteractionSettingsSheet(
-            settings = uiState.threadState.threadgate,
-            quotesDisabled = uiState.threadState.quotesDisabled,
-            myLists = uiState.myLists,
-            isDirty = uiState.isInteractionSettingsDirty,
-            replySettingsDisabled = uiState.isReplying,
-            onChange = { tg, qd ->
-                viewModel.dispatch(ComposerAction.SetThreadgate(tg))
-                viewModel.dispatch(ComposerAction.SetQuotesDisabled(qd))
-            },
-            onSave = { persistAsDefault ->
-                viewModel.saveInteractionSettings(persistAsDefault)
-                showInteractionSettings = false
-            },
-            onDismiss = { showInteractionSettings = false },
-        )
-    }
-
-    if (showLanguageSheet) {
-        LanguageSheet(
-            current = uiState.threadState.languages,
-            history = uiState.postLanguageHistory,
-            onSave = { languages, useForNewPosts ->
-                viewModel.applyLanguages(languages, useForNewPosts)
-                showLanguageSheet = false
-            },
-            onDismiss = { showLanguageSheet = false },
-        )
-    }
-
-    if (showSelfLabelSheet) {
-        SelfLabelSheet(
-            current = uiState.activePost.labels,
-            onSave = { labels ->
-                viewModel.dispatch(ComposerAction.SetLabels(uiState.activePost.id, labels))
-                showSelfLabelSheet = false
-            },
-            onDismiss = { showSelfLabelSheet = false },
-        )
-    }
+    ComposerOverlaysHost(
+        viewModel = viewModel,
+        captionSheetPostId = captionSheetPostId,
+        onDismissCaptionSheet = { captionSheetPostId = null },
+        onPickCaptionFile = { lang ->
+            pendingCaptionLang = lang
+            // Providers label .vtt inconsistently (text/vtt, text/plain, octet-stream);
+            // the view model checks the name, type and WEBVTT header.
+            captionFileLauncher.launch(arrayOf("*/*"))
+        },
+        editingAltTarget = editingAltTarget,
+        editingAltText = editingAltText,
+        onDismissAltTarget = { editingAltTarget = null },
+        pendingDraftAction = pendingDraftAction,
+        onClearPendingDraftAction = { pendingDraftAction = null },
+        showCancelPrompt = showCancelPrompt,
+        onDismissCancelPrompt = { showCancelPrompt = false },
+        onClose = onClose,
+        confirmDraftAction = ::confirmDraftAction,
+        showBluemoji = showBluemoji,
+        onDismissBluemoji = { showBluemoji = false },
+        postToDeleteId = postToDeleteId,
+        onDismissPostToDelete = { postToDeleteId = null },
+        showInteractionSettings = showInteractionSettings,
+        onDismissInteractionSettings = { showInteractionSettings = false },
+        showLanguageSheet = showLanguageSheet,
+        onDismissLanguageSheet = { showLanguageSheet = false },
+        showSelfLabelSheet = showSelfLabelSheet,
+        onDismissSelfLabelSheet = { showSelfLabelSheet = false },
+    )
 }
 
 internal fun composerPostButtonLabel(uiState: ComposerUiState): String {
@@ -1025,7 +456,7 @@ private fun ComposerEditorPane(
 }
 
 @Composable
-private fun PublishButton(
+internal fun PublishButton(
     postLabel: String,
     canPost: Boolean,
     isPosting: Boolean,
@@ -1069,6 +500,9 @@ internal fun ComposerTopBar(
     draftSaveStatus: DraftSaveStatus = DraftSaveStatus.Idle,
     onRetrySaveDraft: (() -> Unit)? = null,
 ) {
+    LocalPostComposerCompositionProbe.current?.let { probe ->
+        SideEffect { probe(PostComposerCompositionProbe.TOP_BAR) }
+    }
     val scheme = MaterialTheme.colorScheme
     Layout(
         modifier =
@@ -1221,6 +655,11 @@ internal fun ComposerPostCard(
     onToggleVideoPlayback: () -> Unit = {},
     onStopVideoPlayback: () -> Unit = {},
 ) {
+    if (!isActive) {
+        LocalPostComposerCompositionProbe.current?.let { probe ->
+            SideEffect { probe(PostComposerCompositionProbe.INACTIVE_POST_CARD) }
+        }
+    }
     val avatarSize = if (isLandscape) 32.dp else 44.dp
     Column(
         modifier =

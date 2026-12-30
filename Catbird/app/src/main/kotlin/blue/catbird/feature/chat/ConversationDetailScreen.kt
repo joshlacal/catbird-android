@@ -13,25 +13,18 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -40,18 +33,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -59,25 +46,19 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -85,7 +66,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,9 +74,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -105,12 +82,10 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -123,7 +98,12 @@ import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
 import blue.catbird.feature.chat.components.ChatReactionDetailItem
 import blue.catbird.feature.chat.components.ChatReactionsDetailSheet
+import blue.catbird.feature.chat.components.ConversationBiometricLockGate
+import blue.catbird.feature.chat.components.ConversationLeaveMenuItem
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
+import blue.catbird.feature.chat.components.ConversationLoadingViewport
+import blue.catbird.feature.chat.components.ConversationMuteMenuItem
+import blue.catbird.feature.chat.components.ConversationTopAppBar
 import blue.catbird.feature.chat.components.DecryptedImageBubble
 import blue.catbird.feature.chat.components.EncryptedChatPhoto
 import blue.catbird.feature.chat.components.EncryptedChatPhotoViewer
@@ -133,8 +113,11 @@ import blue.catbird.feature.chat.components.LeaveConversationDialog
 import blue.catbird.feature.chat.components.PhotoReviewDialog
 import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.ReverseListPaginationEffect
+import blue.catbird.feature.chat.components.SharedChatComposer
+import blue.catbird.feature.chat.components.SharedMessageInputBar
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
+import blue.catbird.feature.chat.components.conversationBottomBarInsets
 import blue.catbird.feature.chat.components.formatMessageTimestamp
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberChatBubbleStyle
@@ -156,26 +139,17 @@ import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.unsupportedAttachmentLabel
-import blue.catbird.security.BiometricPromptHelper
-import blue.catbird.security.findFragmentActivity
-import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.SentBubble
-import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.InlinePostTranslation
-import blue.catbird.ui.components.MentionSuggestion
 import blue.catbird.ui.components.MentionSuggestionsState
-import blue.catbird.ui.components.MentionSuggestionsStrip
-import blue.catbird.ui.components.applyMentionReplacement
-import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
-import blue.catbird.ui.security.AppLockOverlay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -201,7 +175,6 @@ fun ConversationDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val voicePlaybackState by viewModel.voicePlaybackState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
-    var showOverflow by rememberSaveable { mutableStateOf(false) }
     var showMuteSheet by rememberSaveable { mutableStateOf(false) }
     var showLeaveDialog by rememberSaveable { mutableStateOf(false) }
     var showLearnMoreDialog by rememberSaveable { mutableStateOf(false) }
@@ -230,204 +203,183 @@ fun ConversationDetailScreen(
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
     val coroutineScope = rememberCoroutineScope()
-    val biometricAuthManager = rememberBiometricAuthManager()
-    val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
-        .collectAsStateWithLifecycle()
-    val isConversationLocked =
-        !isChatUnlocked && biometricAuthManager?.isConversationLocked(conversationId, isMls = true) == true
-    var isAuthenticatingUnlock by remember { mutableStateOf(false) }
 
-    val triggerChatUnlock: () -> Unit = {
-        val activity = context.findFragmentActivity()
-        if (activity != null && !isAuthenticatingUnlock) {
-            isAuthenticatingUnlock = true
-            coroutineScope.launch {
-                try {
-                    val result =
-                        BiometricPromptHelper.authenticate(
-                            activity = activity,
-                            title = "Unlock chat",
-                            subtitle = "Confirm biometric or device credential",
-                        )
-                    if (result is BiometricPromptHelper.AuthResult.Success) {
-                        biometricAuthManager?.unlockChat()
+    ConversationBiometricLockGate(
+        conversationId = conversationId,
+        isMls = true,
+    ) {
+        val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
+        val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
+        val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
+        val voiceRecorder =
+            remember(context, conversationId) {
+                lateinit var recorder: VoiceMessageRecorder
+                recorder =
+                    VoiceMessageRecorder(
+                        context = context,
+                        scope = coroutineScope,
+                        onMaxDurationReached = { clip ->
+                            viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
+                                if (ok) {
+                                    feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                                    recorder.markSendComplete()
+                                } else {
+                                    recorder.markSendFailed()
+                                }
+                            }
+                        },
+                    )
+                recorder
+            }
+        val voiceRecordingState by voiceRecorder.state.collectAsStateWithLifecycle()
+        DisposableEffect(voiceRecorder) {
+            onDispose { voiceRecorder.cancel() }
+        }
+        LaunchedEffect(voiceRecordingState) {
+            val err = voiceRecordingState as? VoiceRecordingState.Error ?: return@LaunchedEffect
+            val message =
+                when (err.reason) {
+                    VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
+                    VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
+                    VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
+                    VoiceRecorderErrorReason.SEND_FAILED -> null
+                }
+            voiceRecorder.clearError()
+            if (message != null) {
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+        val recordAudioPermissionLauncher =
+            rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                if (granted) {
+                    voiceRecorder.start(locked = true)
+                } else {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(voicePermissionDeniedText)
                     }
-                } finally {
-                    isAuthenticatingUnlock = false
                 }
             }
-        }
-    }
-
-    LaunchedEffect(isConversationLocked, conversationId) {
-        if (isConversationLocked) {
-            triggerChatUnlock()
-        }
-    }
-
-    if (isConversationLocked) {
-        AppLockOverlay(onUnlockClick = triggerChatUnlock)
-        return
-    }
-
-    val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
-    val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
-    val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
-    val voiceRecorder =
-        remember(context, conversationId) {
-            lateinit var recorder: VoiceMessageRecorder
-            recorder =
-                VoiceMessageRecorder(
-                    context = context,
-                    scope = coroutineScope,
-                    onMaxDurationReached = { clip ->
-                        viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
-                            if (ok) {
-                                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
-                                recorder.markSendComplete()
-                            } else {
-                                recorder.markSendFailed()
-                            }
-                        }
-                    },
-                )
-            recorder
-        }
-    val voiceRecordingState by voiceRecorder.state.collectAsStateWithLifecycle()
-    DisposableEffect(voiceRecorder) {
-        onDispose { voiceRecorder.cancel() }
-    }
-    LaunchedEffect(voiceRecordingState) {
-        val err = voiceRecordingState as? VoiceRecordingState.Error ?: return@LaunchedEffect
-        val message =
-            when (err.reason) {
-                VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
-                VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
-                VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
-                VoiceRecorderErrorReason.SEND_FAILED -> null
-            }
-        voiceRecorder.clearError()
-        if (message != null) {
-            snackbarHostState.showSnackbar(message)
-        }
-    }
-    val recordAudioPermissionLauncher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val startVoiceRecording: () -> Unit = {
+            val granted =
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
             if (granted) {
                 voiceRecorder.start(locked = true)
             } else {
-                coroutineScope.launch {
-                    snackbarHostState.showSnackbar(voicePermissionDeniedText)
+                recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        }
+        var selectedPhoto by remember(conversationId) { mutableStateOf<EncryptedChatPhoto?>(null) }
+        // Message whose parent-reply chip was just tapped; briefly highlighted.
+        val highlightState = rememberMessageHighlightState()
+
+        IncomingMessageFeedbackEffect(
+            conversationId = conversationId,
+            messages = uiState.messages,
+            isLoading = uiState.isLoading,
+            messageId = { it.id },
+            messageTimestampMs = { it.timestamp },
+            isIncomingAlertable = { !it.isOwn && !it.isSystem },
+            feedback = feedback,
+            view = view,
+        )
+
+        val singlePhotoPickerLauncher =
+            key(conversationId) {
+                rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                    uri?.let { viewModel.reviewPhoto(ChatPhotoSelection.Gallery(it)) }
                 }
             }
-        }
-    val startVoiceRecording: () -> Unit = {
-        val granted =
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            voiceRecorder.start(locked = true)
-        } else {
-            recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-        }
-    }
-    var selectedPhoto by remember(conversationId) { mutableStateOf<EncryptedChatPhoto?>(null) }
-    // Message whose parent-reply chip was just tapped; briefly highlighted.
-    val highlightState = rememberMessageHighlightState()
 
-    IncomingMessageFeedbackEffect(
-        conversationId = conversationId,
-        messages = uiState.messages,
-        isLoading = uiState.isLoading,
-        messageId = { it.id },
-        messageTimestampMs = { it.timestamp },
-        isIncomingAlertable = { !it.isOwn && !it.isSystem },
-        feedback = feedback,
-        view = view,
-    )
+        uiState.photoForReview?.let { selection ->
+            PhotoReviewDialog(
+                selection = selection,
+                isSending = uiState.isSending,
+                error = uiState.photoSendError,
+                onDismiss = { viewModel.reviewPhoto(null) },
+                onSend = { caption, alt ->
+                    viewModel.sendReviewedPhoto(context.contentResolver, alt.ifBlank { null }, caption)
+                },
+            )
+        }
 
-    val singlePhotoPickerLauncher =
-        key(conversationId) {
-            rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-                uri?.let { viewModel.reviewPhoto(ChatPhotoSelection.Gallery(it)) }
+        LaunchedEffect(uiState.didLeave) {
+            if (uiState.didLeave) onBack()
+        }
+
+        LaunchedEffect(uiState.blockSuccess) {
+            if (uiState.blockSuccess) {
+                snackbarHostState.showSnackbar("Blocked sender successfully")
+                viewModel.clearBlockSuccess()
             }
         }
 
-    uiState.photoForReview?.let { selection ->
-        PhotoReviewDialog(
-            selection = selection,
-            isSending = uiState.isSending,
-            error = uiState.photoSendError,
-            onDismiss = { viewModel.reviewPhoto(null) },
-            onSend = { caption, alt ->
-                viewModel.sendReviewedPhoto(context.contentResolver, alt.ifBlank { null }, caption)
-            },
+        LaunchedEffect(uiState.reportSuccess) {
+            if (uiState.reportSuccess) {
+                snackbarHostState.showSnackbar("Reported sender successfully")
+                viewModel.clearReportSuccess()
+            }
+        }
+
+        LaunchedEffect(uiState.error) {
+            uiState.error?.let { error ->
+                snackbarHostState.showSnackbar(error)
+                viewModel.clearError()
+            }
+        }
+
+        LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
+
+        // Every draft change (typing, failed-send restore) is persisted synchronously by the
+        // ViewModel, so the root reads it back here instead of observing the composer text.
+        ConversationLifecycleDraftEffect(
+            onResume = viewModel::resume,
+            onBackground = viewModel::background,
+            getDraft = viewModel::getDraft,
         )
-    }
 
-    LaunchedEffect(uiState.didLeave) {
-        if (uiState.didLeave) onBack()
-    }
-
-    LaunchedEffect(uiState.blockSuccess) {
-        if (uiState.blockSuccess) {
-            snackbarHostState.showSnackbar("Blocked sender successfully")
-            viewModel.clearBlockSuccess()
+        if (showEncryptionTrustSheet || uiState.activeRepinProposal != null) {
+            EncryptionTrustSheet(
+                proposal = uiState.activeRepinProposal,
+                witnessAnomaly = uiState.witnessAnomaly,
+                isLoadingProposal = uiState.isLoadingRepinProposal,
+                isConfirmingRepin = uiState.isConfirmingRepin,
+                onConfirmRepin = { did, offeredHeadHex ->
+                    viewModel.confirmPeerRepin(did, offeredHeadHex)
+                },
+                onDismiss = {
+                    showEncryptionTrustSheet = false
+                    viewModel.dismissPeerRepinReview()
+                },
+            )
         }
-    }
 
-    LaunchedEffect(uiState.reportSuccess) {
-        if (uiState.reportSuccess) {
-            snackbarHostState.showSnackbar("Reported sender successfully")
-            viewModel.clearReportSuccess()
-        }
-    }
-
-    LaunchedEffect(uiState.error) {
-        uiState.error?.let { error ->
-            snackbarHostState.showSnackbar(error)
-            viewModel.clearError()
-        }
-    }
-
-    LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
-
-    // Every draft change (typing, failed-send restore) is persisted synchronously by the
-    // ViewModel, so the root reads it back here instead of observing the composer text.
-    ConversationLifecycleDraftEffect(
-        onResume = viewModel::resume,
-        onBackground = viewModel::background,
-        getDraft = viewModel::getDraft,
-    )
-
-    if (showEncryptionTrustSheet || uiState.activeRepinProposal != null) {
-        EncryptionTrustSheet(
-            proposal = uiState.activeRepinProposal,
-            witnessAnomaly = uiState.witnessAnomaly,
-            isLoadingProposal = uiState.isLoadingRepinProposal,
-            isConfirmingRepin = uiState.isConfirmingRepin,
-            onConfirmRepin = { did, offeredHeadHex ->
-                viewModel.confirmPeerRepin(did, offeredHeadHex)
-            },
-            onDismiss = {
-                showEncryptionTrustSheet = false
-                viewModel.dismissPeerRepinReview()
-            },
-        )
-    }
-
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            val semanticColors = LocalCatbirdSemanticColors.current
-            Column {
-                TopAppBar(
-                    windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                    title = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
+        Scaffold(
+            contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
+            topBar = {
+                val semanticColors = LocalCatbirdSemanticColors.current
+                Column {
+                    ConversationTopAppBar(
+                        conversationName = uiState.conversationName,
+                        isGroup = uiState.isGroup,
+                        memberCount = uiState.memberCount,
+                        showBackButton = showBackButton,
+                        onBack = onBack,
+                        titleModifier =
+                            if (uiState.isGroup) {
+                                Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .semantics {
+                                        role = Role.Button
+                                        contentDescription =
+                                            "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
+                                    }.clickable {
+                                        onGroupDetailClick(uiState.conversationId)
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        titleLeadingIcon = {
                             IconButton(
                                 onClick = openEncryptionTrustSheet,
                                 modifier =
@@ -442,301 +394,198 @@ fun ConversationDetailScreen(
                                     tint = semanticColors.encryptionShield,
                                 )
                             }
-                            Column(
-                                modifier =
-                                    if (uiState.isGroup) {
-                                        Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .semantics {
-                                                role = Role.Button
-                                                contentDescription =
-                                                    "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
-                                            }.clickable {
-                                                onGroupDetailClick(uiState.conversationId)
-                                            }
-                                    } else {
-                                        Modifier
-                                    },
-                            ) {
-                                Text(
-                                    text = uiState.conversationName,
-                                    style = topBarInlineTitleStyle(),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (uiState.isGroup && uiState.memberCount > 0) {
-                                    Text(
-                                        text = stringResource(R.string.chat_members, uiState.memberCount),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    navigationIcon = {
-                        if (showBackButton) {
-                            IconButton(onClick = onBack) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                            }
-                        }
-                    },
-                    actions = {
-                        Box {
-                            IconButton(onClick = { showOverflow = true }) {
-                                Icon(Icons.Default.MoreVert, contentDescription = "More")
-                            }
-                            DropdownMenu(
-                                expanded = showOverflow,
-                                onDismissRequest = { showOverflow = false },
-                                shape = RoundedCornerShape(18.dp),
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            ) {
-                                if (uiState.isGroup) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.chat_group_info)) },
-                                        leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
-                                        onClick = {
-                                            showOverflow = false
-                                            onGroupDetailClick(uiState.conversationId)
-                                        },
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (isMuted) stringResource(R.string.lists_unmute) else stringResource(R.string.lists_mute),
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (isMuted) {
-                                                Icons.Default.Notifications
-                                            } else {
-                                                Icons.Default.NotificationsOff
-                                            },
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        showOverflow = false
-                                        if (isMuted) {
-                                            viewModel.setMuted(null)
-                                        } else {
-                                            showMuteSheet = true
-                                        }
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (uiState.isGroup) {
-                                                stringResource(R.string.chat_leave_group)
-                                            } else {
-                                                stringResource(R.string.chat_leave_conversation)
-                                            },
-                                            color = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.ExitToApp,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.error,
-                                        )
-                                    },
-                                    onClick = {
-                                        showOverflow = false
-                                        showLeaveDialog = true
-                                    },
-                                )
-                                if (!uiState.isGroup && uiState.peerDid != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.chat_report_spam)) },
-                                        leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null) },
-                                        onClick = {
-                                            showOverflow = false
-                                            showReportSheet = true
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(R.string.chat_block_sender),
-                                                color = MaterialTheme.colorScheme.error,
-                                            )
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Default.Block,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error,
-                                            )
-                                        },
-                                        onClick = {
-                                            showOverflow = false
-                                            showBlockConfirmDialog = true
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    },
-                )
-                // Layer 3: persistent quarantine banner. Shows whenever the
-                // conversation has been paused by the orchestrator due to a
-                // peer's bad commits / repeated framing failures. Reset CTA
-                // calls userConfirmedManualReset which feeds the §S1 reset
-                // vote; Learn more reveals suspected DIDs.
-                uiState.quarantine?.let { q ->
-                    QuarantineBanner(
-                        quarantine = q,
-                        isResetting = uiState.isResettingQuarantine,
-                        onReset = { showResetConfirmDialog = true },
-                        onLearnMore = { showLearnMoreDialog = true },
-                    )
-                }
-
-                if (uiState.isPendingDeviceAccess) {
-                    PendingDeviceAccessBanner(onOpenDevices = onOpenDeviceManagement)
-                }
-
-                uiState.witnessAnomaly?.let {
-                    WitnessAnomalyThreadBanner(onInspect = openEncryptionTrustSheet)
-                }
-
-                uiState.peerRepinAlertDids.firstOrNull()?.let { changedPeerDid ->
-                    PeerSafetyKeyChangedBanner(
-                        peerDid = changedPeerDid,
-                        isLoadingProposal = uiState.isLoadingRepinProposal,
-                        onReviewAndVerify = {
-                            showEncryptionTrustSheet = true
-                            viewModel.openPeerRepinReview(changedPeerDid)
                         },
-                    )
-                }
+                    ) { dismiss ->
+                        if (uiState.isGroup) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_group_info)) },
+                                leadingIcon = { Icon(Icons.Default.Info, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    onGroupDetailClick(uiState.conversationId)
+                                },
+                            )
+                        }
+                        ConversationMuteMenuItem(
+                            isMuted = isMuted,
+                            onDismiss = dismiss,
+                            onToggleMute = {
+                                if (isMuted) {
+                                    viewModel.setMuted(null)
+                                } else {
+                                    showMuteSheet = true
+                                }
+                            },
+                        )
+                        ConversationLeaveMenuItem(
+                            isGroup = uiState.isGroup,
+                            onDismiss = dismiss,
+                            onLeaveClick = { showLeaveDialog = true },
+                        )
+                        if (!uiState.isGroup && uiState.peerDid != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chat_report_spam)) },
+                                leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    showReportSheet = true
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.chat_block_sender),
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Default.Block,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                    )
+                                },
+                                onClick = {
+                                    dismiss()
+                                    showBlockConfirmDialog = true
+                                },
+                            )
+                        }
+                    }
 
-                if (uiState.isPendingInvitation) {
-                    InvitationBanner(
-                        isAccepting = uiState.isAcceptingInvitation,
-                        onAccept = { viewModel.acceptInvitation() },
-                        onDecline = { viewModel.declineInvitation() },
-                    )
-                }
-            }
-        },
-        bottomBar = {
-            Column(
-                modifier =
-                    Modifier.windowInsetsPadding(
-                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                    ),
-            ) {
-                if (uiState.isPendingInvitation) {
-                    InvitationActionBar(
-                        isAccepting = uiState.isAcceptingInvitation,
-                        onAccept = { viewModel.acceptInvitation() },
-                        onDecline = { viewModel.declineInvitation() },
-                    )
-                } else {
-                    uiState.replyTarget?.let { target ->
-                        ReplyPreviewBar(
-                            senderName = target.senderName,
-                            preview = target.textPreview,
-                            onCancel = { viewModel.clearReplyTarget() },
+                    // Layer 3: persistent quarantine banner. Shows whenever the
+                    // conversation has been paused by the orchestrator due to a
+                    // peer's bad commits / repeated framing failures. Reset CTA
+                    // calls userConfirmedManualReset which feeds the §S1 reset
+                    // vote; Learn more reveals suspected DIDs.
+                    uiState.quarantine?.let { q ->
+                        QuarantineBanner(
+                            quarantine = q,
+                            isResetting = uiState.isResettingQuarantine,
+                            onReset = { showResetConfirmDialog = true },
+                            onLearnMore = { showLearnMoreDialog = true },
                         )
                     }
-                    TypingIndicatorBubble(typingState = uiState.typingState)
-                    MlsComposerSection(
-                        conversationId = conversationId,
-                        initialDraft = viewModel::getDraft,
-                        draftRestored = uiState.draftRestored,
-                        onDraftRestoredConsumed = viewModel::clearDraftRestored,
-                        mentionStateFlow = viewModel.mentionState,
-                        onValueChange = viewModel::onComposerValueChanged,
-                        onMentionSelected = viewModel::onMentionSelected,
-                        onDismissMentions = viewModel::dismissMentions,
-                        onSend = { text ->
-                            if (text.isNotBlank()) {
-                                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
-                            }
-                            viewModel.sendMessage(text)
-                        },
-                        attachmentButton = {
-                            val owner = viewModel.currentUserDid
-                            key(conversationId, owner) {
-                                ChatAttachmentButton(
-                                    enabled =
-                                        owner.isNotBlank() &&
-                                            !uiState.isSending &&
-                                            !uiState.isPendingDeviceAccess &&
-                                            uiState.quarantine == null,
-                                    onPhoto = {
-                                        singlePhotoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                                        )
-                                    },
-                                ) { dismiss ->
-                                    val catalog = hiltViewModel<BluemojiPickerViewModel>().catalog
-                                    ChatBluemojiSheet(
-                                        ownerDid = owner,
-                                        search = catalog::search,
-                                        imageData = catalog::imageData,
-                                        onReview = viewModel::reviewPhoto,
-                                        onDismiss = dismiss,
-                                    )
-                                }
-                            }
-                        },
-                        isSending = uiState.isSending,
-                        isQuarantined = uiState.quarantine != null,
-                        voiceRecordingState = voiceRecordingState,
-                        onRecordVoice =
-                            startVoiceRecording.takeIf {
-                                !uiState.isPendingDeviceAccess && viewModel.currentUserDid.isNotBlank()
+
+                    if (uiState.isPendingDeviceAccess) {
+                        PendingDeviceAccessBanner(onOpenDevices = onOpenDeviceManagement)
+                    }
+
+                    uiState.witnessAnomaly?.let {
+                        WitnessAnomalyThreadBanner(onInspect = openEncryptionTrustSheet)
+                    }
+
+                    uiState.peerRepinAlertDids.firstOrNull()?.let { changedPeerDid ->
+                        PeerSafetyKeyChangedBanner(
+                            peerDid = changedPeerDid,
+                            isLoadingProposal = uiState.isLoadingRepinProposal,
+                            onReviewAndVerify = {
+                                showEncryptionTrustSheet = true
+                                viewModel.openPeerRepinReview(changedPeerDid)
                             },
-                        onCancelVoiceRecording = voiceRecorder::cancel,
-                        onSendVoiceRecording = {
-                            coroutineScope.launch {
-                                val clip = voiceRecorder.stopForSend() ?: return@launch
-                                viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
-                                    if (ok) {
-                                        feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
-                                        voiceRecorder.markSendComplete()
-                                    } else {
-                                        voiceRecorder.markSendFailed()
+                        )
+                    }
+
+                    if (uiState.isPendingInvitation) {
+                        InvitationBanner(
+                            isAccepting = uiState.isAcceptingInvitation,
+                            onAccept = { viewModel.acceptInvitation() },
+                            onDecline = { viewModel.declineInvitation() },
+                        )
+                    }
+                }
+            },
+            bottomBar = {
+                Column(modifier = Modifier.conversationBottomBarInsets()) {
+                    if (uiState.isPendingInvitation) {
+                        InvitationActionBar(
+                            isAccepting = uiState.isAcceptingInvitation,
+                            onAccept = { viewModel.acceptInvitation() },
+                            onDecline = { viewModel.declineInvitation() },
+                        )
+                    } else {
+                        uiState.replyTarget?.let { target ->
+                            ReplyPreviewBar(
+                                senderName = target.senderName,
+                                preview = target.textPreview,
+                                onCancel = { viewModel.clearReplyTarget() },
+                            )
+                        }
+                        TypingIndicatorBubble(typingState = uiState.typingState)
+                        MlsComposerSection(
+                            conversationId = conversationId,
+                            initialDraft = viewModel::getDraft,
+                            draftRestored = uiState.draftRestored,
+                            onDraftRestoredConsumed = viewModel::clearDraftRestored,
+                            mentionStateFlow = viewModel.mentionState,
+                            onValueChange = viewModel::onComposerValueChanged,
+                            onMentionSelected = viewModel::onMentionSelected,
+                            onDismissMentions = viewModel::dismissMentions,
+                            onSend = { text ->
+                                if (text.isNotBlank()) {
+                                    feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                                }
+                                viewModel.sendMessage(text)
+                            },
+                            attachmentButton = {
+                                val owner = viewModel.currentUserDid
+                                key(conversationId, owner) {
+                                    ChatAttachmentButton(
+                                        enabled =
+                                            owner.isNotBlank() &&
+                                                !uiState.isSending &&
+                                                !uiState.isPendingDeviceAccess &&
+                                                uiState.quarantine == null,
+                                        onPhoto = {
+                                            singlePhotoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            )
+                                        },
+                                    ) { dismiss ->
+                                        val catalog = hiltViewModel<BluemojiPickerViewModel>().catalog
+                                        ChatBluemojiSheet(
+                                            ownerDid = owner,
+                                            search = catalog::search,
+                                            imageData = catalog::imageData,
+                                            onReview = viewModel::reviewPhoto,
+                                            onDismiss = dismiss,
+                                        )
                                     }
                                 }
-                            }
-                        },
-                    )
+                            },
+                            isSending = uiState.isSending,
+                            isQuarantined = uiState.quarantine != null,
+                            voiceRecordingState = voiceRecordingState,
+                            onRecordVoice =
+                                startVoiceRecording.takeIf {
+                                    !uiState.isPendingDeviceAccess && viewModel.currentUserDid.isNotBlank()
+                                },
+                            onCancelVoiceRecording = voiceRecorder::cancel,
+                            onSendVoiceRecording = {
+                                coroutineScope.launch {
+                                    val clip = voiceRecorder.stopForSend() ?: return@launch
+                                    viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
+                                        if (ok) {
+                                            feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                                            voiceRecorder.markSendComplete()
+                                        } else {
+                                            voiceRecorder.markSendFailed()
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                    }
                 }
-            }
-        },
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        modifier = Modifier.nestedScaffoldImePadding(),
-    ) { padding ->
-        if (uiState.isLoading) {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .consumeWindowInsets(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-        } else {
-            BoxWithConstraints(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .consumeWindowInsets(padding),
-            ) {
-                val maxBubbleWidth = calculateChatBubbleMaxWidth(maxWidth)
-                val messages = remember(uiState.messages) { uiState.messages.asReversed() }
-
+            },
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            modifier = Modifier.nestedScaffoldImePadding(),
+        ) { padding ->
+            ConversationLoadingViewport(
+                isLoading = uiState.isLoading,
+                messages = uiState.messages,
+                contentPadding = padding,
+            ) { messages, maxBubbleWidth ->
                 // Load older messages when the user scrolls near the start of
                 // history. `reverseLayout = true` puts the oldest message at the
                 // largest index, so the tail of visibleItemsInfo is the oldest.
@@ -899,134 +748,134 @@ fun ConversationDetailScreen(
                 }
             }
         }
-    }
 
-    if (showMuteSheet) {
-        MuteDurationSheet(
-            isCurrentlyMuted = isMuted,
-            onDismiss = { showMuteSheet = false },
-            onSelect = { mutedUntil ->
-                viewModel.setMuted(mutedUntil)
-                showMuteSheet = false
-            },
-        )
-    }
-
-    if (showLeaveDialog) {
-        LeaveConversationDialog(
-            isGroup = uiState.isGroup,
-            bodyText = stringResource(R.string.chat_you_ll_no_longer_receive_messages),
-            onDismiss = { showLeaveDialog = false },
-            onConfirmLeave = { viewModel.leaveConversation() },
-        )
-    }
-
-    val currentQuarantine = uiState.quarantine
-    if (showLearnMoreDialog && currentQuarantine != null) {
-        QuarantineLearnMoreDialog(
-            quarantine = currentQuarantine,
-            onDismiss = { showLearnMoreDialog = false },
-        )
-    }
-    if (showResetConfirmDialog && currentQuarantine != null) {
-        QuarantineResetConfirmDialog(
-            onConfirm = { viewModel.userConfirmedManualReset() },
-            onDismiss = { showResetConfirmDialog = false },
-        )
-    }
-
-    if (showBlockConfirmDialog && uiState.peerDid != null) {
-        AlertDialog(
-            onDismissRequest = { showBlockConfirmDialog = false },
-            modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text(stringResource(R.string.chat_block_sender_2)) },
-            text = {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                ) {
-                    Text(stringResource(R.string.chat_they_will_not_be_able_to))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showBlockConfirmDialog = false
-                        uiState.peerDid?.let { viewModel.blockUser(it) }
-                    },
-                ) {
-                    Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBlockConfirmDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
-
-    val reportPeerDid = uiState.peerDid
-    if (showReportSheet && reportPeerDid != null) {
-        ReportSheet(
-            subject = ReportSubject.Account(reportPeerDid),
-            onDismiss = { showReportSheet = false },
-        )
-    }
-
-    selectedPhoto?.let { photo ->
-        EncryptedChatPhotoViewer(photo, onDismiss = { selectedPhoto = null })
-    }
-
-    selectedMessageForActions?.let { msg ->
-        val isSettled = msg.deliveryStatus == MessageDeliveryStatus.DELIVERED && !msg.isSystem
-        ChatMessageActionsSheet(
-            copyableText = mlsCopyableText(msg.parsedMessage),
-            canReact = isSettled,
-            canReply = isSettled,
-            onDismiss = { selectedMessageForActionsId = null },
-            onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
-            onReply = { viewModel.setReplyTarget(msg.id) },
-            onDeleteForSelf = null,
-            onReport = null,
-            onTranslate =
-                if (!msg.isSystem && !msg.isPlaintextUnavailable) {
-                    { text -> viewModel.translateMessage(msg.id, text) }
-                } else {
-                    null
+        if (showMuteSheet) {
+            MuteDurationSheet(
+                isCurrentlyMuted = isMuted,
+                onDismiss = { showMuteSheet = false },
+                onSelect = { mutedUntil ->
+                    viewModel.setMuted(mutedUntil)
+                    showMuteSheet = false
                 },
-        )
-    }
-
-    selectedMessageForReactionsDetailId?.let { messageId ->
-        val rawReactions = uiState.reactions[messageId].orEmpty()
-        if (rawReactions.isNotEmpty()) {
-            val detailItems =
-                remember(rawReactions, uiState.members) {
-                    val membersByDid =
-                        uiState.members.associateBy { MlsSdkManager.stripDidFragment(it.did).lowercase() }
-                    rawReactions.map { rx ->
-                        val canonical = MlsSdkManager.stripDidFragment(rx.senderDid).lowercase()
-                        val member = membersByDid[canonical]
-                        val displayName =
-                            member?.displayName?.takeIf { it.isNotBlank() }
-                                ?: member?.handle?.takeIf { it.isNotBlank() }
-                                ?: rx.senderDid.takeLast(12)
-                        ChatReactionDetailItem(
-                            emoji = rx.emoji,
-                            senderDid = rx.senderDid,
-                            displayName = displayName,
-                            handle = member?.handle,
-                            avatarUrl = member?.avatar,
-                        )
-                    }
-                }
-            ChatReactionsDetailSheet(
-                reactions = detailItems,
-                onDismiss = { selectedMessageForReactionsDetailId = null },
             )
+        }
+
+        if (showLeaveDialog) {
+            LeaveConversationDialog(
+                isGroup = uiState.isGroup,
+                bodyText = stringResource(R.string.chat_you_ll_no_longer_receive_messages),
+                onDismiss = { showLeaveDialog = false },
+                onConfirmLeave = { viewModel.leaveConversation() },
+            )
+        }
+
+        val currentQuarantine = uiState.quarantine
+        if (showLearnMoreDialog && currentQuarantine != null) {
+            QuarantineLearnMoreDialog(
+                quarantine = currentQuarantine,
+                onDismiss = { showLearnMoreDialog = false },
+            )
+        }
+        if (showResetConfirmDialog && currentQuarantine != null) {
+            QuarantineResetConfirmDialog(
+                onConfirm = { viewModel.userConfirmedManualReset() },
+                onDismiss = { showResetConfirmDialog = false },
+            )
+        }
+
+        if (showBlockConfirmDialog && uiState.peerDid != null) {
+            AlertDialog(
+                onDismissRequest = { showBlockConfirmDialog = false },
+                modifier = Modifier.adaptiveDialogWidth(),
+                title = { Text(stringResource(R.string.chat_block_sender_2)) },
+                text = {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                    ) {
+                        Text(stringResource(R.string.chat_they_will_not_be_able_to))
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showBlockConfirmDialog = false
+                            uiState.peerDid?.let { viewModel.blockUser(it) }
+                        },
+                    ) {
+                        Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBlockConfirmDialog = false }) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                },
+            )
+        }
+
+        val reportPeerDid = uiState.peerDid
+        if (showReportSheet && reportPeerDid != null) {
+            ReportSheet(
+                subject = ReportSubject.Account(reportPeerDid),
+                onDismiss = { showReportSheet = false },
+            )
+        }
+
+        selectedPhoto?.let { photo ->
+            EncryptedChatPhotoViewer(photo, onDismiss = { selectedPhoto = null })
+        }
+
+        selectedMessageForActions?.let { msg ->
+            val isSettled = msg.deliveryStatus == MessageDeliveryStatus.DELIVERED && !msg.isSystem
+            ChatMessageActionsSheet(
+                copyableText = mlsCopyableText(msg.parsedMessage),
+                canReact = isSettled,
+                canReply = isSettled,
+                onDismiss = { selectedMessageForActionsId = null },
+                onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
+                onReply = { viewModel.setReplyTarget(msg.id) },
+                onDeleteForSelf = null,
+                onReport = null,
+                onTranslate =
+                    if (!msg.isSystem && !msg.isPlaintextUnavailable) {
+                        { text -> viewModel.translateMessage(msg.id, text) }
+                    } else {
+                        null
+                    },
+            )
+        }
+
+        selectedMessageForReactionsDetailId?.let { messageId ->
+            val rawReactions = uiState.reactions[messageId].orEmpty()
+            if (rawReactions.isNotEmpty()) {
+                val detailItems =
+                    remember(rawReactions, uiState.members) {
+                        val membersByDid =
+                            uiState.members.associateBy { MlsSdkManager.stripDidFragment(it.did).lowercase() }
+                        rawReactions.map { rx ->
+                            val canonical = MlsSdkManager.stripDidFragment(rx.senderDid).lowercase()
+                            val member = membersByDid[canonical]
+                            val displayName =
+                                member?.displayName?.takeIf { it.isNotBlank() }
+                                    ?: member?.handle?.takeIf { it.isNotBlank() }
+                                    ?: rx.senderDid.takeLast(12)
+                            ChatReactionDetailItem(
+                                emoji = rx.emoji,
+                                senderDid = rx.senderDid,
+                                displayName = displayName,
+                                handle = member?.handle,
+                                avatarUrl = member?.avatar,
+                            )
+                        }
+                    }
+                ChatReactionsDetailSheet(
+                    reactions = detailItems,
+                    onDismiss = { selectedMessageForReactionsDetailId = null },
+                )
+            }
         }
     }
 }
@@ -1286,45 +1135,21 @@ internal fun MlsComposerSection(
     onCancelVoiceRecording: () -> Unit = {},
     onSendVoiceRecording: () -> Unit = {},
 ) {
-    val mentionState by mentionStateFlow.collectAsStateWithLifecycle()
-    var inputValue by rememberSaveable(conversationId, stateSaver = TextFieldValue.Saver) {
-        val draft = initialDraft()
-        mutableStateOf(TextFieldValue(text = draft, selection = TextRange(draft.length)))
-    }
-    var selectedSuggestionIndex by remember(mentionState.suggestions) { mutableIntStateOf(0) }
-
-    LaunchedEffect(draftRestored) {
-        if (draftRestored != null) {
-            val restored = initialDraft()
-            inputValue = TextFieldValue(text = restored, selection = TextRange(restored.length))
-            onDraftRestoredConsumed()
-        }
-    }
-    LaunchedEffect(isQuarantined) {
-        if (isQuarantined) {
-            onDismissMentions()
-        }
-    }
-
-    fun acceptSuggestion(suggestion: MentionSuggestion) {
-        val token = mentionState.token ?: return
-        val updated = applyMentionReplacement(inputValue, token, suggestion.handle)
-        inputValue = updated
-        onMentionSelected(updated)
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (!isQuarantined && mentionState.isVisible) {
-            MentionSuggestionsStrip(
-                suggestions = mentionState.suggestions,
-                isLoading = false,
-                selectedIndex = selectedSuggestionIndex,
-                showLocalBadge = false,
-                onSelectMention = ::acceptSuggestion,
-                testTagPrefix = "mls_mention_suggestions_strip",
-            )
-        }
-
+    SharedChatComposer(
+        conversationKey = conversationId,
+        initialDraft = initialDraft,
+        mentionStateFlow = mentionStateFlow,
+        onValueChange = onValueChange,
+        onMentionSelected = { _, updated -> onMentionSelected(updated) },
+        onDismissMentions = onDismissMentions,
+        onSend = onSend,
+        mentionTestTagPrefix = "mls_mention_suggestions_strip",
+        showLocalBadge = false,
+        showMentionLoading = false,
+        isInputDisabled = isQuarantined,
+        draftRestored = draftRestored,
+        onDraftRestoredConsumed = onDraftRestoredConsumed,
+    ) { value, onInputChange, onPreviewKeyEvent, onBlur, onSendClick ->
         if (voiceRecordingState is VoiceRecordingState.Recording || voiceRecordingState is VoiceRecordingState.Processing) {
             VoiceRecorderBar(
                 state = voiceRecordingState,
@@ -1332,123 +1157,29 @@ internal fun MlsComposerSection(
                 onSend = onSendVoiceRecording,
             )
         } else {
-            MessageInputBar(
-                value = inputValue,
-                onValueChange = { next ->
-                    inputValue = next
-                    onValueChange(next)
+            SharedMessageInputBar(
+                value = value,
+                onValueChange = onInputChange,
+                onPreviewKeyEvent = onPreviewKeyEvent,
+                onBlur = onBlur,
+                onSend = onSendClick,
+                sendEnabled = value.text.isNotBlank() && !isQuarantined,
+                sendButtonTestTag = "mls_send_button",
+                placeholder = {
+                    val placeholderRes =
+                        if (isQuarantined) R.string.chat_conversation_paused_reset_to_continue else R.string.chat_message
+                    Text(stringResource(placeholderRes))
                 },
-                onPreviewKeyEvent = { event ->
-                    if (isQuarantined) {
-                        false
+                enabled = !isQuarantined,
+                focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                leadingContent = attachmentButton,
+                trailingReplacement =
+                    if (value.text.isBlank() && onRecordVoice != null && !isQuarantined) {
+                        { VoiceRecordButton(enabled = true, onTapRecord = onRecordVoice) }
                     } else {
-                        handleMentionKeyEvent(
-                            keyEvent = event,
-                            mentionState = mentionState,
-                            selectedIndex = selectedSuggestionIndex,
-                            onSelectedIndexChange = { selectedSuggestionIndex = it },
-                            onAccept = ::acceptSuggestion,
-                            onDismiss = onDismissMentions,
-                        )
-                    }
-                },
-                onBlur = onDismissMentions,
-                onSend = {
-                    onSend(inputValue.text)
-                    inputValue = TextFieldValue("")
-                },
-                attachmentButton = attachmentButton,
-                isQuarantined = isQuarantined,
-                onRecordVoice = onRecordVoice,
-            )
-        }
-    }
-}
-
-@Composable
-private fun MessageInputBar(
-    value: TextFieldValue,
-    onValueChange: (TextFieldValue) -> Unit,
-    onPreviewKeyEvent: (KeyEvent) -> Boolean = { false },
-    onBlur: () -> Unit = {},
-    onSend: () -> Unit,
-    attachmentButton: @Composable () -> Unit,
-    isQuarantined: Boolean = false,
-    onRecordVoice: (() -> Unit)? = null,
-) {
-    var hadFocus by remember { mutableStateOf(false) }
-
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        attachmentButton()
-
-        OutlinedTextField(
-            value = if (isQuarantined) TextFieldValue("") else value,
-            onValueChange = onValueChange,
-            placeholder = {
-                Text(
-                    if (isQuarantined) {
-                        stringResource(
-                            R.string.chat_conversation_paused_reset_to_continue,
-                        )
-                    } else {
-                        stringResource(R.string.chat_message)
+                        null
                     },
-                )
-            },
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .onPreviewKeyEvent(onPreviewKeyEvent)
-                    .onFocusChanged { focusState ->
-                        if (hadFocus && !focusState.isFocused) {
-                            onBlur()
-                        }
-                        hadFocus = focusState.isFocused
-                    },
-            shape = RoundedCornerShape(24.dp),
-            colors =
-                OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.6f),
-                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    disabledBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                ),
-            singleLine = false,
-            maxLines = 4,
-            enabled = !isQuarantined,
-        )
-
-        if (value.text.isBlank() && onRecordVoice != null && !isQuarantined) {
-            VoiceRecordButton(
-                enabled = true,
-                onTapRecord = onRecordVoice,
             )
-        } else {
-            FilledIconButton(
-                onClick = onSend,
-                enabled = value.text.isNotBlank() && !isQuarantined,
-                modifier = Modifier.size(48.dp).testTag("mls_send_button"),
-                shape = CircleShape,
-                colors =
-                    IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                    ),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
-            }
         }
     }
 }
