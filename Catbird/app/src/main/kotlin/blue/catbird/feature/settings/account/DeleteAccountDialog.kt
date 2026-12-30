@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -15,7 +14,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -183,14 +181,11 @@ fun DeleteAccountDialog(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    OutlinedTextField(
+                    AccountDialogTextField(
                         value = code,
                         onValueChange = { code = it },
-                        label = { Text(stringResource(R.string.settings_detail_confirmation_code)) },
-                        singleLine = true,
+                        label = stringResource(R.string.settings_detail_confirmation_code),
                         enabled = !uiState.deletePending,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth(),
                     )
                     TextButton(
                         onClick = onSendCode,
@@ -200,16 +195,11 @@ fun DeleteAccountDialog(
                         Text(stringResource(R.string.settings_detail_resend_code))
                     }
                 }
-                OutlinedTextField(
+                AccountDialogTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text(stringResource(R.string.settings_detail_account_password)) },
-                    visualTransformation =
-                        if (passwordVisible) {
-                            VisualTransformation.None
-                        } else {
-                            PasswordVisualTransformation()
-                        },
+                    label = stringResource(R.string.settings_detail_account_password),
+                    enabled = !uiState.deletePending,
                     isError = showPasswordTooShort,
                     supportingText =
                         if (showPasswordTooShort) {
@@ -242,10 +232,12 @@ fun DeleteAccountDialog(
                             )
                         }
                     },
-                    singleLine = true,
-                    enabled = !uiState.deletePending,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation =
+                        if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
                 )
                 Text(
                     text = stringResource(R.string.settings_detail_encrypted_chat_erased_first_note),
