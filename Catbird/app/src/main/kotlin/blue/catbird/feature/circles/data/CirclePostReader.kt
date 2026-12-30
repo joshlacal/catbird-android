@@ -10,17 +10,14 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import java.util.Base64
+import kotlin.coroutines.CoroutineContext
 
 private const val EPOCH_PROBE_WAVE_SIZE = 8
 private const val MAX_EPOCH_LOOKBACK = 64L
@@ -58,9 +55,8 @@ internal class CirclePostReader(
 ) : AutoCloseable {
     private val native = mls.activeCircleClient(session.did)
     private val scopeJob = SupervisorJob()
-    private val keyMutex = Mutex()
+    private val lookupLock = Any()
     private val keyJobs = mutableMapOf<Triple<String, String, Long>, Deferred<ByteArray?>>()
-    private val epochMutex = Mutex()
     private val epochJobs = mutableMapOf<Pair<String, String>, Deferred<String>>()
     private val keysLock = Any()
     private val openedKeys = mutableListOf<ByteArray>()
@@ -107,27 +103,9 @@ internal class CirclePostReader(
         version: Long,
     ): ByteArray {
         val index = Triple(circle.space.value, circle.circleId, version)
-        val dispatcherContext = currentCoroutineContext().minusKey(Job)
-        val deferred =
-            keyMutex.withLock {
-                keyJobs.getOrPut(index) {
-                    CoroutineScope(scopeJob + dispatcherContext).async(start = CoroutineStart.LAZY) {
-                        fetchAndOpenKey(circle, version)
-                    }
-                }
-            }
-        val result = runCatching { deferred.await() }
-        if (result.isFailure) {
-            withContext(NonCancellable) {
-                keyMutex.withLock {
-                    if (keyJobs[index] === deferred) {
-                        keyJobs.remove(index)
-                    }
-                }
-            }
-            throw result.exceptionOrNull()!!
-        }
-        return result.getOrNull() ?: throw CircleMissingKey()
+        return getOrStartLookup(keyJobs, index) {
+            fetchAndOpenKey(circle, version)
+        } ?: throw CircleMissingKey()
     }
 
     private suspend fun fetchAndOpenKey(
@@ -168,31 +146,66 @@ internal class CirclePostReader(
         expected: ByteArray,
     ): String {
         val epochIndex = author to Base64.getEncoder().encodeToString(expected)
+        return getOrStartLookup(epochJobs, epochIndex) {
+            val pds = transport.authorPds(author)
+            findAuthorEpoch(expected) { rkey ->
+                activeClient()
+                transport.mailboxRecord(author, pds, rkey)
+            }
+        }
+    }
+
+    private suspend fun <K, V> getOrStartLookup(
+        jobs: MutableMap<K, Deferred<V>>,
+        key: K,
+        block: suspend () -> V,
+    ): V {
         val dispatcherContext = currentCoroutineContext().minusKey(Job)
         val deferred =
-            epochMutex.withLock {
-                epochJobs.getOrPut(epochIndex) {
-                    CoroutineScope(scopeJob + dispatcherContext).async(start = CoroutineStart.LAZY) {
-                        val pds = transport.authorPds(author)
-                        findAuthorEpoch(expected) { rkey ->
-                            activeClient()
-                            transport.mailboxRecord(author, pds, rkey)
-                        }
+            synchronized(lookupLock) {
+                if (closed) throw CancellationException("CirclePostReader is closed.")
+                jobs[key] ?: startLookupLocked(jobs, key, dispatcherContext, block)
+            }
+        return deferred.await()
+    }
+
+    private fun <K, V> startLookupLocked(
+        jobs: MutableMap<K, Deferred<V>>,
+        key: K,
+        dispatcherContext: CoroutineContext,
+        block: suspend () -> V,
+    ): Deferred<V> {
+        lateinit var created: Deferred<V>
+        created =
+            CoroutineScope(scopeJob + dispatcherContext).async(start = CoroutineStart.LAZY) {
+                var succeeded = false
+                try {
+                    block().also { succeeded = true }
+                } finally {
+                    if (!succeeded) {
+                        removeLookup(jobs, key, created)
                     }
                 }
             }
-        val result = runCatching { deferred.await() }
-        if (result.isFailure) {
-            withContext(NonCancellable) {
-                epochMutex.withLock {
-                    if (epochJobs[epochIndex] === deferred) {
-                        epochJobs.remove(epochIndex)
-                    }
-                }
+        jobs[key] = created
+        created.invokeOnCompletion { cause ->
+            if (cause != null) {
+                removeLookup(jobs, key, created)
             }
-            throw result.exceptionOrNull()!!
         }
-        return result.getOrThrow()
+        return created
+    }
+
+    private fun <K, V> removeLookup(
+        jobs: MutableMap<K, Deferred<V>>,
+        key: K,
+        deferred: Deferred<V>,
+    ) {
+        synchronized(lookupLock) {
+            if (jobs[key] === deferred) {
+                jobs.remove(key)
+            }
+        }
     }
 
     override fun close() {
@@ -200,6 +213,10 @@ internal class CirclePostReader(
             closed = true
             openedKeys.forEach { it.fill(0) }
             openedKeys.clear()
+        }
+        synchronized(lookupLock) {
+            keyJobs.clear()
+            epochJobs.clear()
         }
         scopeJob.cancel()
     }

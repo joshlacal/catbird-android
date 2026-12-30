@@ -9,11 +9,14 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -340,5 +343,124 @@ class CircleConcurrencyAndCacheTest {
             assertTrue(outcome.isFailure)
             assertTrue(siblingCancelled.await())
             assertArrayEquals(ByteArray(32), openedKey)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun cancellingOneWaiterRetainsDeduplicationForActiveAndLaterCallers() =
+        runTest {
+            val transport = mockk<CircleReadTransport>()
+            val native = mockk<CatbirdMlsClient>()
+            every { mls.activeCircleClient(owner) } returns native
+            val envelope = fixture("rust_circle_post_record")
+            val wrapped = fixture("rust_circle_key_record")
+            val payload = fixture("swift_circle_post_payload")
+            val epoch = CircleRawJson.parse(fixture("rust_author_mailbox_keys").encodeToByteArray())
+            val pds = "https://author.example.com".toHttpUrl()
+            val (getKeysCalls, pdsCalls, mailboxCalls) = listOf(AtomicInteger(0), AtomicInteger(0), AtomicInteger(0))
+            val (keysStarted, releaseKeys) = CompletableDeferred<Unit>() to CompletableDeferred<Unit>()
+            val (epochStarted, releaseEpoch) = CompletableDeferred<Unit>() to CompletableDeferred<Unit>()
+            coEvery { transport.authorPds(owner) } coAnswers {
+                pdsCalls.incrementAndGet()
+                pds
+            }
+            coEvery { transport.mailboxRecord(owner, pds, "self") } coAnswers {
+                mailboxCalls.incrementAndGet()
+                epochStarted.complete(Unit)
+                releaseEpoch.await()
+                epoch
+            }
+            val openedKey = ByteArray(32) { 29 }
+            every { native.circleKeyOpen(wrapped, space, owner) } returns CircleKeyOpenResult(openedKey, circleId, 3uL)
+            every { native.circlePostOpen(any()) } returns payload
+            val session =
+                CircleBoundSession(owner, {}) { _, _ ->
+                    getKeysCalls.incrementAndGet()
+                    keysStarted.complete(Unit)
+                    releaseKeys.await()
+                    CircleHttpResult(200, """{"keys":[{"keyVersion":3,"record":$wrapped}]}""".encodeToByteArray())
+                }
+            val circle = CircleSummary(CircleRawJson.parse(summary.encodeToByteArray()))
+            val postView: (String) -> CircleRawJson = { tid ->
+                CircleRawJson.parse(
+                    """{"uri":"at://$owner/blue.catbird.circle.post/$tid","author":{"did":"$owner"},"record":$envelope}"""
+                        .encodeToByteArray(),
+                )
+            }
+            CirclePostReader(session, transport, mls).use { reader ->
+                val waiter1 = async { reader.open(postView("3l7post2222aa"), circle) }
+                val waiter2 = async { reader.open(postView("3l7post2222ab"), circle) }
+                keysStarted.await()
+                epochStarted.await()
+                waiter1.cancelAndJoin()
+                val waiter3 = async { reader.open(postView("3l7post2222ac"), circle) }
+                runCurrent()
+                assertEquals(listOf(1, 1, 1), listOf(getKeysCalls.get(), pdsCalls.get(), mailboxCalls.get()))
+                releaseKeys.complete(Unit)
+                releaseEpoch.complete(Unit)
+                assertEquals(payload, waiter2.await().raw())
+                assertEquals(payload, waiter3.await().raw())
+                assertEquals(listOf(1, 1, 1), listOf(getKeysCalls.get(), pdsCalls.get(), mailboxCalls.get()))
+            }
+            assertArrayEquals(ByteArray(32), openedKey)
+        }
+
+    @Test
+    fun sharedLookupFailureEvictsForRetryAndCloseCancelsInFlightWork() =
+        runTest {
+            val transport = mockk<CircleReadTransport>()
+            val native = mockk<CatbirdMlsClient>()
+            every { mls.activeCircleClient(owner) } returns native
+            val wrapped = fixture("rust_circle_key_record")
+            val payload = fixture("swift_circle_post_payload")
+            val epoch = CircleRawJson.parse(fixture("rust_author_mailbox_keys").encodeToByteArray())
+            val pds = "https://author.example.com".toHttpUrl()
+            val (getKeysCalls, mailboxCalls, closeKeysCalls) = listOf(AtomicInteger(0), AtomicInteger(0), AtomicInteger(0))
+            val openedKey = ByteArray(32) { 31 }
+            every { native.circleKeyOpen(wrapped, space, owner) } returns CircleKeyOpenResult(openedKey, circleId, 3uL)
+            every { native.circlePostOpen(any()) } returns payload
+            coEvery { transport.authorPds(owner) } returns pds
+            coEvery { transport.mailboxRecord(owner, pds, "self") } coAnswers {
+                if (mailboxCalls.incrementAndGet() == 1) error("transient epoch failure") else epoch
+            }
+            val retrySession =
+                CircleBoundSession(owner, {}) { _, _ ->
+                    if (getKeysCalls.incrementAndGet() == 1) error("transient key failure")
+                    CircleHttpResult(200, """{"keys":[{"keyVersion":3,"record":$wrapped}]}""".encodeToByteArray())
+                }
+            val circle = CircleSummary(CircleRawJson.parse(summary.encodeToByteArray()))
+            val rawView =
+                """{"uri":"at://$owner/blue.catbird.circle.post/3l7post2222aa","author":{"did":"$owner"},""" +
+                    """"record":${fixture("rust_circle_post_record")}}"""
+            val view = CircleRawJson.parse(rawView.encodeToByteArray())
+            CirclePostReader(retrySession, transport, mls).use { reader ->
+                assertTrue(runCatching { reader.open(view, circle) }.isFailure)
+                assertEquals(payload, reader.open(view, circle).raw())
+                assertEquals(listOf(2, 2), listOf(getKeysCalls.get(), mailboxCalls.get()))
+            }
+            assertArrayEquals(ByteArray(32), openedKey)
+
+            val (keysStarted, epochStarted) = CompletableDeferred<Unit>() to CompletableDeferred<Unit>()
+            val (keyCancelled, epochCancelled) = CompletableDeferred<Boolean>() to CompletableDeferred<Boolean>()
+            coEvery { transport.mailboxRecord(owner, pds, "self") } coAnswers {
+                epochStarted.complete(Unit)
+                runCatching { delay(10_000) }.onFailure { epochCancelled.complete(true) }.getOrThrow()
+                epoch
+            }
+            val blockingSession =
+                CircleBoundSession(owner, {}) { _, _ ->
+                    closeKeysCalls.incrementAndGet()
+                    keysStarted.complete(Unit)
+                    runCatching { delay(10_000) }.onFailure { keyCancelled.complete(true) }.getOrThrow()
+                    CircleHttpResult(200, """{"keys":[]}""".encodeToByteArray())
+                }
+            val reader = CirclePostReader(blockingSession, transport, mls)
+            val waiter = async { reader.open(view, circle) }
+            keysStarted.await()
+            epochStarted.await()
+            reader.close()
+            assertTrue(keyCancelled.await() && epochCancelled.await())
+            assertTrue(runCatching { waiter.await() }.isFailure && runCatching { reader.open(view, circle) }.isFailure)
+            assertEquals(1, closeKeysCalls.get())
         }
 }
