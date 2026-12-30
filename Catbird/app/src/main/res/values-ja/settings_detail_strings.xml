@@ -256,10 +256,17 @@
     <string name="settings_detail_deleting_your_account_will_permanently_erase">アカウントを削除すると、まず暗号化チャット履歴、デバイス鍵、暗号化されたメッセージバックアップが完全に消去され、続いて Bluesky のプロフィール・投稿・アカウントデータが削除されます。この操作は取り消せません。</string>
     <string name="settings_detail_enter_the_verification_code_sent_to">メールに送信された確認コードとアカウントのパスワードを入力してください:</string>
     <string name="settings_detail_confirmation_code">確認コード</string>
+    <string name="settings_detail_resend_code">コードを再送信</string>
     <string name="settings_detail_account_password">アカウントのパスワード</string>
+    <string name="settings_detail_password_min_length_error">パスワードは8文字以上である必要があります。</string>
+    <string name="settings_detail_show_password">パスワードを表示</string>
+    <string name="settings_detail_hide_password">パスワードを隠す</string>
+    <string name="settings_detail_encrypted_chat_erased_first_note">確認コードとパスワードをよく確認してください。Bluesky アカウントを削除する前に、暗号化チャットデータが消去されます。</string>
     <string name="settings_detail_all_encrypted_mls_chat_data_device">すべての暗号化チャットデータ、デバイス鍵、暗号化バックアップ、およびアカウントデータが完全に消去されます。</string>
     <string name="settings_detail_permanently_delete">完全に削除</string>
     <string name="settings_detail_deactivate_instead">代わりに無効化する</string>
+    <string name="settings_detail_local_wipe_warning_title">ローカルデータの消去が不完全です</string>
+    <string name="settings_detail_continue_to_sign_out">サインアウトを続行</string>
     <string name="settings_detail_verify_email">メールを確認</string>
     <string name="settings_detail_sending_verification_code">確認コードを送信中…</string>
     <string name="settings_detail_verification_code">確認コード</string>

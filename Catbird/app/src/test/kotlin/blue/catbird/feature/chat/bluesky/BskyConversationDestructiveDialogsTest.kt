@@ -20,7 +20,6 @@ import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
-import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.BlueskyConvo
@@ -64,7 +63,6 @@ class BskyConversationDestructiveDialogsTest {
 
     private lateinit var fakeRepository: FakeBlueskyConversationRepository
     private lateinit var spyRepository: RecordingDestructiveRepo
-    private lateinit var moderationRepository: ModerationRepository
     private lateinit var profileRepository: ProfileRepository
     private lateinit var postLookupRepository: PostLookupRepository
     private lateinit var sessionManager: SessionManager
@@ -77,7 +75,6 @@ class BskyConversationDestructiveDialogsTest {
         Dispatchers.setMain(testDispatcher)
         fakeRepository = FakeBlueskyConversationRepository()
         spyRepository = RecordingDestructiveRepo(fakeRepository)
-        moderationRepository = mockk(relaxed = true)
         profileRepository = mockk(relaxed = true)
         postLookupRepository = mockk(relaxed = true)
         sessionManager = mockk(relaxed = true)
@@ -122,7 +119,6 @@ class BskyConversationDestructiveDialogsTest {
         val vm =
             BskyConversationViewModel(
                 repository = spyRepository,
-                moderationRepository = moderationRepository,
                 profileRepository = profileRepository,
                 postLookupRepository = postLookupRepository,
                 chatEventBus = ChatEventBus(spyRepository, sessionManager, uiBusScope, Dispatchers.Unconfined),

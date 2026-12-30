@@ -12,7 +12,6 @@ import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.chat.TypingIndicatorManager
 import blue.catbird.data.chat.TypingIndicatorState
 import blue.catbird.data.repository.BlueskyConversationRepository
-import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.repository.SearchRepository
@@ -74,7 +73,6 @@ class BskyConversationViewModel
     @Inject
     constructor(
         private val repository: BlueskyConversationRepository,
-        private val moderationRepository: ModerationRepository,
         private val profileRepository: ProfileRepository,
         private val postLookupRepository: PostLookupRepository,
         private val chatEventBus: ChatEventBus,
@@ -617,70 +615,50 @@ class BskyConversationViewModel
             }
         }
 
-        fun reportMessage(
-            messageId: String,
-            reasonType: String,
-            details: String?,
-        ) {
-            val msg = _uiState.value.messages.firstOrNull { it.id == messageId } ?: return
+        fun blockReportedSender(reportedSenderDid: String?) {
+            val targetDid =
+                resolveBlockableReportedPartnerDid(
+                    reportedSenderDid = reportedSenderDid,
+                    myDid = myDid,
+                    uiState = _uiState.value,
+                ) ?: return
+
             viewModelScope.launch {
-                moderationRepository
-                    .createReport(
-                        reasonType = reasonType,
-                        subject =
-                            ReportSubject.ChatMessage(
-                                did = msg.senderDid,
-                                convoId = convoId,
-                                messageId = messageId,
-                            ),
-                        reason = details,
-                    ).fold(
-                        onSuccess = {
-                            _uiState.update { it.copy(snackbarMessage = "Report submitted") }
-                        },
-                        onFailure = { err ->
-                            Timber.e(err, "Failed to report message $messageId")
-                            _uiState.update { it.copy(error = "Failed to submit report") }
-                        },
-                    )
+                profileRepository.blockUser(targetDid).fold(
+                    onSuccess = { uri ->
+                        _uiState.update {
+                            it.copy(
+                                blockedByMe = true,
+                                blockUri = uri,
+                                snackbarMessage = "Account blocked",
+                            )
+                        }
+                    },
+                    onFailure = { err ->
+                        Timber.e(err, "Failed to block user $targetDid")
+                        _uiState.update {
+                            it.copy(
+                                error = "Failed to block user",
+                                snackbarMessage = "Failed to block user",
+                            )
+                        }
+                    },
+                )
             }
         }
 
-        fun reportConversation(
-            reasonType: String,
-            details: String?,
-        ) {
-            val lastOtherMessage = _uiState.value.messages.lastOrNull { !it.isFromMe && !it.isDeleted }
-            val otherDid = _uiState.value.otherMemberDid ?: return
+        fun resolveConversationReportTarget(): ConversationReportTarget =
+            resolveConversationReportTarget(
+                convoId = convoId,
+                myDid = myDid,
+                messages = _uiState.value.messages,
+                isGroup = _uiState.value.isGroup,
+                otherMemberDid = _uiState.value.otherMemberDid,
+                members = _uiState.value.members,
+            )
 
-            val subject =
-                if (lastOtherMessage != null) {
-                    ReportSubject.ChatMessage(
-                        did = lastOtherMessage.senderDid,
-                        convoId = convoId,
-                        messageId = lastOtherMessage.id,
-                    )
-                } else {
-                    ReportSubject.Account(did = otherDid)
-                }
-
-            viewModelScope.launch {
-                moderationRepository
-                    .createReport(
-                        reasonType = reasonType,
-                        subject = subject,
-                        reason = details,
-                    ).fold(
-                        onSuccess = {
-                            _uiState.update { it.copy(snackbarMessage = "Report submitted") }
-                        },
-                        onFailure = { err ->
-                            Timber.e(err, "Failed to report conversation")
-                            _uiState.update { it.copy(error = "Failed to submit report") }
-                        },
-                    )
-            }
-        }
+        fun resolveConversationReportSubject(): ReportSubject.ConvoMessage? =
+            (resolveConversationReportTarget() as? ConversationReportTarget.Resolved)?.subject
 
         fun toggleMute() {
             val currentMuted = _uiState.value.isMuted
@@ -740,6 +718,10 @@ class BskyConversationViewModel
             _uiState.update { it.copy(snackbarMessage = null) }
         }
 
+        fun clearError() {
+            _uiState.update { it.copy(error = null) }
+        }
+
         override fun onCleared() {
             super.onCleared()
             clearMentionSuggestions()
@@ -763,6 +745,126 @@ internal class BlueskyMessageText(
         const val MAX_GRAPHEMES = 1000
         const val MAX_BYTES = 10_000
     }
+}
+
+sealed interface ConversationReportTarget {
+    data class Resolved(
+        val subject: ReportSubject.ConvoMessage,
+    ) : ConversationReportTarget
+
+    data object SelectMessage : ConversationReportTarget
+
+    data object NoTarget : ConversationReportTarget
+}
+
+internal fun resolveConversationReportTarget(
+    convoId: String,
+    myDid: String,
+    messages: List<BlueskyMessage>,
+    isGroup: Boolean,
+    otherMemberDid: String?,
+    members: List<BlueskyProfile>,
+): ConversationReportTarget {
+    val nonSelfMemberDids = extractNonSelfMemberDids(members, myDid)
+    val reportableMessages = messages.filter { msg -> isReportableOtherMessage(msg, myDid) }
+    val confirmedPartnerDid = resolveConfirmedOneToOnePartner(isGroup, nonSelfMemberDids, otherMemberDid)
+    val hasDisagreeingSender =
+        confirmedPartnerDid != null && reportableMessages.any { it.senderDid != confirmedPartnerDid }
+
+    return when {
+        convoId.isBlank() -> ConversationReportTarget.NoTarget
+        isGroup || nonSelfMemberDids.size > 1 || hasDisagreeingSender -> ConversationReportTarget.SelectMessage
+        confirmedPartnerDid == null ->
+            if (reportableMessages.isNotEmpty() || nonSelfMemberDids.isNotEmpty()) {
+                ConversationReportTarget.SelectMessage
+            } else {
+                ConversationReportTarget.NoTarget
+            }
+        else ->
+            ConversationReportTarget.Resolved(
+                ReportSubject.ConvoMessage(
+                    convoId = convoId,
+                    messageId = reportableMessages.lastOrNull()?.id.orEmpty(),
+                    senderDid = confirmedPartnerDid,
+                ),
+            )
+    }
+}
+
+internal fun resolveBlockableReportedPartnerDid(
+    reportedSenderDid: String?,
+    myDid: String,
+    uiState: BskyConversationUiState,
+): String? {
+    val normalizedSenderDid = reportedSenderDid?.takeIf { it.isNotBlank() }
+    val isAlreadyBlocked = uiState.blockedByMe || !uiState.blockUri.isNullOrBlank()
+    return if (normalizedSenderDid == null || isAlreadyBlocked) {
+        null
+    } else {
+        val nonSelfMemberDids = extractNonSelfMemberDids(uiState.members, myDid)
+        val confirmedPartnerDid =
+            resolveConfirmedOneToOnePartner(
+                isGroup = uiState.isGroup,
+                nonSelfMemberDids = nonSelfMemberDids,
+                otherMemberDid = uiState.otherMemberDid,
+            )
+        confirmedPartnerDid?.takeIf { it == normalizedSenderDid }
+    }
+}
+
+private fun extractNonSelfMemberDids(
+    members: List<BlueskyProfile>,
+    myDid: String,
+): List<String> =
+    members
+        .asSequence()
+        .map { it.did }
+        .filter { it.isNotBlank() && it != myDid }
+        .distinct()
+        .toList()
+
+internal fun resolveConversationReportSubject(
+    convoId: String,
+    myDid: String,
+    messages: List<BlueskyMessage>,
+    isGroup: Boolean,
+    otherMemberDid: String?,
+    members: List<BlueskyProfile>,
+): ReportSubject.ConvoMessage? =
+    (
+        resolveConversationReportTarget(
+            convoId = convoId,
+            myDid = myDid,
+            messages = messages,
+            isGroup = isGroup,
+            otherMemberDid = otherMemberDid,
+            members = members,
+        ) as? ConversationReportTarget.Resolved
+    )?.subject
+
+private fun resolveConfirmedOneToOnePartner(
+    isGroup: Boolean,
+    nonSelfMemberDids: List<String>,
+    otherMemberDid: String?,
+): String? {
+    val rosterPartnerDid = nonSelfMemberDids.singleOrNull()
+    val normalizedOtherDid = otherMemberDid?.takeIf { it.isNotBlank() }
+    val partnerMatchesRoster = normalizedOtherDid == null || normalizedOtherDid == rosterPartnerDid
+    return if (!isGroup && rosterPartnerDid != null && partnerMatchesRoster) {
+        rosterPartnerDid
+    } else {
+        null
+    }
+}
+
+private fun isReportableOtherMessage(
+    msg: BlueskyMessage,
+    myDid: String,
+): Boolean {
+    val isFromOther = !msg.isFromMe && msg.senderDid != myDid
+    val isDelivered = !msg.isDeleted && !msg.isPending
+    val hasIds = msg.id.isNotBlank() && msg.senderDid.isNotBlank()
+    return isFromOther && isDelivered && hasIds
 }
 
 private const val KEY_DRAFT_TEXT_TOP = "draft_text"

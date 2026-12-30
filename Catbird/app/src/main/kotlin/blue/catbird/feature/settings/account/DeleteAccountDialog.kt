@@ -1,19 +1,37 @@
 package blue.catbird.feature.settings.account
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import blue.catbird.R
+import blue.catbird.data.auth.AuthRepository
 
 @Composable
 fun DeleteAccountDialog(
@@ -23,14 +41,43 @@ fun DeleteAccountDialog(
     onAdvanceToConfirm: (code: String, password: String) -> Unit,
     onConfirmDelete: (code: String, password: String) -> Unit,
     onSwitchToDeactivate: () -> Unit,
+    onAcknowledgeLocalWipeWarning: () -> Unit = {},
 ) {
     var code by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
+    var passwordVisible by remember(uiState.deleteStep) { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { passwordVisible = false }
+
+    val isWarningStep = uiState.deleteStep == DeleteStep.LOCAL_WIPE_WARNING
+    val canDismiss = !uiState.deletePending && !isWarningStep
+    val showPasswordTooShort = password.isNotEmpty() && password.length < 8
 
     AccountSettingsAlertDialog(
-        title = stringResource(R.string.settings_detail_delete_account_2),
-        onDismissRequest = onDismiss,
-        errorMessage = uiState.error,
+        title =
+            if (isWarningStep) {
+                stringResource(R.string.settings_detail_local_wipe_warning_title)
+            } else {
+                stringResource(R.string.settings_detail_delete_account_2)
+            },
+        onDismissRequest = { if (canDismiss) onDismiss() },
+        errorMessage = if (isWarningStep) null else uiState.error,
+        icon =
+            if (isWarningStep) {
+                {
+                    Icon(
+                        imageVector = Icons.Filled.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+            } else {
+                null
+            },
+        properties =
+            DialogProperties(
+                dismissOnBackPress = canDismiss,
+                dismissOnClickOutside = canDismiss,
+            ),
         confirmButton = {
             when (uiState.deleteStep) {
                 DeleteStep.SEND_CODE -> {
@@ -70,37 +117,53 @@ fun DeleteAccountDialog(
                         Text(stringResource(R.string.settings_detail_permanently_delete))
                     }
                 }
-            }
-        },
-        dismissButton = {
-            when (uiState.deleteStep) {
-                DeleteStep.SEND_CODE -> {
-                    Row {
-                        TextButton(
-                            onClick = onSwitchToDeactivate,
-                            shape = CircleShape,
-                        ) {
-                            Text(stringResource(R.string.settings_detail_deactivate_instead))
-                        }
-                        TextButton(
-                            onClick = onDismiss,
-                            shape = CircleShape,
-                        ) {
-                            Text(stringResource(R.string.common_cancel))
-                        }
-                    }
-                }
-                DeleteStep.VERIFY_CODE, DeleteStep.CONFIRM -> {
-                    TextButton(
-                        onClick = onDismiss,
-                        enabled = !uiState.deletePending,
+                DeleteStep.LOCAL_WIPE_WARNING -> {
+                    Button(
+                        onClick = onAcknowledgeLocalWipeWarning,
                         shape = CircleShape,
                     ) {
-                        Text(stringResource(R.string.common_cancel))
+                        Text(stringResource(R.string.settings_detail_continue_to_sign_out))
                     }
                 }
             }
         },
+        dismissButton =
+            if (isWarningStep) {
+                null
+            } else {
+                {
+                    when (uiState.deleteStep) {
+                        DeleteStep.SEND_CODE -> {
+                            Row {
+                                TextButton(
+                                    onClick = onSwitchToDeactivate,
+                                    enabled = !uiState.deletePending,
+                                    shape = CircleShape,
+                                ) {
+                                    Text(stringResource(R.string.settings_detail_deactivate_instead))
+                                }
+                                TextButton(
+                                    onClick = onDismiss,
+                                    enabled = !uiState.deletePending,
+                                    shape = CircleShape,
+                                ) {
+                                    Text(stringResource(R.string.common_cancel))
+                                }
+                            }
+                        }
+                        DeleteStep.VERIFY_CODE, DeleteStep.CONFIRM -> {
+                            TextButton(
+                                onClick = onDismiss,
+                                enabled = !uiState.deletePending,
+                                shape = CircleShape,
+                            ) {
+                                Text(stringResource(R.string.common_cancel))
+                            }
+                        }
+                        DeleteStep.LOCAL_WIPE_WARNING -> Unit
+                    }
+                }
+            },
     ) {
         when (uiState.deleteStep) {
             DeleteStep.SEND_CODE -> {
@@ -118,14 +181,72 @@ fun DeleteAccountDialog(
             }
             DeleteStep.VERIFY_CODE -> {
                 Text(stringResource(R.string.settings_detail_enter_the_verification_code_sent_to))
-                AccountCodeAndPasswordFields(
-                    code = code,
-                    onCodeChange = { code = it },
-                    codeLabel = stringResource(R.string.settings_detail_confirmation_code),
-                    password = password,
-                    onPasswordChange = { password = it },
-                    passwordLabel = stringResource(R.string.settings_detail_account_password),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    AccountDialogTextField(
+                        value = code,
+                        onValueChange = { code = it },
+                        label = stringResource(R.string.settings_detail_confirmation_code),
+                        enabled = !uiState.deletePending,
+                    )
+                    TextButton(
+                        onClick = onSendCode,
+                        enabled = !uiState.deletePending,
+                        shape = CircleShape,
+                    ) {
+                        Text(stringResource(R.string.settings_detail_resend_code))
+                    }
+                }
+                AccountDialogTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = stringResource(R.string.settings_detail_account_password),
                     enabled = !uiState.deletePending,
+                    isError = showPasswordTooShort,
+                    supportingText =
+                        if (showPasswordTooShort) {
+                            {
+                                Text(stringResource(R.string.settings_detail_password_min_length_error))
+                            }
+                        } else {
+                            null
+                        },
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { passwordVisible = !passwordVisible },
+                            enabled = !uiState.deletePending,
+                        ) {
+                            Icon(
+                                imageVector =
+                                    if (passwordVisible) {
+                                        Icons.Filled.Visibility
+                                    } else {
+                                        Icons.Filled.VisibilityOff
+                                    },
+                                contentDescription =
+                                    stringResource(
+                                        if (passwordVisible) {
+                                            R.string.settings_detail_hide_password
+                                        } else {
+                                            R.string.settings_detail_show_password
+                                        },
+                                    ),
+                            )
+                        }
+                    },
+                    visualTransformation =
+                        if (passwordVisible) {
+                            VisualTransformation.None
+                        } else {
+                            PasswordVisualTransformation()
+                        },
+                )
+                Text(
+                    text = stringResource(R.string.settings_detail_encrypted_chat_erased_first_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             DeleteStep.CONFIRM -> {
@@ -139,6 +260,12 @@ fun DeleteAccountDialog(
                 )
                 Text(
                     stringResource(R.string.settings_detail_all_encrypted_mls_chat_data_device),
+                )
+            }
+            DeleteStep.LOCAL_WIPE_WARNING -> {
+                Text(
+                    text = uiState.localWipeWarning ?: AuthRepository.LOCAL_WIPE_INCOMPLETE_MESSAGE,
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         }

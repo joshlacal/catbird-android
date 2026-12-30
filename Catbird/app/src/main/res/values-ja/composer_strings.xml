@@ -72,4 +72,7 @@
     <string name="composer_saving">保存中…</string>
     <string name="composer_save_and_switch">保存して切り替え</string>
     <string name="composer_discard_and_switch">破棄して切り替え</string>
+    <string name="composer_paste_images_blocked_video">画像を貼り付ける前に動画を削除してください</string>
+    <string name="composer_paste_images_blocked_gif">画像を貼り付ける前に GIF を削除してください</string>
+    <string name="composer_paste_images_blocked_sticker">画像を貼り付ける前にスタンプを削除してください</string>
 </resources>

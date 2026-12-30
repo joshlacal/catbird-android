@@ -135,39 +135,51 @@ class AccountRepository @Inject constructor(
         )
     }
 
-    suspend fun requestAccountDelete(): AccountResult<Unit> = runAccountCall {
-        client.com.atproto.server.requestAccountDelete()
-    }
+    /** The server emails the account that authorizes this request. Keep it bound to the dialog. */
+    suspend fun requestAccountDelete(did: String): AccountResult<Unit> =
+        runAccountCall {
+            client.sendAs(did) {
+                client.com.atproto.server
+                    .requestAccountDelete()
+            }
+        }
 
-    suspend fun deleteAccount(did: String, password: String, token: String): AccountResult<Unit> = runAccountCall {
-        client.com.atproto.server.deleteAccount(
-            ComAtprotoServerDeleteAccountInput(
-                did = DID.parse(did.trim()),
-                password = password,
-                token = token.trim(),
+    suspend fun deleteAccount(
+        did: String,
+        password: String,
+        token: String,
+    ): AccountResult<Unit> =
+        runAccountCall {
+            client.com.atproto.server.deleteAccount(
+                ComAtprotoServerDeleteAccountInput(
+                    did = DID.parse(did.trim()),
+                    password = password,
+                    token = token.trim(),
+                ),
             )
-        )
-    }
+        }
 
     /**
      * Deactivates [did]. The request names nobody in its body: the server deactivates whichever
      * account the request is authorised as. It is therefore sent as [did] ([sendAs]) and never
      * as "whoever the shared client is right now".
      */
-    suspend fun deactivateAccount(did: String): AccountResult<Unit> = runAccountCall {
-        client.sendAs(did) {
-            client.com.atproto.server.deactivateAccount(
-                ComAtprotoServerDeactivateAccountInput()
-            )
+    suspend fun deactivateAccount(did: String): AccountResult<Unit> =
+        runAccountCall {
+            client.sendAs(did) {
+                client.com.atproto.server.deactivateAccount(
+                    ComAtprotoServerDeactivateAccountInput(),
+                )
+            }
         }
-    }
 
     suspend fun downloadRepoCar(did: String): AccountResult<ByteArray> {
-        val result = runAccountCall {
-            client.com.atproto.sync.getRepo(
-                ComAtprotoSyncGetRepoParameters(did = DID.parse(did.trim()))
-            )
-        }
+        val result =
+            runAccountCall {
+                client.com.atproto.sync.getRepo(
+                    ComAtprotoSyncGetRepoParameters(did = DID.parse(did.trim())),
+                )
+            }
         return when (result) {
             is AccountResult.Success -> AccountResult.Success(result.value.data)
             is AccountResult.Failure -> result

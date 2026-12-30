@@ -122,7 +122,6 @@ class ChatComposerRecompositionTest {
         val vm =
             BskyConversationViewModel(
                 repository = repo,
-                moderationRepository = mockk(relaxed = true),
                 profileRepository = profileRepository,
                 postLookupRepository = mockk<PostLookupRepository>(relaxed = true),
                 chatEventBus = ChatEventBus(repo, sessionManager, busScope, Dispatchers.Unconfined),
