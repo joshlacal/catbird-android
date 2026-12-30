@@ -116,35 +116,91 @@ class BiometricAuthManagerTest {
     }
 
     @Test
-    fun testRemovedDeviceCredentials_PausesAppLockOnForegroundEntireApp() {
+    fun testMissingEnrollment_PreservesLockSettingAcrossRestartAndLaterEnrollment_EntireApp() {
+        settingsRepository.isAppLockEnabled = true
+        settingsRepository.lockScope = LockScope.ENTIRE_APP
+        val frameworkBiometricManager =
+            context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+        val shadowBiometricManager = Shadow.extract<ShadowBiometricManager>(frameworkBiometricManager)
+        shadowBiometricManager.setCanAuthenticate(false)
+
+        // 1. Missing enrollment: protected content remains covered and saved setting is preserved
+        authManager.onAppForegrounded(timestamp = 100_000L)
+        assertTrue("Protected app content must stay covered when credentials are missing", authManager.isAppLocked.value)
+        assertTrue("Saved App Lock setting must survive missing enrollment", settingsRepository.isAppLockEnabled)
+        assertTrue(authManager.isCredentialEnrollmentMissing(authManager.biometricStatus.value))
+
+        // 2. Simulated app restart while enrollment is still missing
+        val restartedSettings = SettingsRepository(context)
+        val restartedAuthManager = BiometricAuthManager(context, restartedSettings)
+        assertTrue("Saved App Lock setting must survive process restart", restartedSettings.isAppLockEnabled)
+        restartedAuthManager.onAppForegrounded(timestamp = 200_000L)
+        assertTrue("Restarted app must keep protected content covered", restartedAuthManager.isAppLocked.value)
+        assertTrue(restartedSettings.isAppLockEnabled)
+
+        // 3. User enrolls device credential in settings and returns to Catbird
+        shadowBiometricManager.setCanAuthenticate(true)
+        restartedAuthManager.onAppForegrounded(timestamp = 210_000L)
+        assertEquals(BiometricStatus.Available, restartedAuthManager.biometricStatus.value)
+        assertTrue("Saved App Lock setting must survive later enrollment", restartedSettings.isAppLockEnabled)
+        assertTrue("Content must remain locked until user authenticates", restartedAuthManager.isAppLocked.value)
+
+        restartedAuthManager.unlockApp()
+        assertFalse(restartedAuthManager.isAppLocked.value)
+        assertTrue(restartedSettings.isAppLockEnabled)
+    }
+
+    @Test
+    fun testMissingEnrollment_PreservesLockSettingAcrossRestartAndLaterEnrollment_PrivateChatsOnly() {
+        settingsRepository.isAppLockEnabled = true
+        settingsRepository.lockScope = LockScope.PRIVATE_CHATS_ONLY
+        val frameworkBiometricManager =
+            context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
+        val shadowBiometricManager = Shadow.extract<ShadowBiometricManager>(frameworkBiometricManager)
+        shadowBiometricManager.setCanAuthenticate(false)
+
+        // 1. Missing enrollment: both encrypted chats and Bluesky DMs stay covered and setting is preserved
+        authManager.onAppForegrounded(timestamp = 100_000L)
+        assertFalse(authManager.isAppLocked.value)
+        assertTrue(authManager.isConversationLocked("convo_bsky_1", isMls = false))
+        assertTrue(authManager.isConversationLocked("convo_mls_1", isMls = true))
+        assertTrue("Saved App Lock setting must survive missing enrollment", settingsRepository.isAppLockEnabled)
+        assertTrue(authManager.isCredentialEnrollmentMissing(authManager.biometricStatus.value))
+
+        // 2. Simulated app restart while enrollment is still missing
+        val restartedSettings = SettingsRepository(context)
+        val restartedAuthManager = BiometricAuthManager(context, restartedSettings)
+        assertTrue("Saved App Lock setting must survive process restart", restartedSettings.isAppLockEnabled)
+        restartedAuthManager.onAppForegrounded(timestamp = 200_000L)
+        assertTrue(restartedAuthManager.isConversationLocked("convo_bsky_1", isMls = false))
+        assertTrue(restartedAuthManager.isConversationLocked("convo_mls_1", isMls = true))
+
+        // 3. User enrolls device credential in settings and returns to Catbird
+        shadowBiometricManager.setCanAuthenticate(true)
+        assertEquals(BiometricStatus.Available, restartedAuthManager.refreshBiometricStatus())
+        assertTrue("Saved App Lock setting must survive later enrollment", restartedSettings.isAppLockEnabled)
+        assertTrue(restartedAuthManager.isConversationLocked("convo_bsky_1", isMls = false))
+        assertTrue(restartedAuthManager.isConversationLocked("convo_mls_1", isMls = true))
+
+        restartedAuthManager.unlockChat()
+        assertFalse(restartedAuthManager.isConversationLocked("convo_bsky_1", isMls = false))
+        assertFalse(restartedAuthManager.isConversationLocked("convo_mls_1", isMls = true))
+        assertTrue(restartedSettings.isAppLockEnabled)
+    }
+
+    @Test
+    fun testLockApp_PreservesLockSettingWhenCredentialsUnavailable() {
         settingsRepository.isAppLockEnabled = true
         settingsRepository.lockScope = LockScope.ENTIRE_APP
         val frameworkBiometricManager =
             context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
         Shadow.extract<ShadowBiometricManager>(frameworkBiometricManager).setCanAuthenticate(false)
 
-        authManager.onAppForegrounded(timestamp = 100_000L)
+        authManager.lockApp()
 
-        assertFalse("App must not trap user behind overlay without credentials", authManager.isAppLocked.value)
-        assertFalse("App Lock should be paused when screen lock is removed", settingsRepository.isAppLockEnabled)
-        assertTrue("User should be notified that App Lock was paused", authManager.appLockPausedNotice.value)
-
-        authManager.consumeAppLockPausedNotice()
-        assertFalse(authManager.appLockPausedNotice.value)
-    }
-
-    @Test
-    fun testRemovedDeviceCredentials_PausesAppLockInPrivateChatsOnlyScope() {
-        settingsRepository.isAppLockEnabled = true
-        settingsRepository.lockScope = LockScope.PRIVATE_CHATS_ONLY
-        val frameworkBiometricManager =
-            context.getSystemService(android.hardware.biometrics.BiometricManager::class.java)
-        Shadow.extract<ShadowBiometricManager>(frameworkBiometricManager).setCanAuthenticate(false)
-
-        assertFalse(authManager.isConversationLocked("convo_bsky_1", isMls = false))
-        assertFalse(authManager.isConversationLocked("convo_mls_1", isMls = true))
-        assertFalse(settingsRepository.isAppLockEnabled)
-        assertTrue(authManager.appLockPausedNotice.value)
+        assertTrue(authManager.isAppLocked.value)
+        assertTrue(settingsRepository.isAppLockEnabled)
+        assertTrue(authManager.isCredentialEnrollmentMissing(authManager.biometricStatus.value))
     }
 
     @Test

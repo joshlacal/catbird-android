@@ -4,7 +4,10 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import blue.catbird.R
 import timber.log.Timber
@@ -14,9 +17,36 @@ data class AppLockErrorUi(
     val showDeviceSettingsAction: Boolean,
 )
 
-fun isMissingCredentialErrorCode(errorCode: Int): Boolean =
-    errorCode == BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL ||
-        errorCode == BiometricPrompt.ERROR_HW_NOT_PRESENT
+fun mapBiometricStatusToRecoveryError(
+    context: Context,
+    status: BiometricStatus,
+): AppLockErrorUi? =
+    when (status) {
+        BiometricStatus.Available -> null
+        BiometricStatus.NotEnrolled ->
+            AppLockErrorUi(
+                message = context.getString(R.string.misc_app_lock_credentials_not_enrolled),
+                showDeviceSettingsAction = true,
+            )
+
+        BiometricStatus.NoHardware ->
+            AppLockErrorUi(
+                message = context.getString(R.string.misc_app_lock_credentials_no_hardware),
+                showDeviceSettingsAction = true,
+            )
+
+        BiometricStatus.HardwareUnavailable ->
+            AppLockErrorUi(
+                message = context.getString(R.string.misc_biometric_hw_unavailable),
+                showDeviceSettingsAction = true,
+            )
+
+        BiometricStatus.SecurityUpdateRequired ->
+            AppLockErrorUi(
+                message = context.getString(R.string.misc_biometric_security_update_required),
+                showDeviceSettingsAction = true,
+            )
+    }
 
 fun mapBiometricAuthError(
     context: Context,
@@ -25,11 +55,21 @@ fun mapBiometricAuthError(
 ): AppLockErrorUi {
     val rawMessage = errString.toString().trim()
     return when (errorCode) {
-        BiometricPrompt.ERROR_HW_UNAVAILABLE,
-        BiometricPrompt.ERROR_HW_NOT_PRESENT,
         BiometricPrompt.ERROR_NO_BIOMETRICS,
         BiometricPrompt.ERROR_NO_DEVICE_CREDENTIAL,
         ->
+            AppLockErrorUi(
+                message = context.getString(R.string.misc_app_lock_credentials_not_enrolled),
+                showDeviceSettingsAction = true,
+            )
+
+        BiometricPrompt.ERROR_HW_NOT_PRESENT ->
+            AppLockErrorUi(
+                message = context.getString(R.string.misc_app_lock_credentials_no_hardware),
+                showDeviceSettingsAction = true,
+            )
+
+        BiometricPrompt.ERROR_HW_UNAVAILABLE ->
             AppLockErrorUi(
                 message = context.getString(R.string.misc_biometric_hw_unavailable),
                 showDeviceSettingsAction = true,
@@ -63,16 +103,27 @@ fun mapBiometricAuthError(
 
 fun openDeviceSecuritySettings(context: Context) {
     val flags = if (context is Activity) 0 else Intent.FLAG_ACTIVITY_NEW_TASK
-    val securityIntent = Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(flags)
-    try {
-        context.startActivity(securityIntent)
-    } catch (e: ActivityNotFoundException) {
-        Timber.w(e, "ACTION_SECURITY_SETTINGS unavailable; falling back to ACTION_SETTINGS")
-        val fallbackIntent = Intent(Settings.ACTION_SETTINGS).addFlags(flags)
+    val candidates =
+        buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                add(
+                    Intent(Settings.ACTION_BIOMETRIC_ENROLL)
+                        .putExtra(
+                            Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED,
+                            BIOMETRIC_STRONG or DEVICE_CREDENTIAL,
+                        ).addFlags(flags),
+                )
+            }
+            add(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(flags))
+            add(Intent(Settings.ACTION_SETTINGS).addFlags(flags))
+        }
+    for (intent in candidates) {
         try {
-            context.startActivity(fallbackIntent)
-        } catch (fallbackError: ActivityNotFoundException) {
-            Timber.e(fallbackError, "Unable to open device settings")
+            context.startActivity(intent)
+            return
+        } catch (e: ActivityNotFoundException) {
+            Timber.w(e, "Settings action %s unavailable; trying fallback", intent.action)
         }
     }
+    Timber.e("Unable to open device security settings")
 }

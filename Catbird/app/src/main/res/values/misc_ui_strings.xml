@@ -12,7 +12,8 @@
     <string name="misc_biometric_lockout">Too many failed attempts. Wait a moment and try again.</string>
     <string name="misc_biometric_lockout_permanent">Biometric unlock is locked. Use your device screen lock or check device security settings.</string>
     <string name="misc_biometric_security_update_required">A security update is required to use biometric unlock.</string>
-    <string name="misc_app_lock_paused_screen_lock_removed">App Lock was paused because your device screen lock was removed.</string>
+    <string name="misc_app_lock_credentials_not_enrolled">App Lock is still on, but no screen lock or biometric credential is set up on this device. Set up a PIN, pattern, password, or biometric in Device settings, then return here to unlock.</string>
+    <string name="misc_app_lock_credentials_no_hardware">App Lock is still on, but this device does not have biometric or screen lock hardware available. Check Device settings to set up a screen lock, then return here to unlock.</string>
     <string name="misc_did_you_test_predictive_back_in">Did you test predictive back in the lightbox yet?</string>
     <string name="misc_yep_smooth_scale_and_scrim_fade">Yep! Smooth scale and scrim fade, and honors Reduce Motion.</string>
     <string name="misc_sending_offline_retry_state">Sending offline retry state</string>

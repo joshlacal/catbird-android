@@ -9,7 +9,6 @@ import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
-import android.widget.Toast
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -56,8 +55,9 @@ import blue.catbird.navigation.Routes
 import blue.catbird.security.AppLockErrorUi
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricPromptHelper
-import blue.catbird.security.isMissingCredentialErrorCode
+import blue.catbird.security.BiometricStatus
 import blue.catbird.security.mapBiometricAuthError
+import blue.catbird.security.mapBiometricStatusToRecoveryError
 import blue.catbird.security.openDeviceSecuritySettings
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.ui.AccountScopedShell
@@ -316,19 +316,6 @@ class MainActivity : AppCompatActivity() {
             }
 
             val isAppLocked by biometricAuthManager.isAppLocked.collectAsStateWithLifecycle()
-            val appLockPausedNotice by biometricAuthManager.appLockPausedNotice.collectAsStateWithLifecycle()
-
-            LaunchedEffect(appLockPausedNotice) {
-                if (appLockPausedNotice) {
-                    Toast
-                        .makeText(
-                            this@MainActivity,
-                            getString(R.string.misc_app_lock_paused_screen_lock_removed),
-                            Toast.LENGTH_LONG,
-                        ).show()
-                    biometricAuthManager.consumeAppLockPausedNotice()
-                }
-            }
 
             CatbirdTheme(
                 darkTheme = darkTheme,
@@ -478,7 +465,13 @@ class MainActivity : AppCompatActivity() {
         isActivityResumed = true
         videoPipManager.onActivityResumed()
         if (biometricAuthManager.isAppLocked.value) {
-            triggerBiometricPrompt()
+            val status = biometricAuthManager.biometricStatus.value
+            if (status == BiometricStatus.Available) {
+                appLockError = null
+                triggerBiometricPrompt()
+            } else {
+                appLockError = mapBiometricStatusToRecoveryError(this, status)
+            }
         } else {
             tryExecutePendingDeepLink()
         }
@@ -497,9 +490,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun triggerBiometricPrompt() {
         if (isAuthenticatingAppLock) return
-        if (biometricAuthManager.recoverIfCredentialsUnavailable()) {
-            appLockError = null
-            tryExecutePendingDeepLink()
+        val status = biometricAuthManager.refreshBiometricStatus()
+        if (status != BiometricStatus.Available) {
+            appLockError = mapBiometricStatusToRecoveryError(this, status)
             return
         }
         isAuthenticatingAppLock = true
@@ -530,15 +523,8 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     is BiometricPromptHelper.AuthResult.Error -> {
-                        val recovered =
-                            isMissingCredentialErrorCode(result.errorCode) &&
-                                biometricAuthManager.recoverIfCredentialsUnavailable()
-                        if (recovered) {
-                            appLockError = null
-                            tryExecutePendingDeepLink()
-                        } else {
-                            appLockError = mapBiometricAuthError(this@MainActivity, result.errorCode, result.errString)
-                        }
+                        biometricAuthManager.refreshBiometricStatus()
+                        appLockError = mapBiometricAuthError(this@MainActivity, result.errorCode, result.errString)
                     }
                 }
             } finally {

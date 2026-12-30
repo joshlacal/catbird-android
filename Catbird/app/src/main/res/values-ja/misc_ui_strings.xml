@@ -12,7 +12,8 @@
     <string name="misc_biometric_lockout">試行回数が上限を超えました。しばらく待ってからもう一度お試しください。</string>
     <string name="misc_biometric_lockout_permanent">生体認証ロックが停止されています。画面ロックを使用するか、デバイスのセキュリティ設定を確認してください。</string>
     <string name="misc_biometric_security_update_required">生体認証ロックを使用するにはセキュリティアップデートが必要です。</string>
-    <string name="misc_app_lock_paused_screen_lock_removed">デバイスの画面ロックが解除されたため、アプリロックを一時停止しました。</string>
+    <string name="misc_app_lock_credentials_not_enrolled">アプリロックは有効なままですが、このデバイスには画面ロックや生体認証が設定されていません。デバイスの設定で PIN、パターン、パスワード、または生体認証を設定してから、ここに戻ってロックを解除してください。</string>
+    <string name="misc_app_lock_credentials_no_hardware">アプリロックは有効なままですが、このデバイスでは生体認証または画面ロックのハードウェアを利用できません。デバイスの設定で画面ロックを確認してから、ここに戻ってロックを解除してください。</string>
     <string name="misc_did_you_test_predictive_back_in">ライトボックスで予測型戻るジェスチャーを試しましたか？</string>
     <string name="misc_yep_smooth_scale_and_scrim_fade">はい！滑らかな縮小とフェードで、視差効果を減らす設定にも対応しています。</string>
     <string name="misc_sending_offline_retry_state">オフライン再試行状態を送信中</string>

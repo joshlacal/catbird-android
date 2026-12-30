@@ -18,9 +18,10 @@ import blue.catbird.R
 import blue.catbird.security.AppLockErrorUi
 import blue.catbird.security.BiometricAuthManager
 import blue.catbird.security.BiometricPromptHelper
+import blue.catbird.security.BiometricStatus
 import blue.catbird.security.findFragmentActivity
-import blue.catbird.security.isMissingCredentialErrorCode
 import blue.catbird.security.mapBiometricAuthError
+import blue.catbird.security.mapBiometricStatusToRecoveryError
 import blue.catbird.security.openDeviceSecuritySettings
 import kotlinx.coroutines.launch
 
@@ -41,20 +42,10 @@ fun ConversationLockOverlay(
     var isAuthenticating by remember(conversationId) { mutableStateOf(false) }
     var errorState by remember(conversationId) { mutableStateOf<AppLockErrorUi?>(null) }
 
-    DisposableEffect(lifecycleOwner, biometricAuthManager) {
-        val observer =
-            LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_RESUME) {
-                    biometricAuthManager?.recoverIfCredentialsUnavailable()
-                }
-            }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
     val triggerChatUnlock: () -> Unit = {
-        if (biometricAuthManager?.recoverIfCredentialsUnavailable() == true) {
-            errorState = null
+        val status = biometricAuthManager?.refreshBiometricStatus() ?: BiometricStatus.Available
+        if (status != BiometricStatus.Available) {
+            errorState = mapBiometricStatusToRecoveryError(context, status)
         } else {
             val activity = context.findFragmentActivity()
             if (activity != null && !isAuthenticating) {
@@ -85,14 +76,8 @@ fun ConversationLockOverlay(
                             }
 
                             is BiometricPromptHelper.AuthResult.Error -> {
-                                val recovered =
-                                    isMissingCredentialErrorCode(result.errorCode) &&
-                                        biometricAuthManager?.recoverIfCredentialsUnavailable() == true
-                                if (recovered) {
-                                    errorState = null
-                                } else {
-                                    errorState = mapBiometricAuthError(context, result.errorCode, result.errString)
-                                }
+                                biometricAuthManager?.refreshBiometricStatus()
+                                errorState = mapBiometricAuthError(context, result.errorCode, result.errString)
                             }
                         }
                     } finally {
@@ -101,6 +86,25 @@ fun ConversationLockOverlay(
                 }
             }
         }
+    }
+
+    DisposableEffect(lifecycleOwner, biometricAuthManager) {
+        val observer =
+            LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) {
+                    val status = biometricAuthManager?.refreshBiometricStatus() ?: BiometricStatus.Available
+                    if (status == BiometricStatus.Available) {
+                        if (errorState?.showDeviceSettingsAction == true) {
+                            errorState = null
+                            triggerChatUnlock()
+                        }
+                    } else {
+                        errorState = mapBiometricStatusToRecoveryError(context, status)
+                    }
+                }
+            }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(conversationId) {
