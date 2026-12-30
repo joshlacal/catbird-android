@@ -16,6 +16,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -146,23 +148,21 @@ class CircleReadRepository
                 val cursorMap = if (cursor == null) emptyMap() else mapOf("cursor" to cursor)
                 val params = mapOf("space" to SpaceRef.parse(space).value, "includeEncrypted" to "true") + cursorMap
                 val root = session.request("$CIRCLE.getFeed", params).requireObject()
+                val entries =
+                    validateAndPinFeedEntries(
+                        rawFeed = root.requireField("feed").array(),
+                        accountDid = accountDid,
+                        space = space,
+                        session = session,
+                        pinStore = pinStore,
+                    )
                 val items =
                     CirclePostReader(session, transport, mls, pinStore).use { reader ->
-                        mapBounded(root.requireField("feed").array(), CIRCLE_READ_CONCURRENCY) { item ->
-                            val circle = CircleSummary(item.requireField("circle"))
-                            check(circle.space.value == space) { "The Circle response did not match the requested Space." }
-                            pinStore.checkAndPin(accountDid, circle.info)
-                            val member = item.requireField("post")
-                            val view =
-                                when (member["\$type"]?.string) {
-                                    "app.bsky.feed.defs#feedViewPost" -> member["post"]
-                                    "blue.catbird.circle.defs#encryptedPostView" -> member
-                                    else -> null
-                                }
-                            if (view == null) {
-                                CirclePostItem(member.unavailableId(), null, "This Circle post is unavailable.")
+                        mapBounded(entries, CIRCLE_READ_CONCURRENCY) { entry ->
+                            if (entry.view == null) {
+                                CirclePostItem(entry.member.unavailableId(), null, "This Circle post is unavailable.")
                             } else {
-                                readCircleItem(json, moderation, view, circle, reader, 0)
+                                readCircleItem(json, moderation, entry.view, entry.circle, reader, 0)
                             }
                         }
                     }
@@ -224,6 +224,42 @@ class CircleReadRepository
                 }
             }
     }
+
+private data class ValidatedFeedEntry(
+    val circle: CircleSummary,
+    val member: CircleRawJson,
+    val view: CircleRawJson?,
+)
+
+private suspend fun validateAndPinFeedEntries(
+    rawFeed: List<CircleRawJson>,
+    accountDid: String,
+    space: String,
+    session: CircleBoundSession,
+    pinStore: CirclePinStore,
+): List<ValidatedFeedEntry> {
+    val entries =
+        rawFeed.map { item ->
+            currentCoroutineContext().ensureActive()
+            session.checkActive()
+            val circle = CircleSummary(item.requireField("circle"))
+            check(circle.space.value == space) { "The Circle response did not match the requested Space." }
+            val member = item.requireField("post")
+            val view =
+                when (member["\$type"]?.string) {
+                    "app.bsky.feed.defs#feedViewPost" -> member["post"]
+                    "blue.catbird.circle.defs#encryptedPostView" -> member
+                    else -> null
+                }
+            ValidatedFeedEntry(circle, member, view)
+        }
+    for (entry in entries) {
+        currentCoroutineContext().ensureActive()
+        session.checkActive()
+        pinStore.checkAndPin(accountDid, entry.circle.info)
+    }
+    return entries
+}
 
 private fun canonicalDid(did: String): String = MlsSdkManager.normalizeAccountDid(did)
 
