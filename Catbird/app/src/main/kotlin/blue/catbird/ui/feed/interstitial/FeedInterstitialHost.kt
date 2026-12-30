@@ -46,7 +46,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.feed.FeedConstants
@@ -73,7 +73,7 @@ fun FeedInterstitialHost(
             if (uiState.followProgress.isVisible) {
                 FollowProgressCard(
                     state = uiState.followProgress,
-                    onFindPeopleClick = { onNavigateToRoute(Routes.SEARCH) },
+                    onFindPeopleClick = { onNavigateToRoute(Routes.search(tab = "people")) },
                     onDismiss = viewModel::dismissProgressGuide,
                     modifier = modifier,
                 )

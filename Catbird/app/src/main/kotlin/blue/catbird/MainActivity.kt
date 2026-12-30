@@ -22,7 +22,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -45,9 +44,9 @@ import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.settings.PendingStarterPackContext
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.data.settings.ThemeMode
-import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.e2e.DebugE2eCommandHandler
 import blue.catbird.feature.chat.InviteLinkJoinDialog
+import blue.catbird.feature.settings.AccountSwitcherSheet
 import blue.catbird.mls.MLSInitializer
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.navigation.DeepLinkHandler
@@ -64,7 +63,7 @@ import blue.catbird.ui.AccountScopedShell
 import blue.catbird.ui.CatbirdScaffold
 import blue.catbird.ui.components.LocalHideVerificationBadges
 import blue.catbird.ui.components.LocalRequestReauthentication
-import blue.catbird.ui.components.SessionExpiredModalSheet
+import blue.catbird.ui.components.SessionExpiryOverlayHost
 import blue.catbird.ui.security.AppLockMode
 import blue.catbird.ui.security.AppLockOverlay
 import blue.catbird.ui.video.pip.LocalVideoPipManager
@@ -72,7 +71,6 @@ import blue.catbird.ui.video.pip.PipVideoSurface
 import blue.catbird.ui.video.pip.VideoPipManager
 import blue.catbird.util.InAppBrowser
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -356,6 +354,7 @@ class MainActivity : AppCompatActivity() {
                     // so nothing from the previous account stays on screen.
                     AccountScopedShell(activeDid = activeDid) {
                         val controller = rememberNavController()
+                        var showAccountSwitcher by remember { mutableStateOf(false) }
 
                         DisposableEffect(controller) {
                             navController = controller
@@ -386,42 +385,30 @@ class MainActivity : AppCompatActivity() {
                                     onOpenDeviceSettings = { openDeviceSecuritySettings(this@MainActivity) },
                                     isAuthenticating = isAuthenticatingAppLock,
                                 )
-                            } else if (isAuthenticated && sessionExpired != null) {
-                                val reauthScope = rememberCoroutineScope()
-                                var isLaunchingReauth by remember(sessionExpired) { mutableStateOf(false) }
-                                var reauthErrorMessage by remember(sessionExpired) { mutableStateOf<String?>(null) }
-                                SessionExpiredModalSheet(
-                                    isSubmitting = isLaunchingReauth,
-                                    errorMessage = reauthErrorMessage,
-                                    onSignInAgain = {
-                                        if (isLaunchingReauth) return@SessionExpiredModalSheet
-                                        isLaunchingReauth = true
-                                        reauthErrorMessage = null
-                                        reauthScope.launch {
-                                            try {
-                                                val authUrl = authRepository.beginReauthGatewayLogin()
-                                                InAppBrowser.openUrl(this@MainActivity, authUrl, useInApp = true)
-                                            } catch (e: CancellationException) {
-                                                throw e
-                                            } catch (e: Exception) {
-                                                Timber.w(e, "Failed to start in-app re-authentication")
-                                                reauthErrorMessage =
-                                                    UiErrorMapper
-                                                        .map(
-                                                            throwable = e,
-                                                            fallbackMessage = "Couldn't open sign-in right now. Please try again.",
-                                                        ).message
-                                            } finally {
-                                                isLaunchingReauth = false
-                                            }
-                                        }
+                            } else if (isAuthenticated && (showAccountSwitcher || sessionExpired != null)) {
+                                SessionExpiryOverlayHost(
+                                    sessionExpired = sessionExpired,
+                                    showAccountSwitcher = showAccountSwitcher,
+                                    onShowAccountSwitcherChange = { showAccountSwitcher = it },
+                                    onBeginReauth = {
+                                        val authUrl = authRepository.beginReauthGatewayLogin()
+                                        InAppBrowser.openUrl(this@MainActivity, authUrl, useInApp = true)
                                     },
-                                    onSwitchAccount = {
+                                    onClearCoordinatorError = {
+                                        authRepository.clearSessionExpiredReauthError()
+                                    },
+                                    onDismissSessionExpired = {
                                         authRepository.dismissSessionExpiredPrompt()
+                                    },
+                                    onNavigateToAddAccount = {
                                         controller.navigate(Routes.ADD_ACCOUNT)
                                     },
-                                    onDismiss = {
-                                        authRepository.dismissSessionExpiredPrompt()
+                                    accountSwitcherContent = { onDismiss, onAccountSwitched, onAddAccount ->
+                                        AccountSwitcherSheet(
+                                            onDismiss = onDismiss,
+                                            onAccountSwitched = onAccountSwitched,
+                                            onAddAccount = onAddAccount,
+                                        )
                                     },
                                 )
                             } else if (isAuthenticated && pendingInviteLinkUrl != null) {

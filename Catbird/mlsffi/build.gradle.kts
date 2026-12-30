@@ -3,7 +3,6 @@ import java.security.MessageDigest
 
 plugins {
     alias(libs.plugins.android.library)
-    alias(libs.plugins.kotlin.android)
 }
 
 private val mlsAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
@@ -118,7 +117,7 @@ android {
             // src/generated/kotlin holds emit-contract-version.sh output. It is
             // a separate tree because .gitignore excludes src/main/kotlin/blue/
             // (the UniFFI bindings), and this constant must stay tracked.
-            java.srcDirs("src/main/kotlin", "src/generated/kotlin")
+            kotlin.srcDirs("src/main/kotlin", "src/generated/kotlin")
             jniLibs.srcDirs("src/main/jniLibs")
         }
     }

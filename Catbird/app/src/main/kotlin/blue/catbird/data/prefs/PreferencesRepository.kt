@@ -422,11 +422,6 @@ class PreferencesRepository
                 current.copy(moderationPrefs = current.moderationPrefs.copy(hiddenPosts = current.moderationPrefs.hiddenPosts + uri))
             }
 
-        suspend fun unhidePost(uri: String): Result<Unit> =
-            mutate { current ->
-                current.copy(moderationPrefs = current.moderationPrefs.copy(hiddenPosts = current.moderationPrefs.hiddenPosts - uri))
-            }
-
         suspend fun addLabeler(did: String): Result<Unit> =
             mutate { current ->
                 if (current.moderationPrefs.labelers.size >= 20 && !current.moderationPrefs.labelers.contains(did)) {

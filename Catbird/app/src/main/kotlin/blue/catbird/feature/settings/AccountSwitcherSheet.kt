@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -165,6 +165,7 @@ class AccountSwitcherViewModel internal constructor(
 fun AccountSwitcherSheet(
     onDismiss: () -> Unit,
     onAddAccount: () -> Unit = {},
+    onAccountSwitched: () -> Unit = {},
     viewModel: AccountSwitcherViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -226,6 +227,7 @@ fun AccountSwitcherSheet(
                                 ).selectable(selected = isCurrent, enabled = !isSwitching, role = Role.RadioButton) {
                                     if (!isCurrent) {
                                         viewModel.switchAccount(account.did) {
+                                            onAccountSwitched()
                                             onDismiss()
                                         }
                                     } else {
@@ -295,7 +297,14 @@ fun AccountSwitcherSheet(
             uiState.errorMessage?.let { message ->
                 AccountSwitchErrorCard(
                     message = message,
-                    onRetry = { viewModel.retry(onSwitched = onDismiss) },
+                    onRetry = {
+                        viewModel.retry(
+                            onSwitched = {
+                                onAccountSwitched()
+                                onDismiss()
+                            },
+                        )
+                    },
                 )
             }
 

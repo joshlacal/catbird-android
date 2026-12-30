@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.domain.model.ListMember
+import blue.catbird.theme.LocalCatbirdMaterials
 
 /** Full-screen centered loading indicator shared by collection detail screens. */
 @Composable
@@ -49,7 +47,7 @@ fun DetailLoadingState(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator()
+        CatbirdWavyProgressIndicator()
     }
 }
 
@@ -185,13 +183,12 @@ fun CollectionDetailHeaderCard(
     inlineContent: (@Composable ColumnScope.() -> Unit)? = null,
     footerContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    Surface(
+    CatbirdSurfaceCard(
         modifier =
             modifier
-                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         shape = RoundedCornerShape(cornerRadius),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        material = LocalCatbirdMaterials.current.glassSubtle,
     ) {
         Column(
             modifier =
@@ -244,17 +241,11 @@ fun CollectionMemberCard(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val displayText = member.displayName ?: member.handle
-    Card(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onClick),
+    CatbirdSurfaceCard(
+        onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(20.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+        material = LocalCatbirdMaterials.current.glassSubtle,
     ) {
         Row(
             modifier =
