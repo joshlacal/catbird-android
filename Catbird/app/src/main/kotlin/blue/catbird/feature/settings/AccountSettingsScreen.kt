@@ -330,7 +330,11 @@ fun AccountSettingsScreen(
                         )
                     },
                     supportingContent = { Text(stringResource(R.string.settings_detail_temporarily_hide_your_profile_and_posts)) },
-                    modifier = Modifier.clickable { showDeactivateDialog = true },
+                    modifier =
+                        Modifier.clickable {
+                            dangerZoneViewModel.clearError()
+                            showDeactivateDialog = true
+                        },
                 )
             }
 
@@ -444,12 +448,19 @@ fun AccountSettingsScreen(
         DeactivateAccountDialog(
             isPending = dangerZoneState.deactivatePending,
             error = dangerZoneState.error,
+            localWipeWarning = dangerZoneState.localWipeWarning,
             onDismiss = { showDeactivateDialog = false },
             onConfirmDeactivate = {
                 dangerZoneViewModel.deactivate(onDone = {
                     showDeactivateDialog = false
                     onSignedOut()
                 })
+            },
+            onAcknowledgeLocalWipeWarning = {
+                dangerZoneViewModel.acknowledgeLocalWipeWarning {
+                    showDeactivateDialog = false
+                    onSignedOut()
+                }
             },
         )
     }
@@ -467,8 +478,15 @@ fun AccountSettingsScreen(
                 })
             },
             onSwitchToDeactivate = {
+                dangerZoneViewModel.clearError()
                 showDeleteDialog = false
                 showDeactivateDialog = true
+            },
+            onAcknowledgeLocalWipeWarning = {
+                dangerZoneViewModel.acknowledgeLocalWipeWarning {
+                    showDeleteDialog = false
+                    onSignedOut()
+                }
             },
         )
     }
