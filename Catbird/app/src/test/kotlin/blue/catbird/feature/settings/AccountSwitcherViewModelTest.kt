@@ -2,9 +2,12 @@ package blue.catbird.feature.settings
 
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.auth.AuthRepository
 import blue.catbird.util.MainDispatcherRule
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,27 +94,30 @@ class AccountSwitcherViewModelTest {
         }
 
     @Test
-    fun `sources display names from seeded profile state and ephemeral lookup without failing on lookup errors`() =
+    fun `keeps active display name, reuses local names, and performs no remote lookup for inactive accounts`() =
         runTest(mainDispatcherRule.testDispatcher) {
-            val lookedUpDids = mutableListOf<String>()
+            val authRepository = mockk<AuthRepository>(relaxed = true)
             val vm =
                 AccountSwitcherViewModel(
                     accountManager = accountManager,
-                    switchAction = AccountSwitchAction { Result.success(Unit) },
-                    profileDisplayNameLookup = { did ->
-                        lookedUpDids += did
-                        when (did) {
-                            "did:plc:bob" -> "Bob Rivera"
-                            else -> throw IllegalStateException("offline")
-                        }
-                    },
+                    authRepository = authRepository,
                 )
-            vm.hydrateDisplayNames(mapOf("did:plc:alice" to "Alice Lin"))
             backgroundScope.launch { vm.uiState.collect {} }
+
+            // Settings entry supplies the active profile's display name only.
+            vm.rememberDisplayNames(mapOf("did:plc:alice" to "  Alice Lin  ", "did:plc:blank" to "   "))
             runCurrent()
 
-            assertEquals("Alice Lin", vm.uiState.value.displayNames["did:plc:alice"])
-            assertEquals("Bob Rivera", vm.uiState.value.displayNames["did:plc:bob"])
-            assertFalse("Seeded DID should not trigger redundant lookup", "did:plc:alice" in lookedUpDids)
+            assertEquals(mapOf("did:plc:alice" to "Alice Lin"), vm.uiState.value.displayNames)
+            assertNull("Inactive account should not be remotely hydrated", vm.uiState.value.displayNames["did:plc:bob"])
+
+            // Opening from MainActivity / session-expired entry supplies no names, reuses local names,
+            // and still triggers no remote lookups or auth calls.
+            vm.rememberDisplayNames(emptyMap())
+            runCurrent()
+
+            assertEquals(mapOf("did:plc:alice" to "Alice Lin"), vm.uiState.value.displayNames)
+            assertNull(vm.uiState.value.displayNames["did:plc:bob"])
+            verify { authRepository wasNot Called }
         }
 }

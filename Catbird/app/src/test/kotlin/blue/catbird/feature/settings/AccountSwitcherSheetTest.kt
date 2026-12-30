@@ -141,7 +141,6 @@ class AccountSwitcherSheetTest {
         val viewModel =
             AccountSwitcherViewModel(
                 accountManager = accountManager,
-                profileDisplayNameLookup = { null },
                 switchAction = AccountSwitchAction { gate.await() },
             )
         val events = mutableListOf<String>()
@@ -157,6 +156,11 @@ class AccountSwitcherSheetTest {
                 )
             }
         }
+
+        // Active account displays its local name above @handle; inactive account falls back to saved @handle
+        composeTestRule.onNodeWithText("Alice Lin").assertIsDisplayed()
+        composeTestRule.onNodeWithText("@alice.bsky.social").assertIsDisplayed()
+        composeTestRule.onNodeWithText("@bob.bsky.social").assertIsDisplayed()
 
         // Tapping current account only dismisses without firing onAccountSwitched
         composeTestRule.onNodeWithText("Alice Lin").performClick()
@@ -189,5 +193,43 @@ class AccountSwitcherSheetTest {
         gate.complete(Result.success(Unit))
         composeTestRule.waitForIdle()
         assertEquals(listOf("switched", "dismiss"), events)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp")
+    fun `opening switcher without knownDisplayNames falls back to saved handles for both accounts`() {
+        val accounts = MutableStateFlow(listOf(alice, bob))
+        val currentDid = MutableStateFlow<String?>(alice.did)
+        val accountManager =
+            mockk<AccountManager>(relaxed = true).also {
+                every { it.accounts } returns accounts
+                every { it.currentDid } returns currentDid
+            }
+        var switchCalls = 0
+        val viewModel =
+            AccountSwitcherViewModel(
+                accountManager = accountManager,
+                switchAction =
+                    AccountSwitchAction {
+                        switchCalls++
+                        Result.success(Unit)
+                    },
+            )
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, darkThemeMode = DarkThemeMode.TrueBlack, dynamicColor = false) {
+                AccountSwitcherSheet(
+                    onDismiss = {},
+                    onAddAccount = {},
+                    onAccountSwitched = {},
+                    viewModel = viewModel,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("@alice.bsky.social").assertIsDisplayed().assertIsSelected()
+        composeTestRule.onNodeWithText("@bob.bsky.social").assertIsDisplayed().assertIsNotSelected()
+        assertEquals(emptyMap<String, String>(), viewModel.uiState.value.displayNames)
+        assertEquals(0, switchCalls)
     }
 }

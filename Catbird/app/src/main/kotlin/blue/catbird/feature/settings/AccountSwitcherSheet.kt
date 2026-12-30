@@ -57,7 +57,6 @@ import blue.catbird.R
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
-import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
@@ -102,30 +101,19 @@ fun interface AccountSwitchAction {
 @HiltViewModel
 class AccountSwitcherViewModel internal constructor(
     private val accountManager: AccountManager,
-    private val profileDisplayNameLookup: suspend (String) -> String? = { null },
     private val switchAction: AccountSwitchAction,
 ) : ViewModel() {
     @Inject
     constructor(
         accountManager: AccountManager,
         authRepository: AuthRepository,
-        profileRepository: ProfileRepository,
     ) : this(
         accountManager = accountManager,
-        profileDisplayNameLookup = { did ->
-            profileRepository
-                .getProfile(did)
-                .getOrNull()
-                ?.displayName
-                ?.takeIf(String::isNotBlank)
-        },
         switchAction = AccountSwitchAction { authRepository.switchAccount(it) },
     )
 
     private val progress = MutableStateFlow(SwitchProgress())
     private val resolvedDisplayNames = MutableStateFlow<Map<String, String>>(emptyMap())
-    private val attemptedProfileDids = mutableSetOf<String>()
-    private var hydrationStarted = false
 
     val uiState: StateFlow<AccountSwitcherUiState> =
         combine(
@@ -154,46 +142,13 @@ class AccountSwitcherViewModel internal constructor(
         )
 
     /**
-     * Seeds display names already known from existing in-memory profile state and
-     * starts ephemeral hydration for any remaining accounts.
+     * Records display names already available in local/in-memory state without issuing
+     * any remote profile lookups. Accounts without a local name fall back to their handle.
      */
-    fun hydrateDisplayNames(known: Map<String, String> = emptyMap()) {
+    fun rememberDisplayNames(known: Map<String, String> = emptyMap()) {
         val cleaned = known.mapValues { it.value.trim() }.filterValues(String::isNotBlank)
         if (cleaned.isNotEmpty()) {
-            attemptedProfileDids.addAll(cleaned.keys)
             resolvedDisplayNames.update { current -> current + cleaned }
-        }
-        if (!hydrationStarted) {
-            hydrationStarted = true
-            viewModelScope.launch {
-                accountManager.accounts.collect { accounts ->
-                    hydrateMissingDisplayNames(accounts)
-                }
-            }
-        }
-    }
-
-    private fun hydrateMissingDisplayNames(accounts: List<Account>) {
-        val pendingDids =
-            accounts
-                .map { it.did }
-                .filter { did ->
-                    did !in resolvedDisplayNames.value && attemptedProfileDids.add(did)
-                }
-        for (did in pendingDids) {
-            viewModelScope.launch {
-                val displayName =
-                    try {
-                        profileDisplayNameLookup(did)?.trim()?.takeIf(String::isNotBlank)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                        null
-                    }
-                if (displayName != null) {
-                    resolvedDisplayNames.update { current -> current + (did to displayName) }
-                }
-            }
         }
     }
 
@@ -252,14 +207,19 @@ fun AccountSwitcherSheet(
     viewModel: AccountSwitcherViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(knownDisplayNames) {
-        viewModel.hydrateDisplayNames(knownDisplayNames)
+        viewModel.rememberDisplayNames(knownDisplayNames)
     }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val effectiveUiState =
         if (knownDisplayNames.isEmpty()) {
             uiState
         } else {
-            uiState.copy(displayNames = knownDisplayNames + uiState.displayNames)
+            val cleanedKnown = knownDisplayNames.mapValues { it.value.trim() }.filterValues(String::isNotBlank)
+            if (cleanedKnown.isEmpty()) {
+                uiState
+            } else {
+                uiState.copy(displayNames = uiState.displayNames + cleanedKnown)
+            }
         }
     val isSwitching = effectiveUiState.isSwitching
     val sheetState =
