@@ -24,61 +24,73 @@ import javax.inject.Singleton
  * SDK startup.
  */
 @Singleton
-class MLSInitializer @Inject constructor(
-    private val authRepository: AuthRepository,
-    private val sdkManager: MlsSdkManager,
-    @ApplicationContext private val appContext: Context,
-    @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
-) : DefaultLifecycleObserver {
+class MLSInitializer
+    @Inject
+    constructor(
+        private val authRepository: AuthRepository,
+        private val sdkManager: MlsSdkManager,
+        @ApplicationContext private val appContext: Context,
+        @IoDispatcher private val ioDispatcher: CoroutineDispatcher,
+    ) : DefaultLifecycleObserver {
+        private val transitionScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+        private var transitionJob: Job? = null
+        private var scope: CoroutineScope? = null
+        private var authObserverJob: Job? = null
 
-    private var scope: CoroutineScope? = null
-    private var authObserverJob: Job? = null
-    private var isRunning = false
+        @Volatile
+        private var isRunning = false
 
-    override fun onStart(owner: LifecycleOwner) {
-        if (isRunning) return
-        isRunning = true
+        override fun onStart(owner: LifecycleOwner) {
+            if (isRunning) return
+            isRunning = true
 
-        val newScope = CoroutineScope(SupervisorJob() + ioDispatcher)
-        scope = newScope
+            val previousTransition = transitionJob
+            transitionJob =
+                transitionScope.launch {
+                    previousTransition?.join()
+                    sdkManager.ensurePreCutoverWipeOnce()
+                    if (isRunning && sdkManager.isMlsChatEnabled()) {
+                        sdkManager.resumeFromBackground()
+                    }
+                }
 
-        newScope.launch {
-            sdkManager.ensurePreCutoverWipeOnce()
-            if (sdkManager.isMlsChatEnabled()) {
-                sdkManager.resumeFromBackground()
-            }
-        }
+            val newScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+            scope = newScope
 
-        authObserverJob = newScope.launch {
-            authRepository.authState.collect { state ->
-                when (state) {
-                    is AuthState.Authenticated -> {
-                        if (!MlsSdkManager.canonicalDidEquals(sdkManager.currentDidOrNull(), state.did)) {
-                            authRepository.refreshMLSEligibility(state.did)
+            authObserverJob =
+                newScope.launch {
+                    authRepository.authState.collect { state ->
+                        when (state) {
+                            is AuthState.Authenticated -> {
+                                if (!MlsSdkManager.canonicalDidEquals(sdkManager.currentDidOrNull(), state.did)) {
+                                    authRepository.refreshMLSEligibility(state.did)
+                                }
+                            }
+                            is AuthState.Unauthenticated -> {
+                                MLSSyncWorker.cancelPeriodicSync(appContext)
+                                sdkManager.closeActiveClient()
+                                Timber.i("MLS shutdown complete (user logged out)")
+                            }
+                            else -> Unit
                         }
                     }
-                    is AuthState.Unauthenticated -> {
-                        MLSSyncWorker.cancelPeriodicSync(appContext)
-                        sdkManager.closeActiveClient()
-                        Timber.i("MLS shutdown complete (user logged out)")
-                    }
-                    else -> Unit
                 }
-            }
+        }
+
+        override fun onStop(owner: LifecycleOwner) {
+            if (!isRunning) return
+            isRunning = false
+
+            val previousTransition = transitionJob
+            transitionJob =
+                transitionScope.launch {
+                    previousTransition?.join()
+                    sdkManager.prepareForBackground()
+                }
+
+            authObserverJob?.cancel()
+            authObserverJob = null
+            scope?.cancel()
+            scope = null
         }
     }
-
-    override fun onStop(owner: LifecycleOwner) {
-        if (!isRunning) return
-        isRunning = false
-
-        val stopScope = scope
-        stopScope?.launch {
-            sdkManager.prepareForBackground()
-        }
-        authObserverJob?.cancel()
-        authObserverJob = null
-        scope?.cancel()
-        scope = null
-    }
-}

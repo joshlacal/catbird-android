@@ -12,9 +12,20 @@
 *.keystore
 *.jks
 *.p12
+*.pfx
+*.pk8
+*.p8
+*.pem
+*.key
+.env
+.env.*
 google-services.json
 keystore.properties
 local.properties
+*service-account*.json
+*service_account*.json
+*firebase-adminsdk*.json
+.debug/
 
 # Python bytecode caches
 __pycache__/
