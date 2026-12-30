@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import android.content.Context
+import androidx.annotation.WorkerThread
 import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.entity.ConversationEntity
@@ -9,7 +10,9 @@ import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.di.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -161,6 +165,7 @@ class MlsSdkManager private constructor(
     private val mlsOptInWriter: (Boolean) -> Unit,
     private val sessionDidProvider: () -> String?,
     private val incompleteWipeMarkers: IncompleteWipeMarkers,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     @Inject
     constructor(
@@ -170,6 +175,7 @@ class MlsSdkManager private constructor(
         settingsRepository: SettingsRepository,
         sessionManager: SessionManager,
         gatewaySessionStore: AndroidGatewaySessionStore,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ) : this(
         filesDir = context.applicationContext.filesDir,
         databasesDir =
@@ -203,6 +209,7 @@ class MlsSdkManager private constructor(
                 ?: sessionManager.getSession()?.did
         },
         incompleteWipeMarkers = IncompleteWipeStore(context),
+        ioDispatcher = ioDispatcher,
     )
 
     private val clientLock = Any()
@@ -1535,6 +1542,7 @@ class MlsSdkManager private constructor(
         _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to current)
     }
 
+    @WorkerThread
     fun getMembersSnapshot(conversationId: String): List<MemberEntity> {
         val did = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
         val client = clientOrNull()
@@ -1573,6 +1581,9 @@ class MlsSdkManager private constructor(
         }
         return _membersByConvoFlow.value[conversationId].orEmpty()
     }
+
+    suspend fun getMembersSnapshotAsync(conversationId: String): List<MemberEntity> =
+        withContext(ioDispatcher) { getMembersSnapshot(conversationId) }
 
     fun sync(refreshState: Boolean = true): UInt {
         val client = clientOrNull() ?: return 0u
@@ -2076,12 +2087,22 @@ class MlsSdkManager private constructor(
             list.filter { it.isActive && it.role == MemberEntity.ROLE_ADMIN }
         }
 
+    @WorkerThread
     fun getActiveMembersSnapshot(conversationId: String): List<MemberEntity> = getMembersSnapshot(conversationId).filter { it.isActive }
 
+    suspend fun getActiveMembersSnapshotAsync(conversationId: String): List<MemberEntity> =
+        withContext(ioDispatcher) { getActiveMembersSnapshot(conversationId) }
+
+    @WorkerThread
     fun getMemberSnapshot(
         conversationId: String,
         did: String,
     ): MemberEntity? = getMembersSnapshot(conversationId).firstOrNull { canonicalDidEquals(it.did, did) }
+
+    suspend fun getMemberSnapshotAsync(
+        conversationId: String,
+        did: String,
+    ): MemberEntity? = withContext(ioDispatcher) { getMemberSnapshot(conversationId, did) }
 
     fun updateMemberRoleLocal(
         conversationId: String,
@@ -3282,6 +3303,7 @@ class MlsSdkManager private constructor(
             transport: AndroidPlatformTransport,
             mlsOptInProvider: () -> Boolean,
             incompleteWipeMarkers: IncompleteWipeMarkers = InMemoryIncompleteWipeMarkers(),
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): MlsSdkManager {
             var optIn = mlsOptInProvider()
             return MlsSdkManager(
@@ -3293,6 +3315,7 @@ class MlsSdkManager private constructor(
                 mlsOptInWriter = { optIn = it },
                 sessionDidProvider = { null },
                 incompleteWipeMarkers = incompleteWipeMarkers,
+                ioDispatcher = ioDispatcher,
             )
         }
 

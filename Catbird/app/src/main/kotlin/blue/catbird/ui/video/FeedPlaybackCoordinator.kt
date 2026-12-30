@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.di.MainDispatcher
@@ -29,13 +30,26 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
+@Suppress("TooManyFunctions")
 class FeedPlaybackCoordinator
-    @Inject
-    constructor(
-        @ApplicationContext private val context: Context,
+    internal constructor(
+        private val context: Context,
         private val settings: SettingsRepository,
-        @MainDispatcher private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+        private val mainDispatcher: CoroutineDispatcher,
+        private val playerFactory: () -> ExoPlayer,
     ) {
+        @Inject
+        constructor(
+            @ApplicationContext context: Context,
+            settings: SettingsRepository,
+            @MainDispatcher mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
+        ) : this(
+            context = context,
+            settings = settings,
+            mainDispatcher = mainDispatcher,
+            playerFactory = { ExoPlayer.Builder(context).build() },
+        )
+
         private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
 
         private val _activeKey = MutableStateFlow<String?>(null)
@@ -48,6 +62,11 @@ class FeedPlaybackCoordinator
                 .observeAutoplayDisabled()
                 .map { !it }
                 .stateIn(scope, SharingStarted.Eagerly, !settings.autoplayDisabled)
+
+        val captionsEnabled: StateFlow<Boolean> =
+            settings
+                .observeCaptionsEnabled()
+                .stateIn(scope, SharingStarted.Eagerly, settings.captionsEnabled)
 
         private val _muted = MutableStateFlow(true)
         val muted: StateFlow<Boolean> = _muted.asStateFlow()
@@ -64,6 +83,7 @@ class FeedPlaybackCoordinator
 
         private var exoPlayer: ExoPlayer? = null
         private var currentPlayerKey: String? = null
+        private var playerCaptionsListener: Player.Listener? = null
 
         init {
             scope.launch { autoplayEnabled.collect { scheduleElection() } }
@@ -74,10 +94,26 @@ class FeedPlaybackCoordinator
                     }
                 }
             }
+            scope.launch {
+                captionsEnabled.collect { enabled ->
+                    exoPlayer?.let { player ->
+                        VideoCaptions.applyTo(player, enabled)
+                    }
+                }
+            }
         }
 
         fun setMuted(muted: Boolean) {
             _muted.value = muted
+        }
+
+        fun setCaptionsEnabled(enabled: Boolean) {
+            if (settings.captionsEnabled != enabled) {
+                settings.captionsEnabled = enabled
+            }
+            exoPlayer?.let { player ->
+                VideoCaptions.applyTo(player, enabled)
+            }
         }
 
         fun reportVisibility(
@@ -143,13 +179,23 @@ class FeedPlaybackCoordinator
             mimeType: String? = null,
         ): ExoPlayer {
             val player =
-                exoPlayer ?: ExoPlayer.Builder(context).build().apply {
+                exoPlayer ?: playerFactory().apply {
                     repeatMode = Player.REPEAT_MODE_ONE
                     volume = if (_muted.value) 0f else 1f
+                    val captionsListener =
+                        object : Player.Listener {
+                            override fun onTracksChanged(tracks: Tracks) {
+                                VideoCaptions.applyTo(this@apply, captionsEnabled.value, tracks)
+                            }
+                        }
+                    addListener(captionsListener)
+                    playerCaptionsListener = captionsListener
+                    VideoCaptions.applyTo(this, captionsEnabled.value, currentTracks)
                     exoPlayer = this
                 }
             if (currentPlayerKey != key) {
                 currentPlayerKey = key
+                VideoCaptions.applyTo(player, captionsEnabled.value, Tracks.EMPTY)
                 player.setMediaItem(
                     MediaItem
                         .Builder()
@@ -190,6 +236,10 @@ class FeedPlaybackCoordinator
             candidateReports.clear()
             manualKey = null
             _activeKey.value = null
+            playerCaptionsListener?.let { listener ->
+                exoPlayer?.removeListener(listener)
+            }
+            playerCaptionsListener = null
             exoPlayer?.release()
             exoPlayer = null
             currentPlayerKey = null

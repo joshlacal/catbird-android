@@ -29,7 +29,10 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -216,6 +219,139 @@ class ListRepositoryTest {
             coVerify(exactly = 0) {
                 client.com.atproto.repo
                     .uploadBlob(any())
+            }
+        }
+
+    @Test
+    fun `addMembersBatch chunks 125 members into 50, 50, and 25 applyWrites calls`() =
+        runTest {
+            val writesSlots = mutableListOf<ComAtprotoRepoApplyWritesInput>()
+            coEvery {
+                client.com.atproto.repo
+                    .applyWrites(capture(writesSlots))
+            } returns
+                ATProtoResponse(
+                    responseCode = 200,
+                    data = ComAtprotoRepoApplyWritesOutput(),
+                )
+
+            val dids = (1..125).map { "did:plc:user$it" }
+            val result = repo.addMembersBatch(listUri, dids)
+
+            assertTrue(result.isSuccess)
+            assertEquals(3, writesSlots.size)
+            assertEquals(listOf(50, 50, 25), writesSlots.map { it.writes.size })
+
+            val writtenSubjects =
+                writesSlots.flatMap { input ->
+                    input.writes.map { write ->
+                        val create = (write as ComAtprotoRepoApplyWritesInputWritesUnion.Create).value
+                        assertEquals("app.bsky.graph.listitem", create.collection.toString())
+                        val obj = create.value as JsonObject
+                        assertEquals(listUri, obj["list"]?.jsonPrimitive?.contentOrNull)
+                        obj["subject"]?.jsonPrimitive?.contentOrNull
+                    }
+                }
+            assertEquals(dids, writtenSubjects)
+        }
+
+    @Test
+    fun `addMembersBatch writes 150 members in 3 applyWrites calls and zero createRecord calls`() =
+        runTest {
+            io.mockk.mockkStatic("blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordKt")
+            val writesSlots = mutableListOf<ComAtprotoRepoApplyWritesInput>()
+            coEvery {
+                client.com.atproto.repo
+                    .applyWrites(capture(writesSlots))
+            } returns
+                ATProtoResponse(
+                    responseCode = 200,
+                    data = ComAtprotoRepoApplyWritesOutput(),
+                )
+
+            val dids = (1..150).map { "did:plc:member$it" }
+            val result = repo.addMembersBatch(listUri, dids)
+
+            assertTrue(result.isSuccess)
+            assertEquals(3, writesSlots.size)
+            assertEquals(listOf(50, 50, 50), writesSlots.map { it.writes.size })
+            coVerify(exactly = 3) {
+                any<ATProtoClient.Com.Atproto.Repo>().applyWrites(any())
+            }
+            coVerify(exactly = 0) {
+                any<ATProtoClient.Com.Atproto.Repo>().createRecord(any())
+            }
+        }
+
+    @Test
+    fun `addMembersBatch returns success with zero network calls for empty input`() =
+        runTest {
+            val result = repo.addMembersBatch(listUri, emptyList())
+
+            assertTrue(result.isSuccess)
+            coVerify(exactly = 0) {
+                client.com.atproto.repo
+                    .applyWrites(any())
+            }
+        }
+
+    @Test
+    fun `addMembersBatch deduplicates duplicate DIDs`() =
+        runTest {
+            val writesSlots = mutableListOf<ComAtprotoRepoApplyWritesInput>()
+            coEvery {
+                client.com.atproto.repo
+                    .applyWrites(capture(writesSlots))
+            } returns
+                ATProtoResponse(
+                    responseCode = 200,
+                    data = ComAtprotoRepoApplyWritesOutput(),
+                )
+
+            val dids = listOf("did:plc:a", "did:plc:b", "did:plc:a", "did:plc:c", "did:plc:b")
+            val result = repo.addMembersBatch(listUri, dids)
+
+            assertTrue(result.isSuccess)
+            assertEquals(1, writesSlots.size)
+            val subjects =
+                writesSlots.single().writes.map { write ->
+                    val create = (write as ComAtprotoRepoApplyWritesInputWritesUnion.Create).value
+                    (create.value as JsonObject)["subject"]?.jsonPrimitive?.contentOrNull
+                }
+            assertEquals(listOf("did:plc:a", "did:plc:b", "did:plc:c"), subjects)
+        }
+
+    @Test
+    fun `addMembersBatch returns failure on non-2xx chunk response and stops remaining chunks`() =
+        runTest {
+            coEvery {
+                client.com.atproto.repo
+                    .applyWrites(any())
+            } returnsMany
+                listOf(
+                    ATProtoResponse(
+                        responseCode = 200,
+                        data = ComAtprotoRepoApplyWritesOutput(),
+                    ),
+                    ATProtoResponse(
+                        responseCode = 429,
+                        data = null,
+                        errorBody = "RateLimitExceeded",
+                    ),
+                    ATProtoResponse(
+                        responseCode = 200,
+                        data = ComAtprotoRepoApplyWritesOutput(),
+                    ),
+                )
+
+            val dids = (1..125).map { "did:plc:user$it" }
+            val result = repo.addMembersBatch(listUri, dids)
+
+            assertTrue(result.isFailure)
+            assertTrue(result.exceptionOrNull() is IllegalStateException)
+            coVerify(exactly = 2) {
+                client.com.atproto.repo
+                    .applyWrites(any())
             }
         }
 
