@@ -989,10 +989,17 @@ private fun RootPostItem(
         }
 
         // Inline translation result if available
+        val translatableText = (record?.text?.ifBlank { caption } ?: caption).takeIf { it.isNotBlank() }
         InlinePostTranslation(
             state = translationState,
             onHide = { translationService.clear(post.uri.value) },
             onRetry = onRetryTranslate,
+            onOpenGoogleTranslate =
+                translatableText?.let { sourceText ->
+                    {
+                        InAppBrowser.openUrl(context, translationService.googleTranslateUrl(sourceText))
+                    }
+                },
         )
 
         ThreadPostEmbed(
@@ -1431,10 +1438,17 @@ private fun ThreadRowItem(
                         )
                     }
 
+                    val translatableText = (record?.text?.ifBlank { caption } ?: caption).takeIf { it.isNotBlank() }
                     InlinePostTranslation(
                         state = translationState,
                         onHide = { translationService.clear(post.uri.value) },
                         onRetry = onRetryTranslate,
+                        onOpenGoogleTranslate =
+                            translatableText?.let { sourceText ->
+                                {
+                                    InAppBrowser.openUrl(context, translationService.googleTranslateUrl(sourceText))
+                                }
+                            },
                     )
 
                     ThreadPostEmbed(

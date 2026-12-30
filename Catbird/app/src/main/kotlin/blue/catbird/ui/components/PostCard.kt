@@ -814,6 +814,17 @@ fun PostCard(
                             state = translationState,
                             onHide = { translationService.clear(post.postUri) },
                             onRetry = { postActionController.translate(post.toPostMenuTarget()) },
+                            onOpenGoogleTranslate =
+                                post.text.takeIf { it.isNotBlank() }?.let { translatableText ->
+                                    {
+                                        val url = translationService.googleTranslateUrl(translatableText)
+                                        InAppBrowser.openUrl(
+                                            context,
+                                            url,
+                                            PostCardServicesCache.settings(context).useInAppBrowser,
+                                        )
+                                    }
+                                },
                         )
                     }
                 }

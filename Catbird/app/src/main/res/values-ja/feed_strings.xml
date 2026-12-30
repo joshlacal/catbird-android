@@ -22,6 +22,7 @@
     <string name="feed_translated_from">%1$s から翻訳</string>
     <string name="feed_hide_translation">翻訳を非表示</string>
     <string name="feed_translation_failed">翻訳に失敗しました</string>
+    <string name="feed_try_google_translate">Google 翻訳を試す</string>
     <string name="feed_leaving_catbird">Catbird から移動します</string>
     <string name="feed_this_link_leads_to_an_external">このリンクは外部ウェブサイトへ移動します:\n\n%1$s\n\n移動先が信頼できることを確認してから続行してください。</string>
     <string name="feed_visit_site">サイトを開く</string>

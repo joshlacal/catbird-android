@@ -23,6 +23,7 @@
     <string name="feed_translated_from">Translated from %1$s</string>
     <string name="feed_hide_translation">Hide translation</string>
     <string name="feed_translation_failed">Translation failed</string>
+    <string name="feed_try_google_translate">Try Google Translate</string>
     <string name="feed_leaving_catbird">Leaving Catbird</string>
     <string name="feed_this_link_leads_to_an_external">This link leads to an external website:\n\n%1$s\n\nPlease make sure you trust this destination before proceeding.</string>
     <string name="feed_visit_site">Visit Site</string>

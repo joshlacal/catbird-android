@@ -22,6 +22,7 @@
     <string name="feed_translated_from">Traducido de %1$s</string>
     <string name="feed_hide_translation">Ocultar traducción</string>
     <string name="feed_translation_failed">Error al traducir</string>
+    <string name="feed_try_google_translate">Probar Google Translate</string>
     <string name="feed_leaving_catbird">Saliendo de Catbird</string>
     <string name="feed_this_link_leads_to_an_external">Este enlace lleva a un sitio web externo:\n\n%1$s\n\nAsegúrate de confiar en este destino antes de continuar.</string>
     <string name="feed_visit_site">Visitar sitio</string>
