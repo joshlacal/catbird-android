@@ -1,8 +1,6 @@
 package blue.catbird.feature.lists
 
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +26,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,9 @@ import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveSheetWidth
+import blue.catbird.ui.components.IdentityImagePreset
+import blue.catbird.ui.components.deleteManagedIdentityImageCacheFile
+import blue.catbird.ui.components.rememberIdentityImagePicker
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,6 +73,7 @@ fun CreateEditListSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState()
+    val snackbarHostState = remember { SnackbarHostState() }
 
     var name by rememberSaveable { mutableStateOf(initialList?.name ?: "") }
     var description by rememberSaveable { mutableStateOf(initialList?.description ?: "") }
@@ -78,266 +83,312 @@ fun CreateEditListSheet(
 
     var selectedImageUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedImageBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var isReadingAvatar by remember { mutableStateOf(false) }
     var clearAvatar by rememberSaveable { mutableStateOf(false) }
 
-    val photoPickerLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent(),
-        ) { uri: Uri? ->
-            if (uri != null) {
-                selectedImageUri = uri
-                clearAvatar = false
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                        selectedImageBytes = bytes
-                    }
+    LaunchedEffect(selectedImageUri) {
+        val uri = selectedImageUri
+        if (uri == null) {
+            selectedImageBytes = null
+            isReadingAvatar = false
+        } else {
+            isReadingAvatar = true
+            selectedImageBytes =
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }.getOrNull()
                 }
-            }
+            isReadingAvatar = false
         }
+    }
 
+    val identityImagePicker =
+        rememberIdentityImagePicker(
+            onImageCropped = { _, uri ->
+                val previous = selectedImageUri
+                if (previous != uri) {
+                    deleteManagedIdentityImageCacheFile(context, previous)
+                }
+                selectedImageUri = uri
+                selectedImageBytes = null
+                clearAvatar = false
+            },
+            onImageRemoved = {
+                deleteManagedIdentityImageCacheFile(context, selectedImageUri)
+                selectedImageUri = null
+                selectedImageBytes = null
+                clearAvatar = true
+            },
+            onError = { message ->
+                scope.launch { snackbarHostState.showSnackbar(message) }
+            },
+        )
+
+    val hasAvatar = selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)
     val nameError = name.length > 64
     val descriptionError = description.length > 300
-    val isValid = name.isNotBlank() && !nameError && !descriptionError
+    val isValid = name.isNotBlank() && !nameError && !descriptionError && !isReadingAvatar
 
     CatbirdModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            deleteManagedIdentityImageCacheFile(context, selectedImageUri)
+            onDismiss()
+        },
         sheetState = sheetState,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         modifier = modifier,
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .adaptiveSheetWidth()
-                    .verticalScroll(rememberScrollState())
-                    .imePadding()
-                    .padding(horizontal = 24.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(
-                text = stringResource(if (initialList != null) R.string.lists_edit_list else R.string.lists_new_list),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            // Avatar picker row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier =
+                    Modifier
+                        .adaptiveSheetWidth()
+                        .verticalScroll(rememberScrollState())
+                        .imePadding()
+                        .padding(horizontal = 24.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { photoPickerLauncher.launch("image/*") },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        selectedImageUri != null -> {
-                            AsyncImage(
-                                model = selectedImageUri,
-                                contentDescription = stringResource(R.string.lists_avatar_cd),
-                                modifier = Modifier.size(64.dp),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                        initialList?.avatarUrl != null && !clearAvatar -> {
-                            AsyncImage(
-                                model = initialList.avatarUrl,
-                                contentDescription = stringResource(R.string.lists_avatar_cd),
-                                modifier = Modifier.size(64.dp),
-                                contentScale = ContentScale.Crop,
-                            )
-                        }
-                        else -> {
-                            Surface(
-                                modifier = Modifier.size(64.dp),
-                                shape = RoundedCornerShape(16.dp),
-                                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.AddAPhoto,
-                                    contentDescription = stringResource(R.string.lists_add_avatar),
-                                    modifier = Modifier.padding(16.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Column {
-                    TextButton(
-                        onClick = { photoPickerLauncher.launch("image/*") },
-                        shape = CircleShape,
-                    ) {
-                        Text(
-                            stringResource(
-                                if (selectedImageUri != null ||
-                                    (initialList?.avatarUrl != null && !clearAvatar)
-                                ) {
-                                    R.string.lists_change_avatar
-                                } else {
-                                    R.string.lists_add_avatar
-                                },
-                            ),
-                        )
-                    }
-                    if (selectedImageUri != null || (initialList?.avatarUrl != null && !clearAvatar)) {
-                        TextButton(
-                            onClick = {
-                                selectedImageUri = null
-                                selectedImageBytes = null
-                                clearAvatar = true
-                            },
-                            shape = CircleShape,
-                        ) {
-                            Text(stringResource(R.string.lists_remove_avatar), color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-            }
-
-            OutlinedTextField(
-                value = name,
-                onValueChange = { if (it.length <= 64) name = it },
-                label = { Text(stringResource(R.string.common_name)) },
-                placeholder = { Text(stringResource(R.string.lists_name_placeholder)) },
-                shape = RoundedCornerShape(16.dp),
-                isError = nameError || (name.isBlank() && name.isNotEmpty()),
-                supportingText = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(if (name.isBlank()) stringResource(R.string.common_required) else "")
-                        Text("${name.length}/64")
-                    }
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            OutlinedTextField(
-                value = description,
-                onValueChange = { if (it.length <= 300) description = it },
-                label = { Text(stringResource(R.string.common_description)) },
-                placeholder = { Text(stringResource(R.string.lists_description_placeholder)) },
-                shape = RoundedCornerShape(16.dp),
-                isError = descriptionError,
-                supportingText = {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
-                    ) {
-                        Text("${description.length}/300")
-                    }
-                },
-                minLines = 3,
-                maxLines = 5,
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            // Purpose is fixed by entry point and immutable on edit
-            if (initialList == null && fixedPurpose == null) {
                 Text(
-                    text = stringResource(R.string.lists_purpose_label),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    text = stringResource(if (initialList != null) R.string.lists_edit_list else R.string.lists_new_list),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
 
-                Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(ListPurpose.CURATE_LIST, ListPurpose.MOD_LIST).forEach { p ->
-                        val isSelected = purpose == p
-                        val containerColor =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            }
-                        val borderColor =
-                            if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            }
-
-                        Surface(
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .selectable(selected = isSelected, role = Role.RadioButton) { purpose = p },
-                            shape = RoundedCornerShape(18.dp),
-                            color = containerColor,
-                            border = BorderStroke(1.dp, borderColor),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            ) {
-                                RadioButton(
-                                    selected = isSelected,
-                                    onClick = null,
-                                )
-                                Column {
-                                    Text(
-                                        text = p.displayName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                // Avatar picker row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(64.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    identityImagePicker.open(
+                                        preset = IdentityImagePreset.LIST_AVATAR,
+                                        hasExistingImage = hasAvatar,
                                     )
-                                    Text(
-                                        text =
-                                            stringResource(
-                                                when (p) {
-                                                    ListPurpose.CURATE_LIST -> R.string.lists_purpose_curate_desc
-                                                    ListPurpose.MOD_LIST -> R.string.lists_purpose_mod_desc
-                                                    ListPurpose.REFERENCE_LIST -> R.string.lists_purpose_reference_desc
-                                                },
-                                            ),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when {
+                            selectedImageUri != null -> {
+                                AsyncImage(
+                                    model = selectedImageUri,
+                                    contentDescription = stringResource(R.string.lists_avatar_cd),
+                                    modifier = Modifier.size(64.dp),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                            initialList?.avatarUrl != null && !clearAvatar -> {
+                                AsyncImage(
+                                    model = initialList.avatarUrl,
+                                    contentDescription = stringResource(R.string.lists_avatar_cd),
+                                    modifier = Modifier.size(64.dp),
+                                    contentScale = ContentScale.Crop,
+                                )
+                            }
+                            else -> {
+                                Surface(
+                                    modifier = Modifier.size(64.dp),
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.AddAPhoto,
+                                        contentDescription = stringResource(R.string.lists_add_avatar),
+                                        modifier = Modifier.padding(16.dp),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }
                         }
                     }
+
+                    Column {
+                        TextButton(
+                            onClick = {
+                                identityImagePicker.open(
+                                    preset = IdentityImagePreset.LIST_AVATAR,
+                                    hasExistingImage = hasAvatar,
+                                )
+                            },
+                            shape = CircleShape,
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (hasAvatar) {
+                                        R.string.lists_change_avatar
+                                    } else {
+                                        R.string.lists_add_avatar
+                                    },
+                                ),
+                            )
+                        }
+                        if (hasAvatar) {
+                            TextButton(
+                                onClick = {
+                                    deleteManagedIdentityImageCacheFile(context, selectedImageUri)
+                                    selectedImageUri = null
+                                    selectedImageBytes = null
+                                    clearAvatar = true
+                                },
+                                shape = CircleShape,
+                            ) {
+                                Text(stringResource(R.string.lists_remove_avatar), color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (it.length <= 64) name = it },
+                    label = { Text(stringResource(R.string.common_name)) },
+                    placeholder = { Text(stringResource(R.string.lists_name_placeholder)) },
+                    shape = RoundedCornerShape(16.dp),
+                    isError = nameError || (name.isBlank() && name.isNotEmpty()),
+                    supportingText = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(if (name.isBlank()) stringResource(R.string.common_required) else "")
+                            Text("${name.length}/64")
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { if (it.length <= 300) description = it },
+                    label = { Text(stringResource(R.string.common_description)) },
+                    placeholder = { Text(stringResource(R.string.lists_description_placeholder)) },
+                    shape = RoundedCornerShape(16.dp),
+                    isError = descriptionError,
+                    supportingText = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                        ) {
+                            Text("${description.length}/300")
+                        }
+                    },
+                    minLines = 3,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Purpose is fixed by entry point and immutable on edit
+                if (initialList == null && fixedPurpose == null) {
+                    Text(
+                        text = stringResource(R.string.lists_purpose_label),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+
+                    Column(modifier = Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(ListPurpose.CURATE_LIST, ListPurpose.MOD_LIST).forEach { p ->
+                            val isSelected = purpose == p
+                            val containerColor =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                }
+                            val borderColor =
+                                if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                }
+
+                            Surface(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(18.dp))
+                                        .selectable(selected = isSelected, role = Role.RadioButton) { purpose = p },
+                                shape = RoundedCornerShape(18.dp),
+                                color = containerColor,
+                                border = BorderStroke(1.dp, borderColor),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                ) {
+                                    RadioButton(
+                                        selected = isSelected,
+                                        onClick = null,
+                                    )
+                                    Column {
+                                        Text(
+                                            text = p.displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text =
+                                                stringResource(
+                                                    when (p) {
+                                                        ListPurpose.CURATE_LIST -> R.string.lists_purpose_curate_desc
+                                                        ListPurpose.MOD_LIST -> R.string.lists_purpose_mod_desc
+                                                        ListPurpose.REFERENCE_LIST -> R.string.lists_purpose_reference_desc
+                                                    },
+                                                ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        if (isValid) {
+                            val bytes = selectedImageBytes
+                            deleteManagedIdentityImageCacheFile(context, selectedImageUri)
+                            onSubmit(
+                                name.trim(),
+                                purpose,
+                                description.trim().takeIf { it.isNotEmpty() },
+                                bytes,
+                                clearAvatar,
+                            )
+                        }
+                    },
+                    enabled = isValid,
+                    shape = CircleShape,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp),
+                    )
+                    Text(stringResource(if (initialList != null) R.string.lists_save_changes else R.string.lists_create_list))
                 }
             }
 
-            Button(
-                onClick = {
-                    if (isValid) {
-                        onSubmit(
-                            name.trim(),
-                            purpose,
-                            description.trim().takeIf { it.isNotEmpty() },
-                            selectedImageBytes,
-                            clearAvatar,
-                        )
-                    }
-                },
-                enabled = isValid,
-                shape = CircleShape,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 8.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-                Text(stringResource(if (initialList != null) R.string.lists_save_changes else R.string.lists_create_list))
-            }
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

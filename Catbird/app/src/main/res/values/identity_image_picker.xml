@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_image_picker_avatar_title">Profile photo</string>
+    <string name="identity_image_picker_banner_title">Profile banner</string>
+    <string name="identity_image_picker_list_avatar_title">List avatar</string>
+    <string name="identity_image_picker_take_photo">Take photo</string>
+    <string name="identity_image_picker_choose_from_library">Choose from library</string>
+    <string name="identity_image_picker_remove">Remove</string>
+    <string name="identity_image_picker_crop_avatar_title">Crop photo</string>
+    <string name="identity_image_picker_crop_banner_title">Crop banner</string>
+    <string name="identity_image_picker_camera_permission_denied">Camera permission is required to take a photo. You can still choose a photo from your library.</string>
+    <string name="identity_image_picker_camera_unavailable">No camera app is available on this device.</string>
+    <string name="identity_image_picker_crop_failed">Couldn\'t crop that photo. Please try again.</string>
+</resources>
