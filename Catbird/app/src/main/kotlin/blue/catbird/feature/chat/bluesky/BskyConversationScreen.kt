@@ -6,70 +6,46 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ExitToApp
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Flag
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.People
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,10 +53,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -88,7 +61,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -101,41 +73,39 @@ import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.feature.chat.ChatCompositionProbe
 import blue.catbird.feature.chat.LocalChatCompositionProbe
-import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
 import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
 import blue.catbird.feature.chat.components.ChatRequestActionRow
+import blue.catbird.feature.chat.components.ConversationBiometricLockGate
+import blue.catbird.feature.chat.components.ConversationLeaveMenuItem
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
+import blue.catbird.feature.chat.components.ConversationLoadingViewport
+import blue.catbird.feature.chat.components.ConversationMuteMenuItem
+import blue.catbird.feature.chat.components.ConversationTopAppBar
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
 import blue.catbird.feature.chat.components.LeaveConversationDialog
 import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.ReverseListPaginationEffect
+import blue.catbird.feature.chat.components.SharedChatComposer
+import blue.catbird.feature.chat.components.SharedMessageInputBar
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
+import blue.catbird.feature.chat.components.conversationBottomBarInsets
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberChatBubbleStyle
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.rememberMessageHighlightState
-import blue.catbird.security.BiometricPromptHelper
-import blue.catbird.security.findFragmentActivity
-import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.theme.CatbirdMotion
-import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.MentionSuggestion
 import blue.catbird.ui.components.MentionSuggestionsState
-import blue.catbird.ui.components.MentionSuggestionsStrip
-import blue.catbird.ui.components.applyMentionReplacement
-import blue.catbird.ui.components.handleMentionKeyEvent
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
-import blue.catbird.ui.security.AppLockOverlay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -162,7 +132,6 @@ fun BskyConversationScreen(
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showOverflow by rememberSaveable { mutableStateOf(false) }
     var pendingDestructiveAction by rememberSaveable { mutableStateOf<PendingDestructiveAction?>(null) }
     var showBlockDialog by rememberSaveable { mutableStateOf(false) }
     var showMembersSheet by rememberSaveable { mutableStateOf(false) }
@@ -181,354 +150,228 @@ fun BskyConversationScreen(
     val selectedMessageForReport = selectedMessageForReportId?.let { messagesById[it] }
     LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
 
-    val context = LocalContext.current
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
-    val biometricAuthManager = rememberBiometricAuthManager()
-    val isChatUnlocked by (biometricAuthManager?.isChatUnlocked ?: remember { MutableStateFlow(false) })
-        .collectAsStateWithLifecycle()
-    val isConversationLocked =
-        !isChatUnlocked && biometricAuthManager?.isConversationLocked(convoId, isMls = false) == true
-    var isAuthenticatingUnlock by remember { mutableStateOf(false) }
 
-    val triggerChatUnlock: () -> Unit = {
-        val activity = context.findFragmentActivity()
-        if (activity != null && !isAuthenticatingUnlock) {
-            isAuthenticatingUnlock = true
-            coroutineScope.launch {
-                try {
-                    val result =
-                        BiometricPromptHelper.authenticate(
-                            activity = activity,
-                            title = "Unlock chat",
-                            subtitle = "Confirm biometric or device credential",
-                        )
-                    if (result is BiometricPromptHelper.AuthResult.Success) {
-                        biometricAuthManager?.unlockChat()
-                    }
-                } finally {
-                    isAuthenticatingUnlock = false
-                }
+    ConversationBiometricLockGate(
+        conversationId = convoId,
+        isMls = false,
+    ) {
+        IncomingMessageFeedbackEffect(
+            conversationId = convoId,
+            messages = uiState.messages,
+            isLoading = uiState.isLoading,
+            messageId = { it.id },
+            messageTimestampMs = { it.sentAt.time },
+            isIncomingAlertable = { !it.isFromMe && !it.isDeleted && !it.isPending },
+            feedback = feedback,
+            view = view,
+        )
+
+        val highlightState = rememberMessageHighlightState()
+
+        LaunchedEffect(uiState.snackbarMessage) {
+            uiState.snackbarMessage?.let { msg ->
+                snackbarHostState.showSnackbar(msg)
+                viewModel.clearSnackbar()
             }
         }
-    }
 
-    LaunchedEffect(isConversationLocked, convoId) {
-        if (isConversationLocked) {
-            triggerChatUnlock()
+        // The draft is persisted synchronously on every keystroke (onComposerTextChanged), so the
+        // root reads it from the ViewModel here instead of observing the composer text state.
+        ConversationLifecycleDraftEffect(
+            onResume = viewModel::resume,
+            onBackground = viewModel::background,
+            getDraft = viewModel::getDraft,
+        )
+
+        LaunchedEffect(uiState.didLeave) {
+            if (uiState.didLeave) {
+                onBack()
+            }
         }
-    }
 
-    if (isConversationLocked) {
-        AppLockOverlay(onUnlockClick = triggerChatUnlock)
-        return
-    }
-    IncomingMessageFeedbackEffect(
-        conversationId = convoId,
-        messages = uiState.messages,
-        isLoading = uiState.isLoading,
-        messageId = { it.id },
-        messageTimestampMs = { it.sentAt.time },
-        isIncomingAlertable = { !it.isFromMe && !it.isDeleted && !it.isPending },
-        feedback = feedback,
-        view = view,
-    )
+        // Scroll to oldest detector for pagination
+        ReverseListPaginationEffect(
+            listState = listState,
+            onLoadOlder = viewModel::loadMore,
+        )
 
-    val highlightState = rememberMessageHighlightState()
-
-    LaunchedEffect(uiState.snackbarMessage) {
-        uiState.snackbarMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            viewModel.clearSnackbar()
-        }
-    }
-
-    // The draft is persisted synchronously on every keystroke (onComposerTextChanged), so the
-    // root reads it from the ViewModel here instead of observing the composer text state.
-    ConversationLifecycleDraftEffect(
-        onResume = viewModel::resume,
-        onBackground = viewModel::background,
-        getDraft = viewModel::getDraft,
-    )
-
-    LaunchedEffect(uiState.didLeave) {
-        if (uiState.didLeave) {
-            onBack()
-        }
-    }
-
-    // Scroll to oldest detector for pagination
-    ReverseListPaginationEffect(
-        listState = listState,
-        onLoadOlder = viewModel::loadMore,
-    )
-
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = {
-                    Column(
-                        modifier =
-                            Modifier.clickable {
-                                if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
-                                    onNavigateToProfile(uiState.otherMemberDid!!)
+        Scaffold(
+            contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                ConversationTopAppBar(
+                    conversationName = uiState.conversationName,
+                    isGroup = uiState.isGroup,
+                    memberCount = uiState.memberCount,
+                    showBackButton = showBackButton,
+                    onBack = onBack,
+                    titleModifier =
+                        Modifier.clickable {
+                            if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
+                                onNavigateToProfile(uiState.otherMemberDid!!)
+                            }
+                        },
+                ) { dismiss ->
+                    if (uiState.isGroup) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.communities_members)) },
+                            leadingIcon = { Icon(Icons.Default.People, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                showMembersSheet = true
+                            },
+                        )
+                    }
+                    if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.chat_go_to_profile)) },
+                            leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
+                            onClick = {
+                                dismiss()
+                                onNavigateToProfile(uiState.otherMemberDid!!)
+                            },
+                        )
+                    }
+                    ConversationMuteMenuItem(
+                        isMuted = uiState.isMuted,
+                        onDismiss = dismiss,
+                        onToggleMute = viewModel::toggleMute,
+                    )
+                    if (!uiState.isGroup && uiState.otherMemberDid != null) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (uiState.blockedByMe) {
+                                        stringResource(R.string.profile_unblock_account)
+                                    } else {
+                                        stringResource(R.string.chat_block_account)
+                                    },
+                                    color =
+                                        if (uiState.blockedByMe) {
+                                            MaterialTheme.colorScheme.onSurface
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        },
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    Icons.Default.Block,
+                                    contentDescription = null,
+                                    tint =
+                                        if (uiState.blockedByMe) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.error
+                                        },
+                                )
+                            },
+                            onClick = {
+                                dismiss()
+                                if (uiState.blockedByMe) {
+                                    viewModel.toggleBlockOtherMember()
+                                } else {
+                                    showBlockDialog = true
                                 }
                             },
-                    ) {
-                        Text(
-                            text = uiState.conversationName,
-                            style = topBarInlineTitleStyle(),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (uiState.isGroup && uiState.memberCount > 0) {
-                            Text(
-                                text = stringResource(R.string.chat_members, uiState.memberCount),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
-                },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-                actions = {
-                    Box {
-                        IconButton(onClick = { showOverflow = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More")
-                        }
-                        DropdownMenu(
-                            expanded = showOverflow,
-                            onDismissRequest = { showOverflow = false },
-                            shape = RoundedCornerShape(18.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        ) {
-                            if (uiState.isGroup) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.communities_members)) },
-                                    leadingIcon = { Icon(Icons.Default.People, contentDescription = null) },
-                                    onClick = {
-                                        showOverflow = false
-                                        showMembersSheet = true
-                                    },
-                                )
-                            }
-                            if (!uiState.isGroup && uiState.otherMemberDid != null && onNavigateToProfile != null) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_go_to_profile)) },
-                                    leadingIcon = { Icon(Icons.Default.Person, contentDescription = null) },
-                                    onClick = {
-                                        showOverflow = false
-                                        onNavigateToProfile(uiState.otherMemberDid!!)
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (uiState.isMuted) stringResource(R.string.lists_unmute) else stringResource(R.string.lists_mute),
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        if (uiState.isMuted) {
-                                            Icons.Default.Notifications
-                                        } else {
-                                            Icons.Default.NotificationsOff
-                                        },
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    showOverflow = false
-                                    viewModel.toggleMute()
-                                },
-                            )
-                            if (!uiState.isGroup && uiState.otherMemberDid != null) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            if (uiState.blockedByMe) {
-                                                stringResource(R.string.profile_unblock_account)
-                                            } else {
-                                                stringResource(R.string.chat_block_account)
-                                            },
-                                            color =
-                                                if (uiState.blockedByMe) {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                } else {
-                                                    MaterialTheme.colorScheme.error
-                                                },
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Default.Block,
-                                            contentDescription = null,
-                                            tint =
-                                                if (uiState.blockedByMe) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                } else {
-                                                    MaterialTheme.colorScheme.error
-                                                },
-                                        )
-                                    },
-                                    onClick = {
-                                        showOverflow = false
-                                        if (uiState.blockedByMe) {
-                                            viewModel.toggleBlockOtherMember()
-                                        } else {
-                                            showBlockDialog = true
-                                        }
-                                    },
-                                )
-                            }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chat_report_conversation)) },
-                                leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
-                                onClick = {
-                                    showOverflow = false
-                                    showReportConvoDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        if (uiState.isGroup) {
-                                            stringResource(R.string.chat_leave_group)
-                                        } else {
-                                            stringResource(R.string.chat_leave_conversation)
-                                        },
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.ExitToApp,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error,
-                                    )
-                                },
-                                onClick = {
-                                    showOverflow = false
-                                    pendingDestructiveAction = PendingDestructiveAction.LeaveConversation
-                                },
-                            )
-                        }
-                    }
-                },
-            )
-        },
-        bottomBar = {
-            Column(
-                modifier =
-                    Modifier
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                        ).navigationBarsPadding(),
-            ) {
-                // Connection or send failure banners
-                if (uiState.busError) {
-                    ErrorBanner(
-                        text = "Connection lost — Tap to reconnect",
-                        onClick = { viewModel.retryBus() },
-                    )
-                } else if (uiState.sendFailure == BskyConvoSession.SendFailure.RECOVERABLE) {
-                    ErrorBanner(
-                        text = "Message failed to send — Tap to retry",
-                        onClick = { viewModel.retryFailedSends() },
-                    )
-                }
-
-                // Staged embed preview
-                uiState.stagedEmbed?.let { preview ->
-                    StagedEmbedPreview(
-                        preview = preview,
-                        onRemove = { viewModel.clearStagedEmbed() },
-                    )
-                }
-
-                // Reply target preview bar
-                uiState.replyTarget?.let { target ->
-                    val replyName =
-                        membersByDid[target.senderDid]
-                            ?.effectiveDisplayName
-                            ?: if (target.isFromMe) "yourself" else target.senderDid.takeLast(12)
-                    ReplyPreviewBar(
-                        senderName = replyName,
-                        preview = target.text,
-                        onCancel = { viewModel.clearReplyTarget() },
-                    )
-                }
-
-                // Typing indicator bubble
-                TypingIndicatorBubble(typingState = uiState.typingState)
-
-                // Bottom area: Request Footer | Blocked Footer | MessageInputBar
-                if (uiState.isRequest) {
-                    RequestFooter(
-                        onAccept = { viewModel.accept() },
-                        onReject = { pendingDestructiveAction = PendingDestructiveAction.RejectRequest },
-                        onBlock = { pendingDestructiveAction = PendingDestructiveAction.BlockAndRejectRequest },
-                        onReport = { showReportConvoDialog = true },
-                    )
-                } else if (uiState.blockedByMe || uiState.blockedMe) {
-                    BlockedFooter(
-                        blockedByMe = uiState.blockedByMe,
-                        onUnblock = { viewModel.toggleBlockOtherMember() },
-                        onLeave = { pendingDestructiveAction = PendingDestructiveAction.LeaveConversation },
-                    )
-                } else {
-                    BskyComposerSection(
-                        convoId = convoId,
-                        initialDraft = viewModel::getDraft,
-                        hasStagedEmbed = uiState.stagedEmbed != null,
-                        mentionStateFlow = viewModel.mentionState,
-                        onValueChange = viewModel::onComposerValueChanged,
-                        onMentionSelected = viewModel::onMentionSelected,
-                        onDismissMentions = viewModel::dismissMentions,
-                        onSend = { text ->
-                            if (text.isNotBlank() || uiState.stagedEmbed != null) {
-                                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
-                            }
-                            viewModel.sendMessage(text)
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_report_conversation)) },
+                        leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
+                        onClick = {
+                            dismiss()
+                            showReportConvoDialog = true
                         },
                     )
+                    ConversationLeaveMenuItem(
+                        isGroup = uiState.isGroup,
+                        onDismiss = dismiss,
+                        onLeaveClick = { pendingDestructiveAction = PendingDestructiveAction.LeaveConversation },
+                    )
                 }
-            }
-        },
-        modifier = Modifier.nestedScaffoldImePadding(),
-    ) { padding ->
-        if (uiState.isLoading) {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .consumeWindowInsets(padding),
-                contentAlignment = Alignment.Center,
-            ) {
-                CircularProgressIndicator()
-            }
-        } else {
-            BoxWithConstraints(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding)
-                        .consumeWindowInsets(padding),
-            ) {
-                val maxBubbleWidth = calculateChatBubbleMaxWidth(maxWidth)
-                val messages = remember(uiState.messages) { uiState.messages.asReversed() }
+            },
+            bottomBar = {
+                Column(modifier = Modifier.conversationBottomBarInsets()) {
+                    // Connection or send failure banners
+                    if (uiState.busError) {
+                        ErrorBanner(
+                            text = "Connection lost — Tap to reconnect",
+                            onClick = { viewModel.retryBus() },
+                        )
+                    } else if (uiState.sendFailure == BskyConvoSession.SendFailure.RECOVERABLE) {
+                        ErrorBanner(
+                            text = "Message failed to send — Tap to retry",
+                            onClick = { viewModel.retryFailedSends() },
+                        )
+                    }
 
+                    // Staged embed preview
+                    uiState.stagedEmbed?.let { preview ->
+                        StagedEmbedPreview(
+                            preview = preview,
+                            onRemove = { viewModel.clearStagedEmbed() },
+                        )
+                    }
+
+                    // Reply target preview bar
+                    uiState.replyTarget?.let { target ->
+                        val replyName =
+                            membersByDid[target.senderDid]
+                                ?.effectiveDisplayName
+                                ?: if (target.isFromMe) "yourself" else target.senderDid.takeLast(12)
+                        ReplyPreviewBar(
+                            senderName = replyName,
+                            preview = target.text,
+                            onCancel = { viewModel.clearReplyTarget() },
+                        )
+                    }
+
+                    // Typing indicator bubble
+                    TypingIndicatorBubble(typingState = uiState.typingState)
+
+                    // Bottom area: Request Footer | Blocked Footer | MessageInputBar
+                    if (uiState.isRequest) {
+                        RequestFooter(
+                            onAccept = { viewModel.accept() },
+                            onReject = { pendingDestructiveAction = PendingDestructiveAction.RejectRequest },
+                            onBlock = { pendingDestructiveAction = PendingDestructiveAction.BlockAndRejectRequest },
+                            onReport = { showReportConvoDialog = true },
+                        )
+                    } else if (uiState.blockedByMe || uiState.blockedMe) {
+                        BlockedFooter(
+                            blockedByMe = uiState.blockedByMe,
+                            onUnblock = { viewModel.toggleBlockOtherMember() },
+                            onLeave = { pendingDestructiveAction = PendingDestructiveAction.LeaveConversation },
+                        )
+                    } else {
+                        BskyComposerSection(
+                            convoId = convoId,
+                            initialDraft = viewModel::getDraft,
+                            hasStagedEmbed = uiState.stagedEmbed != null,
+                            mentionStateFlow = viewModel.mentionState,
+                            onValueChange = viewModel::onComposerValueChanged,
+                            onMentionSelected = viewModel::onMentionSelected,
+                            onDismissMentions = viewModel::dismissMentions,
+                            onSend = { text ->
+                                if (text.isNotBlank() || uiState.stagedEmbed != null) {
+                                    feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+                                }
+                                viewModel.sendMessage(text)
+                            },
+                        )
+                    }
+                }
+            },
+            modifier = Modifier.nestedScaffoldImePadding(),
+        ) { padding ->
+            ConversationLoadingViewport(
+                isLoading = uiState.isLoading,
+                messages = uiState.messages,
+                contentPadding = padding,
+            ) { messages, maxBubbleWidth ->
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
@@ -610,140 +453,140 @@ fun BskyConversationScreen(
                 }
             }
         }
-    }
 
-    // Message context actions sheet
-    selectedMessageForActions?.let { msg ->
-        val isUnsettled = msg.isPending || msg.deliveryStatus != MessageDeliveryStatus.DELIVERED
-        ChatMessageActionsSheet(
-            copyableText = msg.text.takeIf { it.isNotBlank() },
-            canReact = !uiState.isRequest && !msg.isDeleted && !isUnsettled,
-            canReply = !msg.isDeleted && !isUnsettled,
-            onDismiss = { selectedMessageForActionsId = null },
-            onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
-            onReply = { viewModel.setReplyTarget(msg) },
-            onDeleteForSelf =
-                if (!isUnsettled) {
-                    { pendingDestructiveAction = PendingDestructiveAction.DeleteMessage(msg.id) }
-                } else {
-                    null
-                },
-            onReport = if (!isUnsettled && !msg.isFromMe) ({ selectedMessageForReportId = msg.id }) else null,
-        )
-    }
-
-    // Reactions detail sheet
-    selectedMessageForReactionsDetail?.let { msg ->
-        ReactionsDetailSheet(
-            reactions = msg.reactions,
-            members = uiState.members,
-            onDismiss = { selectedMessageForReactionsDetailId = null },
-            onMemberClick =
-                onNavigateToProfile?.let { navigate ->
-                    { did ->
-                        selectedMessageForReactionsDetailId = null
-                        navigate(did)
-                    }
-                },
-        )
-    }
-
-    // Report message dialog
-    selectedMessageForReport?.let { msg ->
-        ReportMessageDialog(
-            title = "Report Message",
-            onDismiss = { selectedMessageForReportId = null },
-            onSubmit = { reasonType, details ->
-                selectedMessageForReportId = null
-                viewModel.reportMessage(msg.id, reasonType, details)
-                showAfterReportDialog = true
-            },
-        )
-    }
-
-    // Report conversation dialog
-    if (showReportConvoDialog) {
-        ReportMessageDialog(
-            title = "Report Conversation",
-            onDismiss = { showReportConvoDialog = false },
-            onSubmit = { reasonType, details ->
-                showReportConvoDialog = false
-                viewModel.reportConversation(reasonType, details)
-                showAfterReportDialog = true
-            },
-        )
-    }
-
-    if (showAfterReportDialog) {
-        AfterReportDialog(
-            onDismiss = { showAfterReportDialog = false },
-            onBlock = { viewModel.toggleBlockOtherMember() },
-            onLeave = { viewModel.leaveConversation() },
-        )
-    }
-
-    if (showBlockDialog && !uiState.isGroup && uiState.otherMemberDid != null) {
-        AlertDialog(
-            onDismissRequest = { showBlockDialog = false },
-            title = {
-                Text(
-                    if (uiState.conversationName.isNotBlank()) {
-                        stringResource(R.string.chat_block_user_confirm_title, uiState.conversationName)
+        // Message context actions sheet
+        selectedMessageForActions?.let { msg ->
+            val isUnsettled = msg.isPending || msg.deliveryStatus != MessageDeliveryStatus.DELIVERED
+            ChatMessageActionsSheet(
+                copyableText = msg.text.takeIf { it.isNotBlank() },
+                canReact = !uiState.isRequest && !msg.isDeleted && !isUnsettled,
+                canReply = !msg.isDeleted && !isUnsettled,
+                onDismiss = { selectedMessageForActionsId = null },
+                onReact = { emoji -> viewModel.toggleReaction(msg.id, emoji) },
+                onReply = { viewModel.setReplyTarget(msg) },
+                onDeleteForSelf =
+                    if (!isUnsettled) {
+                        { pendingDestructiveAction = PendingDestructiveAction.DeleteMessage(msg.id) }
                     } else {
-                        stringResource(R.string.feed_block_account)
+                        null
                     },
-                )
-            },
-            text = {
-                Text(stringResource(R.string.chat_block_user_confirm_body))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showBlockDialog = false
-                        viewModel.toggleBlockOtherMember()
+                onReport = if (!isUnsettled && !msg.isFromMe) ({ selectedMessageForReportId = msg.id }) else null,
+            )
+        }
+
+        // Reactions detail sheet
+        selectedMessageForReactionsDetail?.let { msg ->
+            ReactionsDetailSheet(
+                reactions = msg.reactions,
+                members = uiState.members,
+                onDismiss = { selectedMessageForReactionsDetailId = null },
+                onMemberClick =
+                    onNavigateToProfile?.let { navigate ->
+                        { did ->
+                            selectedMessageForReactionsDetailId = null
+                            navigate(did)
+                        }
                     },
-                ) {
-                    Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showBlockDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
+            )
+        }
 
-    pendingDestructiveAction?.let { action ->
-        DestructiveActionConfirmationDialog(
-            action = action,
-            isGroup = uiState.isGroup,
-            onDismiss = { pendingDestructiveAction = null },
-            onConfirm = { confirmed ->
-                pendingDestructiveAction = null
-                when (confirmed) {
-                    PendingDestructiveAction.LeaveConversation -> viewModel.leaveConversation()
-                    PendingDestructiveAction.RejectRequest -> viewModel.reject()
-                    PendingDestructiveAction.BlockAndRejectRequest -> viewModel.blockAndReject()
-                    is PendingDestructiveAction.DeleteMessage -> viewModel.deleteMessage(confirmed.messageId)
-                }
-            },
-        )
-    }
+        // Report message dialog
+        selectedMessageForReport?.let { msg ->
+            ReportMessageDialog(
+                title = "Report Message",
+                onDismiss = { selectedMessageForReportId = null },
+                onSubmit = { reasonType, details ->
+                    selectedMessageForReportId = null
+                    viewModel.reportMessage(msg.id, reasonType, details)
+                    showAfterReportDialog = true
+                },
+            )
+        }
 
-    if (showMembersSheet) {
-        BskyMembersSheet(
-            members = uiState.members,
-            onDismiss = { showMembersSheet = false },
-            onMemberClick =
-                onNavigateToProfile?.let { navigate ->
-                    { did ->
-                        showMembersSheet = false
-                        navigate(did)
+        // Report conversation dialog
+        if (showReportConvoDialog) {
+            ReportMessageDialog(
+                title = "Report Conversation",
+                onDismiss = { showReportConvoDialog = false },
+                onSubmit = { reasonType, details ->
+                    showReportConvoDialog = false
+                    viewModel.reportConversation(reasonType, details)
+                    showAfterReportDialog = true
+                },
+            )
+        }
+
+        if (showAfterReportDialog) {
+            AfterReportDialog(
+                onDismiss = { showAfterReportDialog = false },
+                onBlock = { viewModel.toggleBlockOtherMember() },
+                onLeave = { viewModel.leaveConversation() },
+            )
+        }
+
+        if (showBlockDialog && !uiState.isGroup && uiState.otherMemberDid != null) {
+            AlertDialog(
+                onDismissRequest = { showBlockDialog = false },
+                title = {
+                    Text(
+                        if (uiState.conversationName.isNotBlank()) {
+                            stringResource(R.string.chat_block_user_confirm_title, uiState.conversationName)
+                        } else {
+                            stringResource(R.string.feed_block_account)
+                        },
+                    )
+                },
+                text = {
+                    Text(stringResource(R.string.chat_block_user_confirm_body))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showBlockDialog = false
+                            viewModel.toggleBlockOtherMember()
+                        },
+                    ) {
+                        Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
                     }
                 },
-        )
+                dismissButton = {
+                    TextButton(onClick = { showBlockDialog = false }) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
+                },
+            )
+        }
+
+        pendingDestructiveAction?.let { action ->
+            DestructiveActionConfirmationDialog(
+                action = action,
+                isGroup = uiState.isGroup,
+                onDismiss = { pendingDestructiveAction = null },
+                onConfirm = { confirmed ->
+                    pendingDestructiveAction = null
+                    when (confirmed) {
+                        PendingDestructiveAction.LeaveConversation -> viewModel.leaveConversation()
+                        PendingDestructiveAction.RejectRequest -> viewModel.reject()
+                        PendingDestructiveAction.BlockAndRejectRequest -> viewModel.blockAndReject()
+                        is PendingDestructiveAction.DeleteMessage -> viewModel.deleteMessage(confirmed.messageId)
+                    }
+                },
+            )
+        }
+
+        if (showMembersSheet) {
+            BskyMembersSheet(
+                members = uiState.members,
+                onDismiss = { showMembersSheet = false },
+                onMemberClick =
+                    onNavigateToProfile?.let { navigate ->
+                        { did ->
+                            showMembersSheet = false
+                            navigate(did)
+                        }
+                    },
+            )
+        }
     }
 }
 
@@ -1112,54 +955,25 @@ internal fun BskyComposerSection(
     onDismissMentions: () -> Unit = {},
     onSend: (String) -> Unit,
 ) {
-    val mentionState by mentionStateFlow.collectAsStateWithLifecycle()
-    var inputValue by rememberSaveable(convoId, stateSaver = TextFieldValue.Saver) {
-        val draft = initialDraft()
-        mutableStateOf(TextFieldValue(text = draft, selection = TextRange(draft.length)))
-    }
-    var selectedSuggestionIndex by remember(mentionState.suggestions) { mutableIntStateOf(0) }
-
-    fun acceptSuggestion(suggestion: MentionSuggestion) {
-        val token = mentionState.token ?: return
-        val updated = applyMentionReplacement(inputValue, token, suggestion.handle)
-        inputValue = updated
-        onMentionSelected(suggestion, updated)
-    }
-
-    Column(modifier = Modifier.fillMaxWidth()) {
-        if (mentionState.isVisible) {
-            MentionSuggestionsStrip(
-                suggestions = mentionState.suggestions,
-                isLoading = mentionState.isLoading,
-                selectedIndex = selectedSuggestionIndex,
-                showLocalBadge = true,
-                onSelectMention = ::acceptSuggestion,
-                testTagPrefix = "bsky_mention_suggestions_strip",
-            )
-        }
-
+    SharedChatComposer(
+        conversationKey = convoId,
+        initialDraft = initialDraft,
+        mentionStateFlow = mentionStateFlow,
+        onValueChange = onValueChange,
+        onMentionSelected = onMentionSelected,
+        onDismissMentions = onDismissMentions,
+        onSend = onSend,
+        mentionTestTagPrefix = "bsky_mention_suggestions_strip",
+        showLocalBadge = true,
+        showMentionLoading = true,
+    ) { value, onInputChange, onPreviewKeyEvent, onBlur, onSendClick ->
         MessageInputBar(
-            value = inputValue,
+            value = value,
             hasStagedEmbed = hasStagedEmbed,
-            onValueChange = { next ->
-                inputValue = next
-                onValueChange(next)
-            },
-            onPreviewKeyEvent = { event ->
-                handleMentionKeyEvent(
-                    keyEvent = event,
-                    mentionState = mentionState,
-                    selectedIndex = selectedSuggestionIndex,
-                    onSelectedIndexChange = { selectedSuggestionIndex = it },
-                    onAccept = ::acceptSuggestion,
-                    onDismiss = onDismissMentions,
-                )
-            },
-            onBlur = onDismissMentions,
-            onSend = {
-                onSend(inputValue.text)
-                inputValue = TextFieldValue("")
-            },
+            onValueChange = onInputChange,
+            onPreviewKeyEvent = onPreviewKeyEvent,
+            onBlur = onBlur,
+            onSend = onSendClick,
         )
     }
 }
@@ -1175,86 +989,39 @@ internal fun MessageInputBar(
 ) {
     val message = remember(value.text) { BlueskyMessageText(value.text) }
     val showCounter = message.graphemes > BlueskyMessageText.MAX_GRAPHEMES - 100 || message.exceedsByteLimit
-    var hadFocus by remember { mutableStateOf(false) }
 
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                ).padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Bottom,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            OutlinedTextField(
-                value = value,
-                onValueChange = onValueChange,
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.chat_message_2),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .onPreviewKeyEvent(onPreviewKeyEvent)
-                        .onFocusChanged { focusState ->
-                            if (hadFocus && !focusState.isFocused) {
-                                onBlur()
-                            }
-                            hadFocus = focusState.isFocused
-                        },
-                shape = RoundedCornerShape(24.dp),
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                        unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    ),
-                singleLine = false,
-                maxLines = 4,
-            )
-
+    SharedMessageInputBar(
+        value = value,
+        onValueChange = onValueChange,
+        onPreviewKeyEvent = onPreviewKeyEvent,
+        onBlur = onBlur,
+        onSend = onSend,
+        sendEnabled = message.canSend(hasStagedEmbed),
+        sendButtonTestTag = "bsky_send_button",
+        placeholder = {
+            Text(stringResource(R.string.chat_message_2), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        },
+        containerShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        disabledSendContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+        supportingContent =
             if (showCounter) {
-                Text(
-                    text =
+                {
+                    val counterText =
                         if (message.exceedsByteLimit) {
                             stringResource(R.string.chat_message_exceeds_the_10_000_byte)
                         } else {
                             "${message.graphemes}/${BlueskyMessageText.MAX_GRAPHEMES}"
-                        },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (message.exceedsLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier =
-                        Modifier
-                            .align(Alignment.End)
-                            .padding(end = 12.dp, top = 2.dp),
-                )
-            }
-        }
-
-        FilledIconButton(
-            onClick = onSend,
-            enabled = message.canSend(hasStagedEmbed),
-            modifier =
-                Modifier
-                    .size(48.dp)
-                    .testTag("bsky_send_button"),
-            shape = CircleShape,
-            colors =
-                IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                ),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send")
-        }
-    }
+                        }
+                    Text(
+                        text = counterText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (message.exceedsLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.End).padding(end = 12.dp, top = 2.dp),
+                    )
+                }
+            } else {
+                null
+            },
+    )
 }
