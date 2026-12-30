@@ -21,8 +21,14 @@ import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.components.ChatMessageTranslationController
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
+import blue.catbird.feature.chat.voice.RecordedVoiceClip
+import blue.catbird.feature.chat.voice.StaleVoiceClipOwnerException
 import blue.catbird.feature.chat.voice.VoiceMessagePlayer
 import blue.catbird.feature.chat.voice.VoicePlaybackState
+import blue.catbird.feature.chat.voice.VoiceRecordingState
+import blue.catbird.feature.chat.voice.VoiceSendController
+import blue.catbird.feature.chat.voice.VoiceSendOutcome
+import blue.catbird.feature.chat.voice.resolveActiveVoiceAccountDid
 import blue.catbird.feature.chat.voice.sendVoiceMessageResult
 import blue.catbird.mls.ConversationSecurityNotice
 import blue.catbird.mls.EncryptedChatCopy
@@ -47,6 +53,7 @@ import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.components.LocalMentionController
 import blue.catbird.ui.components.MentionSuggestionsState
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -62,7 +69,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import timber.log.Timber
-import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
@@ -255,6 +261,12 @@ class ConversationDetailViewModel
         val uiState: StateFlow<ConversationDetailUiState> = _uiState
 
         val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
+        val activeVoiceAccountDid: String
+            get() =
+                resolveActiveVoiceAccountDid(
+                    sessionDid = sessionManager.getSession()?.did,
+                    chatClientDid = mlsSdkManager.currentDidOrNull(),
+                )
         private val mentionController = LocalMentionController(selfDidProvider = ::currentUserDid)
         val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
         private val translationController =
@@ -276,6 +288,15 @@ class ConversationDetailViewModel
             VoiceMessagePlayer(mlsSdkManager, mlsImageCache, viewModelScope, ioDispatcher)
         }
         val voicePlaybackState: StateFlow<VoicePlaybackState> get() = voicePlayer.state
+        private val voiceSendController =
+            VoiceSendController(
+                scope = viewModelScope,
+                conversationId = conversationId,
+                currentAccountDid = ::activeVoiceAccountDid,
+                performSend = ::executeVoiceSend,
+            )
+        val voiceSendState: StateFlow<VoiceRecordingState> get() = voiceSendController.state
+        val voiceMessageSentCount: StateFlow<Long> get() = voiceSendController.sentCount
 
         @Volatile
         private var lastLoadedCount = 0
@@ -929,11 +950,29 @@ class ConversationDetailViewModel
                 mlsImageCache.getImageBytes(embed.blobId, keyBytes, ivBytes, embed.sha256)
             }
 
-        fun sendVoiceMessage(
-            pcmFile: File,
-            sampleRate: Int,
-            onComplete: (Boolean) -> Unit = {},
-        ) {
+        fun retainedFailedVoiceClip(): RecordedVoiceClip? = voiceSendController.retainedClip()
+
+        fun sendVoiceMessage(clip: RecordedVoiceClip) {
+            voiceSendController.send(clip)
+        }
+
+        fun retryFailedVoiceMessage() {
+            voiceSendController.retry()
+        }
+
+        fun discardFailedVoiceMessage() {
+            voiceSendController.discard()
+        }
+
+        fun discardStaleVoiceMessage() {
+            voiceSendController.discardIfOwnerChanged()
+        }
+
+        fun clearVoiceSendError() {
+            voiceSendController.clearError()
+        }
+
+        private suspend fun executeVoiceSend(clip: RecordedVoiceClip): VoiceSendOutcome {
             val s = _uiState.value
             val blocked =
                 when {
@@ -941,42 +980,59 @@ class ConversationDetailViewModel
                     s.quarantine != null -> "Conversation paused. Reset to continue."
                     else -> null
                 }
-            if (blocked != null) {
-                runCatching { pcmFile.delete() }
-                _uiState.update { it.copy(error = blocked) }
-                onComplete(false)
-                return
+            return when {
+                !clip.belongsTo(activeVoiceAccountDid, conversationId) -> VoiceSendOutcome.Discarded
+                blocked != null -> {
+                    _uiState.update { it.copy(error = blocked) }
+                    VoiceSendOutcome.Blocked
+                }
+                else -> performOwnedVoiceSend(clip, s.replyTarget)
             }
-            val reply = s.replyTarget
+        }
+
+        private suspend fun performOwnedVoiceSend(
+            clip: RecordedVoiceClip,
+            reply: ReplyTarget?,
+        ): VoiceSendOutcome {
             _uiState.update { it.copy(isSending = true, error = null, replyTarget = null) }
-            viewModelScope.launch {
-                val res =
+            val res =
+                try {
                     sendVoiceMessageResult(
-                        mlsSdkManager,
-                        mlsClient,
-                        conversationId,
-                        pcmFile,
-                        sampleRate,
-                        reply?.let { MLSReplyRef(it.messageId) },
-                        ioDispatcher,
+                        sdkManager = mlsSdkManager,
+                        mlsClient = mlsClient,
+                        conversationId = conversationId,
+                        clip = clip,
+                        replyTo = reply?.let { MLSReplyRef(it.messageId) },
+                        ioDispatcher = ioDispatcher,
+                        verifyActiveOwner = { clip.belongsTo(activeVoiceAccountDid, conversationId) },
                     )
-                res
-                    .onSuccess {
+                } catch (cancel: CancellationException) {
+                    _uiState.update { it.copy(isSending = false) }
+                    throw cancel
+                }
+            return res.fold(
+                onSuccess = {
+                    _uiState.update { it.copy(isSending = false) }
+                    VoiceSendOutcome.Sent
+                },
+                onFailure = { e ->
+                    if (e is StaleVoiceClipOwnerException || !clip.belongsTo(activeVoiceAccountDid, conversationId)) {
                         _uiState.update { it.copy(isSending = false) }
-                        onComplete(true)
-                    }.onFailure { e ->
+                        VoiceSendOutcome.Discarded
+                    } else {
                         val pa = MlsSdkManager.isPendingDeviceAccessError(e)
+                        val errorMessage = userFriendlySendError(e)
                         _uiState.update {
                             it.copy(
                                 isSending = false,
-                                error = userFriendlySendError(e),
                                 replyTarget = it.replyTarget ?: reply,
                                 isPendingDeviceAccess = pa || it.isPendingDeviceAccess,
                             )
                         }
-                        onComplete(false)
+                        VoiceSendOutcome.Failed(errorMessage)
                     }
-            }
+                },
+            )
         }
 
         fun toggleVoicePlayback(
@@ -1114,6 +1170,7 @@ class ConversationDetailViewModel
             translationController.dispose()
             payloadParseCache.close()
             voicePlayer.release()
+            voiceSendController.clear()
             typingIndicatorManager?.clearConversation(conversationId)
         }
 

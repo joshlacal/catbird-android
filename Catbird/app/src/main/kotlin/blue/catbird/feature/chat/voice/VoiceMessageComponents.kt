@@ -10,10 +10,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -23,11 +25,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -63,6 +69,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -112,7 +119,8 @@ fun VoiceRecordButton(
 }
 
 /**
- * Inline voice recorder bar replacing `MessageInputBar` during active recording or encryption.
+ * Inline voice recorder bar replacing `MessageInputBar` during active recording,
+ * pre-send review, encryption/upload, or retryable send failure.
  * Honors [LocalAccessibilityPreferences.reduceMotion] and maintains >=48dp controls.
  */
 @Composable
@@ -121,93 +129,65 @@ fun VoiceRecorderBar(
     onCancel: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    previewState: VoicePreviewPlaybackState = VoicePreviewPlaybackState(),
+    onStopForReview: () -> Unit = {},
+    onTogglePreviewPlayPause: () -> Unit = {},
+    onSeekPreview: (Float) -> Unit = {},
+    onRetrySend: () -> Unit = {},
 ) {
     val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
-    val recordingWaveformDesc = stringResource(R.string.voice_waveform_recording_label)
 
-    Row(
+    Column(
         modifier =
             modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         when (state) {
             is VoiceRecordingState.Recording -> {
-                val cancelDesc = stringResource(R.string.voice_cancel_recording)
-                IconButton(
-                    onClick = onCancel,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = cancelDesc },
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                VoiceRecordingRow(
+                    state = state,
+                    reduceMotion = reduceMotion,
+                    onCancel = onCancel,
+                    onStopForReview = onStopForReview,
+                    onSend = onSend,
+                )
+            }
+
+            is VoiceRecordingState.Reviewing -> {
+                if (state.isMaxDurationReached) {
+                    Text(
+                        text = stringResource(R.string.voice_max_duration_reached),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp),
                     )
                 }
-
-                val indicatorAlpha =
-                    if (reduceMotion) {
-                        1f
-                    } else {
-                        val transition = rememberInfiniteTransition(label = "voiceRecordingPulse")
-                        val animated by transition.animateFloat(
-                            initialValue = 1f,
-                            targetValue = 0.3f,
-                            animationSpec = CatbirdMotionSpecs.ambientPulse(durationMillis = PULSE_DURATION_MS),
-                            label = "voiceRecordingDotAlpha",
-                        )
-                        animated
-                    }
-
-                Box(
-                    modifier =
-                        Modifier
-                            .size(10.dp)
-                            .alpha(indicatorAlpha)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.error),
+                VoiceReviewRow(
+                    durationMs = state.durationMs,
+                    waveformSamples = state.waveformSamples,
+                    previewState = previewState,
+                    onDiscard = onCancel,
+                    onTogglePlayPause = onTogglePreviewPlayPause,
+                    onSeek = onSeekPreview,
+                    trailingAction = {
+                        val sendDesc = stringResource(R.string.voice_send_recording)
+                        FilledIconButton(
+                            onClick = onSend,
+                            modifier = Modifier.size(48.dp).semantics { contentDescription = sendDesc },
+                            shape = CircleShape,
+                            colors =
+                                IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+                        }
+                    },
                 )
-
-                Text(
-                    text = formatVoiceDuration(state.elapsedMs),
-                    style =
-                        MaterialTheme.typography.labelLarge.copy(
-                            fontFeatureSettings = "tnum",
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-
-                WaveformCanvas(
-                    bars = normalizeWaveform(state.waveformSamples, targetBars = RECORDER_WAVEFORM_BARS),
-                    progress = 1f,
-                    activeColor = MaterialTheme.colorScheme.primary,
-                    inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = RECORDER_INACTIVE_BAR_ALPHA),
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .height(28.dp)
-                            .semantics {
-                                contentDescription = recordingWaveformDesc
-                            },
-                )
-
-                val sendDesc = stringResource(R.string.voice_send_recording)
-                FilledIconButton(
-                    onClick = onSend,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = sendDesc },
-                    shape = CircleShape,
-                    colors =
-                        IconButtonDefaults.filledIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
-                        ),
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
-                }
             }
 
             VoiceRecordingState.Processing -> {
@@ -246,8 +226,284 @@ fun VoiceRecorderBar(
                 }
             }
 
+            is VoiceRecordingState.SendFailed -> {
+                Text(
+                    text = state.errorMessage.ifBlank { stringResource(R.string.voice_send_failed) },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+                VoiceReviewRow(
+                    durationMs = state.durationMs,
+                    waveformSamples = state.waveformSamples,
+                    previewState = previewState,
+                    onDiscard = onCancel,
+                    onTogglePlayPause = onTogglePreviewPlayPause,
+                    onSeek = onSeekPreview,
+                    trailingAction = {
+                        val retryDesc = stringResource(R.string.voice_retry_send_cd)
+                        Button(
+                            onClick = onRetrySend,
+                            modifier =
+                                Modifier
+                                    .heightIn(min = 48.dp)
+                                    .semantics { contentDescription = retryDesc },
+                            shape = CircleShape,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                            colors =
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.voice_retry_send),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                            )
+                        }
+                    },
+                )
+            }
+
             VoiceRecordingState.Idle, is VoiceRecordingState.Error -> Unit
         }
+    }
+}
+
+@Composable
+private fun VoiceRecordingRow(
+    state: VoiceRecordingState.Recording,
+    reduceMotion: Boolean,
+    onCancel: () -> Unit,
+    onStopForReview: () -> Unit,
+    onSend: () -> Unit,
+) {
+    val recordingWaveformDesc = stringResource(R.string.voice_waveform_recording_label)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        val cancelDesc = stringResource(R.string.voice_cancel_recording)
+        IconButton(
+            onClick = onCancel,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = cancelDesc },
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        val indicatorAlpha =
+            if (reduceMotion) {
+                1f
+            } else {
+                val transition = rememberInfiniteTransition(label = "voiceRecordingPulse")
+                val animated by transition.animateFloat(
+                    initialValue = 1f,
+                    targetValue = 0.3f,
+                    animationSpec = CatbirdMotionSpecs.ambientPulse(durationMillis = PULSE_DURATION_MS),
+                    label = "voiceRecordingDotAlpha",
+                )
+                animated
+            }
+
+        Box(
+            modifier =
+                Modifier
+                    .size(10.dp)
+                    .alpha(indicatorAlpha)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.error),
+        )
+
+        Text(
+            text = formatVoiceDuration(state.elapsedMs),
+            style =
+                MaterialTheme.typography.labelLarge.copy(
+                    fontFeatureSettings = "tnum",
+                    fontWeight = FontWeight.SemiBold,
+                ),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+
+        WaveformCanvas(
+            bars = normalizeWaveform(state.waveformSamples, targetBars = RECORDER_WAVEFORM_BARS),
+            progress = 1f,
+            activeColor = MaterialTheme.colorScheme.primary,
+            inactiveColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = RECORDER_INACTIVE_BAR_ALPHA),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .height(28.dp)
+                    .semantics {
+                        contentDescription = recordingWaveformDesc
+                    },
+        )
+
+        val stopDesc = stringResource(R.string.voice_stop_recording)
+        FilledIconButton(
+            onClick = onStopForReview,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = stopDesc },
+            shape = CircleShape,
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+        ) {
+            Icon(Icons.Default.Stop, contentDescription = null)
+        }
+
+        val sendDesc = stringResource(R.string.voice_send_recording)
+        FilledIconButton(
+            onClick = onSend,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = sendDesc },
+            shape = CircleShape,
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.Send, contentDescription = null)
+        }
+    }
+}
+
+@Composable
+private fun VoiceReviewRow(
+    durationMs: Long,
+    waveformSamples: List<Float>,
+    previewState: VoicePreviewPlaybackState,
+    onDiscard: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeek: (Float) -> Unit,
+    trailingAction: @Composable () -> Unit,
+) {
+    val discardDesc = stringResource(R.string.voice_discard_recording)
+    val playPauseDesc =
+        stringResource(
+            if (previewState.isPlaying) R.string.voice_preview_pause else R.string.voice_preview_play,
+        )
+    val waveformBars =
+        remember(waveformSamples) {
+            normalizeWaveform(waveformSamples, targetBars = RECORDER_WAVEFORM_BARS)
+        }
+    val progress = previewState.progress.coerceIn(0f, 1f)
+    val displayDurationMs =
+        if (previewState.isPlaying || previewState.positionMs > 0L) {
+            previewState.positionMs
+        } else {
+            durationMs
+        }
+    val waveformSeekDesc =
+        stringResource(
+            R.string.voice_waveform_seek_label,
+            formatVoiceDuration(positionMsForProgress(durationMs, progress)),
+            formatVoiceDuration(durationMs),
+        )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        FilledIconButton(
+            onClick = onDiscard,
+            modifier = Modifier.size(48.dp).semantics { contentDescription = discardDesc },
+            shape = CircleShape,
+            colors =
+                IconButtonDefaults.filledIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                ),
+        ) {
+            Icon(Icons.Default.Delete, contentDescription = null)
+        }
+
+        Row(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .padding(end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            IconButton(
+                onClick = onTogglePlayPause,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = playPauseDesc },
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = if (previewState.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+
+            WaveformCanvas(
+                bars = waveformBars,
+                progress = progress,
+                activeColor = MaterialTheme.colorScheme.primary,
+                inactiveColor = MaterialTheme.colorScheme.outlineVariant,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .height(28.dp)
+                        .semantics {
+                            contentDescription = waveformSeekDesc
+                            progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f)
+                        }.pointerInput(onSeek) {
+                            detectTapGestures { offset ->
+                                if (size.width > 0) {
+                                    onSeek((offset.x / size.width).coerceIn(0f, 1f))
+                                }
+                            }
+                        }.pointerInput(onSeek) {
+                            detectHorizontalDragGestures { change, _ ->
+                                if (size.width > 0) {
+                                    change.consume()
+                                    onSeek((change.position.x / size.width).coerceIn(0f, 1f))
+                                }
+                            }
+                        },
+            )
+
+            Text(
+                text = formatVoiceDuration(displayDurationMs),
+                style =
+                    MaterialTheme.typography.labelMedium.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+
+        trailingAction()
     }
 }
 

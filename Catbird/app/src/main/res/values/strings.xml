@@ -48,17 +48,26 @@
     <string name="voice_message_label">Voice message</string>
     <string name="voice_record_action">Record voice message</string>
     <string name="voice_cancel_recording">Cancel recording</string>
+    <string name="voice_stop_recording">Stop recording</string>
+    <string name="voice_discard_recording">Discard voice message</string>
     <string name="voice_send_recording">Send voice message</string>
     <string name="voice_encrypting">Encrypting voice message…</string>
     <string name="voice_play">Play voice message</string>
     <string name="voice_pause">Pause voice message</string>
+    <string name="voice_preview_play">Play voice preview</string>
+    <string name="voice_preview_pause">Pause voice preview</string>
+    <string name="voice_max_duration_reached">5:00 limit reached</string>
+    <string name="voice_send_failed">Couldn\'t send voice message</string>
     <string name="voice_retry">Retry voice message</string>
+    <string name="voice_retry_send">Retry</string>
+    <string name="voice_retry_send_cd">Retry sending voice message</string>
     <string name="voice_playback_error">Couldn\'t play</string>
     <string name="voice_waveform_seek_label">Voice message playback progress, %1$s of %2$s</string>
     <string name="voice_waveform_recording_label">Recording audio waveform</string>
     <string name="voice_permission_denied">Microphone permission is required to record voice messages.</string>
     <string name="voice_recording_too_short">Recording is too short. Hold or record a moment longer.</string>
     <string name="voice_recorder_unavailable">Couldn\'t access the microphone.</string>
+    <string name="voice_account_changed_discarded">Account changed. Voice message was discarded.</string>
 
     <!-- Common labels used in Lists & Starter Packs -->
     <string name="common_back">Back</string>

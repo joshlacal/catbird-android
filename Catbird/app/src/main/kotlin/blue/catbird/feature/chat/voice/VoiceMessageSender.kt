@@ -9,57 +9,59 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Encodes a recorded 16-bit LE mono PCM file to Ogg/Opus via `MlsSdkManager.prepareVoiceMessage`,
  * uploads it once via `uploadConversationAttachment` (no double encryption), and sends the
- * encrypted MLS audio embed message. Always deletes [pcmFile] in `finally`.
+ * encrypted MLS audio embed message. Callers retain ownership of [RecordedVoiceClip.pcmFile] so
+ * failed sends can be retried without re-recording.
  */
 suspend fun sendEncryptedVoiceMessage(
     sdkManager: MlsSdkManager,
     mlsClient: MLSClient,
     conversationId: String,
-    pcmFile: File,
-    sampleRate: Int,
+    clip: RecordedVoiceClip,
+    verifyActiveOwner: () -> Boolean,
     replyTo: MLSReplyRef? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ): MessageEntity =
     withContext(ioDispatcher) {
-        try {
-            val prepared =
-                sdkManager.prepareVoiceMessage(
-                    pcmPath = pcmFile.absolutePath,
-                    sampleRate = sampleRate.toUInt(),
-                )
-            val uploaded =
-                sdkManager.uploadConversationAttachment(
+        fun verifyOwnerStillMatches(): Boolean =
+            verifyActiveOwner() &&
+                clip.belongsTo(
+                    accountDid = sdkManager.currentDidOrNull().orEmpty(),
                     conversationId = conversationId,
-                    plaintext = prepared.opusData,
-                    mimeType = VOICE_CONTENT_TYPE,
                 )
-            val embed =
-                MLSAudioEmbedData(
-                    blobId = uploaded.locator,
-                    key = MLSBlobCrypto.base64Encode(uploaded.symmetricKey),
-                    iv = MLSBlobCrypto.base64Encode(uploaded.iv),
-                    sha256 = MLSBlobCrypto.bytesToHex(uploaded.ciphertextSha256),
-                    contentType = uploaded.mimeType.ifBlank { VOICE_CONTENT_TYPE },
-                    size = uploaded.ciphertextSize.toLong(),
-                    durationMs = prepared.durationMs.toLong(),
-                    waveform = prepared.waveform,
-                )
-            mlsClient.sendPayloadJson(
-                conversationId = conversationId,
-                payloadJson = encodeVoiceMessagePayload(embed = embed, replyTo = replyTo),
+
+        if (!verifyOwnerStillMatches()) throw StaleVoiceClipOwnerException()
+        val prepared =
+            sdkManager.prepareVoiceMessage(
+                pcmPath = clip.pcmFile.absolutePath,
+                sampleRate = clip.sampleRate.toUInt(),
             )
-        } finally {
-            runCatching {
-                if (pcmFile.exists()) {
-                    pcmFile.delete()
-                }
-            }
-        }
+        if (!verifyOwnerStillMatches()) throw StaleVoiceClipOwnerException()
+        val uploaded =
+            sdkManager.uploadConversationAttachment(
+                conversationId = conversationId,
+                plaintext = prepared.opusData,
+                mimeType = VOICE_CONTENT_TYPE,
+            )
+        if (!verifyOwnerStillMatches()) throw StaleVoiceClipOwnerException()
+        val embed =
+            MLSAudioEmbedData(
+                blobId = uploaded.locator,
+                key = MLSBlobCrypto.base64Encode(uploaded.symmetricKey),
+                iv = MLSBlobCrypto.base64Encode(uploaded.iv),
+                sha256 = MLSBlobCrypto.bytesToHex(uploaded.ciphertextSha256),
+                contentType = uploaded.mimeType.ifBlank { VOICE_CONTENT_TYPE },
+                size = uploaded.ciphertextSize.toLong(),
+                durationMs = prepared.durationMs.toLong(),
+                waveform = prepared.waveform,
+            )
+        mlsClient.sendPayloadJson(
+            conversationId = conversationId,
+            payloadJson = encodeVoiceMessagePayload(embed = embed, replyTo = replyTo),
+        )
     }
 
 @Suppress("TooGenericExceptionCaught")
@@ -67,10 +69,10 @@ suspend fun sendVoiceMessageResult(
     sdkManager: MlsSdkManager,
     mlsClient: MLSClient,
     conversationId: String,
-    pcmFile: File,
-    sampleRate: Int,
+    clip: RecordedVoiceClip,
     replyTo: MLSReplyRef?,
     ioDispatcher: CoroutineDispatcher,
+    verifyActiveOwner: () -> Boolean,
 ): Result<MessageEntity> =
     try {
         Result.success(
@@ -78,8 +80,8 @@ suspend fun sendVoiceMessageResult(
                 sdkManager = sdkManager,
                 mlsClient = mlsClient,
                 conversationId = conversationId,
-                pcmFile = pcmFile,
-                sampleRate = sampleRate,
+                clip = clip,
+                verifyActiveOwner = verifyActiveOwner,
                 replyTo = replyTo,
                 ioDispatcher = ioDispatcher,
             ),

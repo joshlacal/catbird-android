@@ -44,17 +44,26 @@
     <string name="voice_message_label">Mensaje de voz</string>
     <string name="voice_record_action">Grabar mensaje de voz</string>
     <string name="voice_cancel_recording">Cancelar grabación</string>
+    <string name="voice_stop_recording">Detener grabación</string>
+    <string name="voice_discard_recording">Descartar mensaje de voz</string>
     <string name="voice_send_recording">Enviar mensaje de voz</string>
     <string name="voice_encrypting">Cifrando mensaje de voz…</string>
     <string name="voice_play">Reproducir mensaje de voz</string>
     <string name="voice_pause">Pausar mensaje de voz</string>
+    <string name="voice_preview_play">Reproducir vista previa de voz</string>
+    <string name="voice_preview_pause">Pausar vista previa de voz</string>
+    <string name="voice_max_duration_reached">Límite de 5:00 alcanzado</string>
+    <string name="voice_send_failed">No se pudo enviar el mensaje de voz</string>
     <string name="voice_retry">Reintentar mensaje de voz</string>
+    <string name="voice_retry_send">Reintentar</string>
+    <string name="voice_retry_send_cd">Reintentar envío del mensaje de voz</string>
     <string name="voice_playback_error">No se pudo reproducir</string>
     <string name="voice_waveform_seek_label">Progreso de reproducción del mensaje de voz, %1$s de %2$s</string>
     <string name="voice_waveform_recording_label">Forma de onda de la grabación</string>
     <string name="voice_permission_denied">Se necesita permiso del micrófono para grabar mensajes de voz.</string>
     <string name="voice_recording_too_short">La grabación es demasiado corta. Graba un momento más.</string>
     <string name="voice_recorder_unavailable">No se pudo acceder al micrófono.</string>
+    <string name="voice_account_changed_discarded">La cuenta cambió. Se descartó el mensaje de voz.</string>
 
     <!-- Etiquetas comunes -->
     <string name="common_back">Atrás</string>

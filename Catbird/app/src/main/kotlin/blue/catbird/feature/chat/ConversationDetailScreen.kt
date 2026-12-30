@@ -69,6 +69,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -127,11 +128,14 @@ import blue.catbird.feature.chat.voice.MLSAudioEmbedData
 import blue.catbird.feature.chat.voice.VoiceMessageBubble
 import blue.catbird.feature.chat.voice.VoiceMessageRecorder
 import blue.catbird.feature.chat.voice.VoicePlaybackState
+import blue.catbird.feature.chat.voice.VoicePreviewPlaybackState
+import blue.catbird.feature.chat.voice.VoicePreviewPlayer
 import blue.catbird.feature.chat.voice.VoiceRecordButton
 import blue.catbird.feature.chat.voice.VoiceRecorderBar
 import blue.catbird.feature.chat.voice.VoiceRecorderErrorReason
 import blue.catbird.feature.chat.voice.VoiceRecordingState
 import blue.catbird.feature.chat.voice.parseVoiceEmbed
+import blue.catbird.feature.chat.voice.showsRecorderBar
 import blue.catbird.feature.composer.BluemojiPickerViewModel
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.mls.EncryptedChatCopy
@@ -150,6 +154,7 @@ import blue.catbird.ui.components.MentionSuggestionsState
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -209,49 +214,60 @@ fun ConversationDetailScreen(
         isMls = true,
     ) {
         val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
-        val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
-        val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
         val voiceRecorder =
             remember(context, conversationId) {
-                lateinit var recorder: VoiceMessageRecorder
-                recorder =
-                    VoiceMessageRecorder(
-                        context = context,
-                        scope = coroutineScope,
-                        onMaxDurationReached = { clip ->
-                            viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
-                                if (ok) {
-                                    feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
-                                    recorder.markSendComplete()
-                                } else {
-                                    recorder.markSendFailed()
-                                }
-                            }
-                        },
-                    )
-                recorder
+                VoiceMessageRecorder(
+                    context = context,
+                    scope = coroutineScope,
+                    conversationId = conversationId,
+                    activeAccountDidProvider = { viewModel.activeVoiceAccountDid },
+                )
             }
-        val voiceRecordingState by voiceRecorder.state.collectAsStateWithLifecycle()
-        DisposableEffect(voiceRecorder) {
-            onDispose { voiceRecorder.cancel() }
+        val voicePreviewPlayer =
+            remember(conversationId) {
+                VoicePreviewPlayer(scope = coroutineScope)
+            }
+        val activeVoiceAccountDid = viewModel.activeVoiceAccountDid
+        LaunchedEffect(activeVoiceAccountDid, conversationId) {
+            voicePreviewPlayer.stop()
+            voiceRecorder.discardIfOwnerChanged()
+            viewModel.discardStaleVoiceMessage()
         }
-        LaunchedEffect(voiceRecordingState) {
-            val err = voiceRecordingState as? VoiceRecordingState.Error ?: return@LaunchedEffect
-            val message =
-                when (err.reason) {
-                    VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
-                    VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
-                    VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
-                    VoiceRecorderErrorReason.SEND_FAILED -> null
-                }
-            voiceRecorder.clearError()
-            if (message != null) {
-                snackbarHostState.showSnackbar(message)
+        val recorderState by voiceRecorder.state.collectAsStateWithLifecycle()
+        val voiceSendState by viewModel.voiceSendState.collectAsStateWithLifecycle()
+        val voiceRecordingState =
+            if (voiceSendState != VoiceRecordingState.Idle) {
+                voiceSendState
+            } else {
+                recorderState
+            }
+        val voiceMessageSentCount by viewModel.voiceMessageSentCount.collectAsStateWithLifecycle()
+        val voicePreviewState by voicePreviewPlayer.state.collectAsStateWithLifecycle()
+        DisposableEffect(voiceRecorder, voicePreviewPlayer) {
+            onDispose {
+                voicePreviewPlayer.release()
+                voiceRecorder.cancel()
             }
         }
+        VoiceRecordingStateEffects(
+            conversationId = conversationId,
+            voiceRecordingState = voiceRecordingState,
+            voiceMessageSentCount = voiceMessageSentCount,
+            snackbarHostState = snackbarHostState,
+            coroutineScope = coroutineScope,
+            onStopPreview = voicePreviewPlayer::stop,
+            onClearError = {
+                voiceRecorder.clearError()
+                viewModel.clearVoiceSendError()
+            },
+            onVoiceMessageSent = {
+                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+            },
+        )
         val recordAudioPermissionLauncher =
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) {
+                    viewModel.discardFailedVoiceMessage()
                     voiceRecorder.start(locked = true)
                 } else {
                     coroutineScope.launch {
@@ -264,6 +280,7 @@ fun ConversationDetailScreen(
                 ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
                     PackageManager.PERMISSION_GRANTED
             if (granted) {
+                viewModel.discardFailedVoiceMessage()
                 voiceRecorder.start(locked = true)
             } else {
                 recordAudioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -466,7 +483,6 @@ fun ConversationDetailScreen(
                             onLearnMore = { showLearnMoreDialog = true },
                         )
                     }
-
                     if (uiState.isPendingDeviceAccess) {
                         PendingDeviceAccessBanner(onOpenDevices = onOpenDeviceManagement)
                     }
@@ -556,23 +572,60 @@ fun ConversationDetailScreen(
                             isSending = uiState.isSending,
                             isQuarantined = uiState.quarantine != null,
                             voiceRecordingState = voiceRecordingState,
+                            voicePreviewState = voicePreviewState,
                             onRecordVoice =
                                 startVoiceRecording.takeIf {
-                                    !uiState.isPendingDeviceAccess && viewModel.currentUserDid.isNotBlank()
+                                    !uiState.isPendingDeviceAccess && viewModel.activeVoiceAccountDid.isNotBlank()
                                 },
-                            onCancelVoiceRecording = voiceRecorder::cancel,
-                            onSendVoiceRecording = {
+                            onCancelVoiceRecording = {
+                                voicePreviewPlayer.stop()
+                                when (voiceRecordingState) {
+                                    is VoiceRecordingState.SendFailed -> viewModel.discardFailedVoiceMessage()
+                                    else -> voiceRecorder.discard()
+                                }
+                            },
+                            onStopVoiceForReview = {
                                 coroutineScope.launch {
-                                    val clip = voiceRecorder.stopForSend() ?: return@launch
-                                    viewModel.sendVoiceMessage(clip.pcmFile, clip.sampleRate) { ok ->
-                                        if (ok) {
-                                            feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
-                                            voiceRecorder.markSendComplete()
-                                        } else {
-                                            voiceRecorder.markSendFailed()
+                                    voiceRecorder.stopForReview()
+                                }
+                            },
+                            onToggleVoicePreviewPlayPause = {
+                                val clip =
+                                    when (voiceRecordingState) {
+                                        is VoiceRecordingState.SendFailed -> viewModel.retainedFailedVoiceClip()
+                                        is VoiceRecordingState.Reviewing -> voiceRecorder.retainedClip()
+                                        else -> null
+                                    }
+                                clip?.let(voicePreviewPlayer::togglePlayPause)
+                            },
+                            onSeekVoicePreview = { progress ->
+                                val clip =
+                                    when (voiceRecordingState) {
+                                        is VoiceRecordingState.SendFailed -> viewModel.retainedFailedVoiceClip()
+                                        is VoiceRecordingState.Reviewing -> voiceRecorder.retainedClip()
+                                        else -> null
+                                    }
+                                clip?.let { previewClip ->
+                                    voicePreviewPlayer.seekTo(previewClip, progress)
+                                }
+                            },
+                            onSendVoiceRecording = {
+                                voicePreviewPlayer.stop()
+                                when (voiceRecordingState) {
+                                    is VoiceRecordingState.Reviewing -> {
+                                        voiceRecorder.takeClipForSend()?.let(viewModel::sendVoiceMessage)
+                                    }
+                                    is VoiceRecordingState.Recording -> {
+                                        coroutineScope.launch {
+                                            voiceRecorder.stopForSend()?.let(viewModel::sendVoiceMessage)
                                         }
                                     }
+                                    else -> Unit
                                 }
+                            },
+                            onRetryVoiceSend = {
+                                voicePreviewPlayer.stop()
+                                viewModel.retryFailedVoiceMessage()
                             },
                         )
                     }
@@ -1131,9 +1184,14 @@ internal fun MlsComposerSection(
     isSending: Boolean,
     isQuarantined: Boolean,
     voiceRecordingState: VoiceRecordingState = VoiceRecordingState.Idle,
+    voicePreviewState: VoicePreviewPlaybackState = VoicePreviewPlaybackState(),
     onRecordVoice: (() -> Unit)? = null,
     onCancelVoiceRecording: () -> Unit = {},
+    onStopVoiceForReview: () -> Unit = {},
+    onToggleVoicePreviewPlayPause: () -> Unit = {},
+    onSeekVoicePreview: (Float) -> Unit = {},
     onSendVoiceRecording: () -> Unit = {},
+    onRetryVoiceSend: () -> Unit = {},
 ) {
     SharedChatComposer(
         conversationKey = conversationId,
@@ -1150,11 +1208,16 @@ internal fun MlsComposerSection(
         draftRestored = draftRestored,
         onDraftRestoredConsumed = onDraftRestoredConsumed,
     ) { value, onInputChange, onPreviewKeyEvent, onBlur, onSendClick ->
-        if (voiceRecordingState is VoiceRecordingState.Recording || voiceRecordingState is VoiceRecordingState.Processing) {
+        if (voiceRecordingState.showsRecorderBar) {
             VoiceRecorderBar(
                 state = voiceRecordingState,
                 onCancel = onCancelVoiceRecording,
                 onSend = onSendVoiceRecording,
+                previewState = voicePreviewState,
+                onStopForReview = onStopVoiceForReview,
+                onTogglePreviewPlayPause = onToggleVoicePreviewPlayPause,
+                onSeekPreview = onSeekVoicePreview,
+                onRetrySend = onRetryVoiceSend,
             )
         } else {
             SharedMessageInputBar(
@@ -1676,6 +1739,55 @@ internal fun QuarantineLearnMoreDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun VoiceRecordingStateEffects(
+    conversationId: String,
+    voiceRecordingState: VoiceRecordingState,
+    voiceMessageSentCount: Long,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+    onStopPreview: () -> Unit,
+    onClearError: () -> Unit,
+    onVoiceMessageSent: () -> Unit,
+) {
+    val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
+    val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
+    val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
+    val voiceAccountChangedText = stringResource(R.string.voice_account_changed_discarded)
+    val latestOnStopPreview by rememberUpdatedState(onStopPreview)
+    val latestOnClearError by rememberUpdatedState(onClearError)
+    val latestOnVoiceMessageSent by rememberUpdatedState(onVoiceMessageSent)
+    var handledVoiceSentCount by remember(conversationId) { mutableStateOf(voiceMessageSentCount) }
+    LaunchedEffect(voiceMessageSentCount) {
+        if (voiceMessageSentCount > handledVoiceSentCount) {
+            handledVoiceSentCount = voiceMessageSentCount
+            latestOnVoiceMessageSent()
+        }
+    }
+    LaunchedEffect(voiceRecordingState) {
+        if (voiceRecordingState !is VoiceRecordingState.Reviewing &&
+            voiceRecordingState !is VoiceRecordingState.SendFailed
+        ) {
+            latestOnStopPreview()
+        }
+        val err = voiceRecordingState as? VoiceRecordingState.Error ?: return@LaunchedEffect
+        val message =
+            when (err.reason) {
+                VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
+                VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
+                VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
+                VoiceRecorderErrorReason.ACCOUNT_CHANGED -> voiceAccountChangedText
+                VoiceRecorderErrorReason.SEND_FAILED -> null
+            }
+        latestOnClearError()
+        if (message != null) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+    }
 }
 
 @Composable
