@@ -36,7 +36,7 @@ bash scripts/lint-infra.sh                                                 # inf
 (cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check)
 ./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-ozone-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin
 ./gradlew :mlsffi:verifyMlsJniBundle :app:verifyLocalizedComposeStrings :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin :mlsffi:lintDebug :app:lintDebug
-./gradlew :mlsffi:verifyMlsJniBundle :app:assembleRelease :app:lintVitalRelease -PcatbirdAllowDebugReleaseSigning=true  # android-release-verify (CI uses ephemeral keystore + -PcatbirdRequireReleaseSigning=true)
+./gradlew :mlsffi:verifyMlsJniBundle :app:assembleRelease :app:lintVitalRelease -PcatbirdAllowDebugReleaseSigning=true  # android-r8-release-smoke (CI uses ephemeral keystore + -PcatbirdRequireReleaseSigning=true)
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true   # host JNA + MlsffiArtifactCoherenceTest (+ Golden50 when CATBIRD_GOLDEN_50_DIR set)
 ./gradlew :app:connectedAndroidTest                                      # emulator/device UI tests
