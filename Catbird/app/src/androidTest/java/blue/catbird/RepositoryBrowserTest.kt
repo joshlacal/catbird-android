@@ -9,6 +9,7 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -66,7 +67,8 @@ class RepositoryBrowserTest {
                 }
             }
         }
-        ui.onNodeWithText("Open backup").performClick()
+        ui.onNodeWithText(context.getString(R.string.archive_browser_help)).assertIsDisplayed()
+        ui.onNodeWithText(context.getString(R.string.archive_browser_open)).performClick()
         ui.waitUntil(15_000) { ui.onAllNodes(hasText("2 records in 2 collections")).fetchSemanticsNodes().isNotEmpty() }
         captureExpressiveScreen("repository-browser", ui.onRoot())
         ui.onNode(hasSetTextAction()).performTextInput("winter")

@@ -1,13 +1,11 @@
 package blue.catbird.feature.lists
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,9 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -35,12 +30,9 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,13 +48,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.theme.LocalCatbirdMaterials
+import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.adaptive.adaptiveContentWidth
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
+import blue.catbird.ui.components.CatbirdScaffold
+import blue.catbird.ui.components.CatbirdSurfaceCard
+import blue.catbird.ui.components.CatbirdTopAppBar
+import blue.catbird.ui.components.CatbirdWavyProgressIndicator
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -77,30 +75,14 @@ fun ListsScreen(
     var listToEdit by remember { mutableStateOf<AppList?>(null) }
     var listToDelete by remember { mutableStateOf<AppList?>(null) }
 
-    Scaffold(
+    CatbirdScaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.lists_title),
-                        style = expressiveTopAppBarTitleStyle(),
-                    )
-                },
+            CatbirdTopAppBar(
+                title = stringResource(R.string.lists_title),
+                expressive = true,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
-                    }
-                },
-                actions = {
-                    FilledTonalButton(
-                        onClick = { showCreateSheet = true },
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.padding(end = 8.dp),
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.lists_new), fontWeight = FontWeight.SemiBold)
                     }
                 },
             )
@@ -111,126 +93,123 @@ fun ListsScreen(
                 shape = RoundedCornerShape(20.dp),
                 containerColor = MaterialTheme.colorScheme.primaryContainer,
                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.displayCutoutPadding(),
             ) {
                 Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.lists_create_list))
             }
         },
-    ) { padding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-        ) {
-            when (val state = uiState) {
-                is ListsUiState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
+    ) {
+        when (val state = uiState) {
+            is ListsUiState.Loading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CatbirdWavyProgressIndicator()
+                }
+            }
+            is ListsUiState.Error -> {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = state.message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FilledTonalButton(
+                        onClick = { viewModel.loadLists() },
+                        shape = CircleShape,
                     ) {
-                        CircularProgressIndicator()
+                        Text(stringResource(R.string.common_retry))
                     }
                 }
-                is ListsUiState.Error -> {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = state.message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        FilledTonalButton(
-                            onClick = { viewModel.loadLists() },
-                            shape = CircleShape,
+            }
+            is ListsUiState.Success -> {
+                CatbirdPullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = { viewModel.refresh() },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (state.curateLists.isEmpty()) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(24.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(stringResource(R.string.common_retry))
-                        }
-                    }
-                }
-                is ListsUiState.Success -> {
-                    PullToRefreshBox(
-                        isRefreshing = state.isRefreshing,
-                        onRefresh = { viewModel.refresh() },
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (state.curateLists.isEmpty()) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .padding(24.dp),
-                                contentAlignment = Alignment.Center,
+                            CatbirdSurfaceCard(
+                                shape = RoundedCornerShape(24.dp),
+                                material = LocalCatbirdMaterials.current.glassSubtle,
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(24.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    modifier = Modifier.fillMaxWidth(),
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(32.dp),
                                 ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center,
-                                        modifier = Modifier.padding(32.dp),
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.size(64.dp),
                                     ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            modifier = Modifier.size(64.dp),
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.AutoMirrored.Filled.List,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(30.dp),
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                )
-                                            }
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.List,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(30.dp),
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
                                         }
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        Text(
-                                            text = stringResource(R.string.lists_empty_title),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                        )
-                                        Spacer(modifier = Modifier.height(6.dp))
-                                        Text(
-                                            text = stringResource(R.string.lists_empty_description),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            textAlign = TextAlign.Center,
-                                        )
-                                        Spacer(modifier = Modifier.height(16.dp))
-                                        FilledTonalButton(
-                                            onClick = { showCreateSheet = true },
-                                            shape = CircleShape,
-                                        ) {
-                                            Text(stringResource(R.string.lists_create_a_list), fontWeight = FontWeight.SemiBold)
-                                        }
+                                    }
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    Text(
+                                        text = stringResource(R.string.lists_empty_title),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.lists_empty_description),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Spacer(modifier = Modifier.height(16.dp))
+                                    FilledTonalButton(
+                                        onClick = { showCreateSheet = true },
+                                        shape = CircleShape,
+                                    ) {
+                                        Text(stringResource(R.string.lists_create_a_list), fontWeight = FontWeight.SemiBold)
                                     }
                                 }
                             }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.adaptiveContentWidth(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                items(state.curateLists, key = { it.uri }) { list ->
-                                    CurateListCard(
-                                        list = list,
-                                        onClick = { onListClick(list.uri) },
-                                        onEdit = { listToEdit = list },
-                                        onDelete = { listToDelete = list },
-                                    )
-                                }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.adaptiveContentWidth(),
+                            contentPadding =
+                                PaddingValues(
+                                    start = 16.dp,
+                                    top = 16.dp,
+                                    end = 16.dp,
+                                    bottom = PostSpacing.ComposeClearance.calculateBottomPadding(),
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            items(state.curateLists, key = { it.uri }) { list ->
+                                CurateListCard(
+                                    list = list,
+                                    onClick = { onListClick(list.uri) },
+                                    onEdit = { listToEdit = list },
+                                    onDelete = { listToDelete = list },
+                                )
                             }
                         }
                     }
@@ -314,17 +293,11 @@ private fun CurateListCard(
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
-    Card(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable(onClick = onClick),
+    CatbirdSurfaceCard(
+        onClick = onClick,
+        modifier = modifier,
         shape = RoundedCornerShape(20.dp),
-        colors =
-            CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-            ),
+        material = LocalCatbirdMaterials.current.glassSubtle,
     ) {
         Row(
             modifier =

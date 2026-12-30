@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -56,6 +57,7 @@ import blue.catbird.R
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
@@ -67,12 +69,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class AccountSwitcherUiState(
     val accounts: List<Account> = emptyList(),
     val currentDid: String? = null,
+    /** Ephemeral display names sourced from existing session/profile state; never persisted. */
+    val displayNames: Map<String, String> = emptyMap(),
     /** Account being activated; rows are disabled and the sheet cannot close meanwhile. */
     val switchingDid: String? = null,
     /** Plain-language failure for the last attempt; the previous account is still active. */
@@ -97,23 +102,46 @@ fun interface AccountSwitchAction {
 @HiltViewModel
 class AccountSwitcherViewModel internal constructor(
     private val accountManager: AccountManager,
+    private val profileDisplayNameLookup: suspend (String) -> String? = { null },
     private val switchAction: AccountSwitchAction,
 ) : ViewModel() {
     @Inject
     constructor(
         accountManager: AccountManager,
         authRepository: AuthRepository,
-    ) : this(accountManager, AccountSwitchAction { authRepository.switchAccount(it) })
+        profileRepository: ProfileRepository,
+    ) : this(
+        accountManager = accountManager,
+        profileDisplayNameLookup = { did ->
+            profileRepository
+                .getProfile(did)
+                .getOrNull()
+                ?.displayName
+                ?.takeIf(String::isNotBlank)
+        },
+        switchAction = AccountSwitchAction { authRepository.switchAccount(it) },
+    )
 
     private val progress = MutableStateFlow(SwitchProgress())
+    private val resolvedDisplayNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    private val attemptedProfileDids = mutableSetOf<String>()
+    private var hydrationStarted = false
 
     val uiState: StateFlow<AccountSwitcherUiState> =
         combine(
             accountManager.accounts,
             accountManager.currentDid,
+            resolvedDisplayNames,
             progress,
-        ) { accounts, currentDid, p ->
-            AccountSwitcherUiState(accounts, currentDid, p.switchingDid, p.errorMessage, p.failedDid)
+        ) { accounts, currentDid, displayNames, p ->
+            AccountSwitcherUiState(
+                accounts = accounts,
+                currentDid = currentDid,
+                displayNames = displayNames,
+                switchingDid = p.switchingDid,
+                errorMessage = p.errorMessage,
+                failedDid = p.failedDid,
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -121,8 +149,53 @@ class AccountSwitcherViewModel internal constructor(
                 AccountSwitcherUiState(
                     accounts = accountManager.accounts.value,
                     currentDid = accountManager.currentDid.value,
+                    displayNames = resolvedDisplayNames.value,
                 ),
         )
+
+    /**
+     * Seeds display names already known from existing in-memory profile state and
+     * starts ephemeral hydration for any remaining accounts.
+     */
+    fun hydrateDisplayNames(known: Map<String, String> = emptyMap()) {
+        val cleaned = known.mapValues { it.value.trim() }.filterValues(String::isNotBlank)
+        if (cleaned.isNotEmpty()) {
+            attemptedProfileDids.addAll(cleaned.keys)
+            resolvedDisplayNames.update { current -> current + cleaned }
+        }
+        if (!hydrationStarted) {
+            hydrationStarted = true
+            viewModelScope.launch {
+                accountManager.accounts.collect { accounts ->
+                    hydrateMissingDisplayNames(accounts)
+                }
+            }
+        }
+    }
+
+    private fun hydrateMissingDisplayNames(accounts: List<Account>) {
+        val pendingDids =
+            accounts
+                .map { it.did }
+                .filter { did ->
+                    did !in resolvedDisplayNames.value && attemptedProfileDids.add(did)
+                }
+        for (did in pendingDids) {
+            viewModelScope.launch {
+                val displayName =
+                    try {
+                        profileDisplayNameLookup(did)?.trim()?.takeIf(String::isNotBlank)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                if (displayName != null) {
+                    resolvedDisplayNames.update { current -> current + (did to displayName) }
+                }
+            }
+        }
+    }
 
     /**
      * Starts a switch unless one is already running. [onSwitched] runs only when the new
@@ -174,10 +247,20 @@ class AccountSwitcherViewModel internal constructor(
 fun AccountSwitcherSheet(
     onDismiss: () -> Unit,
     onAddAccount: () -> Unit = {},
+    knownDisplayNames: Map<String, String> = emptyMap(),
     viewModel: AccountSwitcherViewModel = hiltViewModel(),
 ) {
+    LaunchedEffect(knownDisplayNames) {
+        viewModel.hydrateDisplayNames(knownDisplayNames)
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val isSwitching = uiState.isSwitching
+    val effectiveUiState =
+        if (knownDisplayNames.isEmpty()) {
+            uiState
+        } else {
+            uiState.copy(displayNames = knownDisplayNames + uiState.displayNames)
+        }
+    val isSwitching = effectiveUiState.isSwitching
     val sheetState =
         rememberModalBottomSheetState(
             // Block swipe-to-dismiss while a switch is in flight.
@@ -192,9 +275,9 @@ fun AccountSwitcherSheet(
         tonalElevation = 0.dp,
     ) {
         AccountSwitcherSheetContent(
-            uiState = uiState,
+            uiState = effectiveUiState,
             onSelectAccount = { account ->
-                if (account.did != uiState.currentDid) {
+                if (account.did != effectiveUiState.currentDid) {
                     viewModel.switchAccount(account.did) {
                         onDismiss()
                     }
@@ -249,7 +332,7 @@ internal fun AccountSwitcherSheetContent(
             items(uiState.accounts, key = { it.did }) { account ->
                 val isCurrent = account.did == uiState.currentDid
                 val isSwitchingTo = account.did == uiState.switchingDid
-                val displayName = account.displayName?.takeIf(String::isNotBlank)
+                val displayName = uiState.displayNames[account.did]?.takeIf(String::isNotBlank)
                 val handleLabel = account.handle?.let { "@$it" } ?: account.did
 
                 Surface(

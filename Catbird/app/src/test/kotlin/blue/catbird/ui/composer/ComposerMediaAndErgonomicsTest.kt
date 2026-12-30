@@ -70,6 +70,7 @@ class ComposerMediaAndErgonomicsTest {
     private fun setPostCard(
         post: ComposerPostDraft,
         fontScale: Float = 1.0f,
+        onPhotoSticker: ((blue.catbird.feature.composer.CropTarget) -> Unit)? = null,
     ) {
         composeTestRule.setContent {
             val density = LocalDensity.current
@@ -90,6 +91,7 @@ class ComposerMediaAndErgonomicsTest {
                             onEditVideoCaptions = {},
                             onEditGifAlt = {},
                             onCropImage = {},
+                            onPhotoSticker = onPhotoSticker,
                             onRemoveVideo = {},
                             onRemoveGif = {},
                             onRemoveLink = {},
@@ -141,6 +143,38 @@ class ComposerMediaAndErgonomicsTest {
         assertTrue("Remove target must be >= 48x48dp", removeBounds.width >= 47.9.dp && removeBounds.height >= 47.9.dp)
         val gutter = removeBounds.left - cropBounds.right
         assertTrue("Crop-to-Remove gutter must be >= 8dp, was $gutter", gutter >= 7.9.dp)
+    }
+
+    @Test
+    fun photoAttachmentCard_withStickerAction_consolidatesIntoSingle48dpActionRow() {
+        var stickerTargetId: String? = null
+        val post =
+            ComposerPostDraft(
+                id = "p1",
+                text = "Harbor view",
+                images = listOf(ComposerImageRef(id = "img1", uri = "file:///harbor.jpg", altText = "Harbor pier")),
+            )
+        setPostCard(post, onPhotoSticker = { stickerTargetId = it.imageId })
+
+        val cropBounds =
+            composeTestRule
+                .onNodeWithContentDescription("Crop")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+        val stickerBounds =
+            composeTestRule
+                .onNodeWithContentDescription("Add sticker to photo 1")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+        assertEquals("Sticker must share the same single row top as Crop", cropBounds.top, stickerBounds.top)
+        assertEquals("Sticker must share the same single row bottom as Crop", cropBounds.bottom, stickerBounds.bottom)
+        assertTrue("Sticker target must be >= 48x48dp", stickerBounds.width >= 47.9.dp && stickerBounds.height >= 47.9.dp)
+        val cropToStickerGutter = stickerBounds.left - cropBounds.right
+        assertTrue("Crop-to-Sticker gutter must be >= 8dp, was $cropToStickerGutter", cropToStickerGutter >= 7.9.dp)
+
+        composeTestRule.onNodeWithContentDescription("Add sticker to photo 1").performClick()
+        assertEquals("img1", stickerTargetId)
     }
 
     @Test

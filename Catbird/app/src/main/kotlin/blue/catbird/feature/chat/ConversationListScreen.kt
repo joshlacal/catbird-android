@@ -52,7 +52,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -83,7 +82,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -101,6 +100,7 @@ import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.CatbirdInlineErrorBanner
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import java.time.Instant
 import java.time.ZoneId
@@ -447,7 +447,7 @@ internal fun ConversationInboxContent(
             }
         },
     ) { padding ->
-        PullToRefreshBox(
+        CatbirdPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             onRefresh = onRefresh,
             modifier =

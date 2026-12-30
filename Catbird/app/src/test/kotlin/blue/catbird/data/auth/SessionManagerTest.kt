@@ -61,30 +61,6 @@ class SessionManagerTest {
     }
 
     @Test
-    fun `setAccountMetadata persists displayName and preserves it when omitted on later updates`() {
-        manager.setAccountMetadata(
-            did = "did:plc:alice",
-            handle = "alice.test",
-            avatarUrl = "https://cdn/alice.jpg",
-            displayName = "Alice Lin",
-        )
-        assertEquals("Alice Lin", manager.getAccountDisplayNames()["did:plc:alice"])
-
-        // Partial update without displayName must keep the existing displayName
-        manager.setAccountMetadata(
-            did = "did:plc:alice",
-            handle = "alice.new",
-            avatarUrl = "https://cdn/alice2.jpg",
-        )
-        assertEquals("alice.new" to "https://cdn/alice2.jpg", manager.getAccountsMetadata()["did:plc:alice"])
-        assertEquals("Alice Lin", manager.getAccountDisplayNames()["did:plc:alice"])
-
-        // Persisted across cache invalidation
-        manager.invalidateCache()
-        assertEquals("Alice Lin", manager.getAccountDisplayNames()["did:plc:alice"])
-    }
-
-    @Test
     fun `clearSession removes every session key`() {
         manager.saveSession(
             did = "did:plc:alice",

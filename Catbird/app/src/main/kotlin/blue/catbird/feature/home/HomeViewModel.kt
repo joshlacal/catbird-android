@@ -213,12 +213,11 @@ class HomeViewModel
                                     userAvatarUrl = profile.avatarUrl,
                                     currentUserDid = did,
                                 )
-                            if (!profile.avatarUrl.isNullOrBlank() || !profile.displayName.isNullOrBlank()) {
+                            if (!profile.avatarUrl.isNullOrBlank()) {
                                 accountManager.upsertAccount(
                                     did = did,
                                     handle = profile.handle,
                                     avatarUrl = profile.avatarUrl,
-                                    displayName = profile.displayName,
                                 )
                             }
                         }

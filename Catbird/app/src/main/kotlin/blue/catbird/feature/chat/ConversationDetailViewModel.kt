@@ -422,7 +422,10 @@ class ConversationDetailViewModel
 
         private fun loadConversationInfo() {
             viewModelScope.launch {
-                val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
+                val activeMembers =
+                    withContext(ioDispatcher) {
+                        mlsSdkManager.getActiveMembersSnapshot(conversationId)
+                    }
                 if (activeMembers.isNotEmpty()) {
                     updateMemberLabels(activeMembers)
                     mentionController.updateMlsMembers(activeMembers)
@@ -953,9 +956,10 @@ class ConversationDetailViewModel
 
         fun seekVoicePlayback(
             messageId: String,
+            embed: MLSAudioEmbedData,
             progress: Float,
         ) {
-            voicePlayer.seekTo(messageId, progress)
+            voicePlayer.seekTo(messageId, progress, embed)
         }
 
         /**

@@ -3,6 +3,11 @@ package blue.catbird.feature.video
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,14 +48,15 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.VideocamOff
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.FormatQuote
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,7 +67,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -74,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -97,6 +104,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import blue.catbird.R
 import blue.catbird.data.settings.AppFontFamily
+import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.DarkThemeMode
 import blue.catbird.theme.LocalAccentColor
@@ -107,6 +116,8 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.LocalPostActionController
+import blue.catbird.ui.components.MediaOverlayIconBadge
+import blue.catbird.ui.components.MediaOverlayIconButton
 import blue.catbird.ui.components.rememberHapticFeedbackController
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -115,7 +126,10 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.ModeratedPostContent
-import kotlinx.coroutines.delay
+import blue.catbird.ui.video.VideoScrubBar
+import blue.catbird.ui.video.VideoTimecodeText
+import blue.catbird.ui.video.formatVideoTime
+import blue.catbird.ui.video.rememberPlaybackPositionState
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -124,6 +138,7 @@ fun VideoFeedScreen(
     onAuthorClick: (String) -> Unit,
     onPostClick: (String) -> Unit,
     onReplyClick: (String) -> Unit = {},
+    onQuoteClick: (String) -> Unit = {},
     viewModel: VideoPagerViewModel = hiltViewModel<VideoFeedViewModel>(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -210,9 +225,11 @@ fun VideoFeedScreen(
                         onToggleMute = { controls = controls.toggleMute() },
                         onToggleCaptions = { controls = controls.toggleCaptions() },
                         onAuthorClick = { onAuthorClick(item.post.author.did) },
+                        onFollowClick = { viewModel.toggleFollow(item.post) },
                         onPostClick = { onPostClick(item.post.uri) },
                         onLikeClick = { viewModel.toggleLike(item.post) },
                         onRepostClick = { viewModel.toggleRepost(item.post) },
+                        onQuoteClick = { onQuoteClick(item.post.uri) },
                         onReplyClick = { onReplyClick(item.post.uri) },
                         onBookmarkClick = { viewModel.toggleBookmark(item.post) },
                         onShareClick = { postActionController?.openShare(item.post) },
@@ -342,9 +359,11 @@ private fun VideoFeedPageItem(
     onToggleMute: () -> Unit,
     onToggleCaptions: () -> Unit,
     onAuthorClick: () -> Unit,
+    onFollowClick: () -> Unit,
     onPostClick: () -> Unit,
     onLikeClick: () -> Unit,
     onRepostClick: () -> Unit,
+    onQuoteClick: () -> Unit,
     onReplyClick: () -> Unit,
     onBookmarkClick: () -> Unit,
     onShareClick: () -> Unit,
@@ -408,10 +427,30 @@ private fun VideoFeedPageItem(
         }
     }
 
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
+    val pausedIndicatorEnter =
+        if (reduceMotion) {
+            EnterTransition.None
+        } else {
+            CatbirdMotionTransitions.fadeInFast() + scaleIn(initialScale = 0.85f, animationSpec = CatbirdMotion.spatialFast())
+        }
+    val pausedIndicatorExit =
+        if (reduceMotion) {
+            ExitTransition.None
+        } else {
+            CatbirdMotionTransitions.fadeOutFast() + scaleOut(targetScale = 0.9f, animationSpec = CatbirdMotion.effectsFast())
+        }
+
     var tracks by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks) }
-    var positionMs by remember(exoPlayer) { mutableLongStateOf(0L) }
-    var durationMs by remember(exoPlayer) { mutableLongStateOf(0L) }
-    var scrubFraction by remember(exoPlayer) { mutableStateOf<Float?>(null) }
+    var isScrubbing by remember(exoPlayer) { mutableStateOf(false) }
+    var scrubPreviewMs by remember(exoPlayer) { mutableStateOf<Long?>(null) }
+
+    val playbackPosition =
+        rememberPlaybackPositionState(
+            player = exoPlayer,
+            isActive = playback.shouldPlay,
+            isScrubbing = isScrubbing,
+        )
 
     DisposableEffect(exoPlayer) {
         val listener =
@@ -431,21 +470,9 @@ private fun VideoFeedPageItem(
                 override fun onTracksChanged(newTracks: Tracks) {
                     tracks = newTracks
                 }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) durationMs = exoPlayer.duration.coerceAtLeast(0L)
-                }
             }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
-    }
-
-    LaunchedEffect(exoPlayer, playback.shouldPlay) {
-        while (playback.shouldPlay) {
-            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-            durationMs = exoPlayer.duration.coerceAtLeast(0L)
-            delay(500)
-        }
     }
 
     // Captions: the toggle exists only when the stream carries text tracks.
@@ -495,23 +522,18 @@ private fun VideoFeedPageItem(
                     .semantics { contentDescription = videoDescription },
         )
 
-        if (playback.showsPausedIndicator) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
+        AnimatedVisibility(
+            visible = playback.showsPausedIndicator,
+            enter = pausedIndicatorEnter,
+            exit = pausedIndicatorExit,
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            MediaOverlayIconBadge(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = null,
+                badgeSize = 72.dp,
+                iconSize = 40.dp,
+            )
         }
 
         VideoFeedTopRightControls(
@@ -529,57 +551,24 @@ private fun VideoFeedPageItem(
         )
 
         // Overlay: Author info & text (bottom left)
-        Column(
+        VideoFeedAuthorOverlay(
+            item = item,
+            onAuthorClick = onAuthorClick,
+            onFollowClick = onFollowClick,
+            onPostClick = onPostClick,
             modifier =
                 Modifier
                     .align(Alignment.BottomStart)
                     .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
-                    .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE)
-                    .background(Color.Black, MaterialTheme.shapes.medium)
-                    .padding(horizontal = 8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable(onClick = onAuthorClick).minimumInteractiveComponentSize(),
-            ) {
-                AvatarImage(
-                    avatarUrl = item.post.author.avatarUrl,
-                    contentDescription = item.post.author.displayName,
-                    size = 36.dp,
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = item.post.author.displayName ?: item.post.author.handle,
-                    color = Color.White,
-                    fontWeight = FontWeight.Bold,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(
-                    text = "@${item.post.author.handle}",
-                    color = Color.White.copy(alpha = 0.7f),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-
-            if (item.post.text.isNotBlank()) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = item.post.text,
-                    color = Color.White,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.clickable(onClick = onPostClick).minimumInteractiveComponentSize(),
-                )
-            }
-        }
+                    .padding(start = 16.dp, end = 80.dp, bottom = SCRUB_BAR_CLEARANCE),
+        )
 
         // Overlay: Actions (bottom right)
         VideoFeedActionRail(
             item = item,
             onLikeClick = onLikeClick,
             onRepostClick = onRepostClick,
+            onQuoteClick = onQuoteClick,
             onReplyClick = onReplyClick,
             onBookmarkClick = onBookmarkClick,
             onShareClick = onShareClick,
@@ -591,7 +580,9 @@ private fun VideoFeedPageItem(
                     .padding(top = 64.dp, end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
         )
 
-        // Scrub bar with elapsed / total time (bottom). No animation, so reduce-motion is respected.
+        // Tactile scrub rail with tabular elapsed / total time (bottom).
+        val shownPosition = scrubPreviewMs ?: playbackPosition.positionMs
+        val durationMs = playbackPosition.durationMs
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -603,32 +594,24 @@ private fun VideoFeedPageItem(
                     .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(horizontal = 16.dp),
         ) {
-            Slider(
-                value = scrubFraction ?: VideoFeedSeek.fractionForPosition(positionMs, durationMs),
-                onValueChange = { scrubFraction = it },
-                onValueChangeFinished = {
-                    scrubFraction?.let { fraction ->
-                        val target = VideoFeedSeek.positionForFraction(fraction, durationMs)
-                        exoPlayer.seekTo(target)
-                        positionMs = target
-                    }
-                    scrubFraction = null
+            VideoScrubBar(
+                positionMs = shownPosition,
+                durationMs = durationMs,
+                onSeekFinished = { targetMs ->
+                    scrubPreviewMs = null
+                    exoPlayer.seekTo(targetMs)
                 },
-                enabled = durationMs > 0L,
-                colors =
-                    SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                    ),
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = "Seek video" },
+                onScrubPreview = { previewMs ->
+                    scrubPreviewMs = previewMs
+                },
+                onScrubbingChanged = { scrubbing ->
+                    isScrubbing = scrubbing
+                    if (!scrubbing) scrubPreviewMs = null
+                },
+                modifier = Modifier.weight(1f),
             )
-            val shownPosition = scrubFraction?.let { VideoFeedSeek.positionForFraction(it, durationMs) } ?: positionMs
-            Text(
-                text = "${VideoFeedSeek.formatTime(shownPosition)} / ${VideoFeedSeek.formatTime(durationMs)}",
+            VideoTimecodeText(
+                text = "${formatVideoTime(shownPosition)} / ${formatVideoTime(durationMs)}",
                 color = Color.White,
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -656,61 +639,166 @@ internal fun VideoFeedTopRightControls(
         }
 
         if (captionsAvailable) {
-            IconButton(onClick = onToggleCaptions, modifier = Modifier.size(48.dp)) {
-                val pillBackground =
-                    if (showCaptions) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        Color.Black.copy(alpha = 0.6f)
-                    }
-                val iconTint =
-                    if (showCaptions) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        Color.White
-                    }
-                Box(
-                    modifier =
-                        Modifier
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(pillBackground)
-                            .then(
-                                if (showCaptions) {
-                                    Modifier
-                                } else {
-                                    Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
-                                },
-                            ).padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
-                        contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp),
+            MediaOverlayIconButton(
+                onClick = onToggleCaptions,
+                imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
+                selected = showCaptions,
+            )
+        }
+
+        MediaOverlayIconButton(
+            onClick = onToggleMute,
+            imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            contentDescription = if (muted) "Unmute" else "Mute",
+        )
+    }
+}
+
+@Composable
+internal fun VideoFeedAuthorOverlay(
+    item: VideoFeedItem,
+    onAuthorClick: () -> Unit,
+    onFollowClick: () -> Unit,
+    onPostClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hapticController = rememberHapticFeedbackController()
+
+    Column(
+        modifier =
+            modifier
+                .background(Color.Black, MaterialTheme.shapes.medium)
+                .padding(horizontal = 8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                    Modifier
+                        .weight(1f, fill = false)
+                        .clickable(onClick = onAuthorClick)
+                        .minimumInteractiveComponentSize(),
+            ) {
+                AvatarImage(
+                    avatarUrl = item.post.author.avatarUrl,
+                    contentDescription = item.post.author.displayName,
+                    size = 36.dp,
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = item.post.author.displayName ?: item.post.author.handle,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = "@${item.post.author.handle}",
+                        color = Color.White.copy(alpha = 0.7f),
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-        }
 
-        IconButton(onClick = onToggleMute, modifier = Modifier.size(48.dp)) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = if (muted) "Unmute" else "Mute",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
+            if (item.canFollowAuthor) {
+                VideoFeedFollowButton(
+                    isFollowing = item.isFollowingAuthor,
+                    isPending = item.isFollowPending,
+                    onClick = {
+                        hapticController.performTap()
+                        onFollowClick()
+                    },
                 )
             }
+        }
+
+        if (item.post.text.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = item.post.text,
+                color = Color.White,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.clickable(onClick = onPostClick).minimumInteractiveComponentSize(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun VideoFeedFollowButton(
+    isFollowing: Boolean,
+    isPending: Boolean,
+    onClick: () -> Unit,
+) {
+    val followLabel =
+        if (isFollowing) {
+            stringResource(R.string.common_following)
+        } else {
+            stringResource(R.string.common_follow)
+        }
+    val pillBackground =
+        when {
+            isFollowing && isPending -> Color.White.copy(alpha = 0.1f)
+            isFollowing -> Color.White.copy(alpha = 0.16f)
+            isPending -> Color.White.copy(alpha = 0.6f)
+            else -> Color.White
+        }
+    val pillContentColor =
+        when {
+            isFollowing && isPending -> Color.White.copy(alpha = 0.6f)
+            isFollowing -> Color.White
+            isPending -> Color.Black.copy(alpha = 0.6f)
+            else -> Color.Black
+        }
+    Box(
+        modifier =
+            Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .minimumInteractiveComponentSize()
+                .clickable(
+                    enabled = !isPending,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .height(32.dp)
+                    .clip(CircleShape)
+                    .background(pillBackground)
+                    .then(
+                        if (isFollowing) {
+                            Modifier.border(
+                                width = 1.dp,
+                                color = Color.White.copy(alpha = 0.45f),
+                                shape = CircleShape,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ).padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = followLabel,
+                color = pillContentColor,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+            )
         }
     }
 }
@@ -725,6 +813,7 @@ internal fun VideoFeedActionRail(
     onShareClick: () -> Unit,
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onQuoteClick: () -> Unit = {},
 ) {
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
@@ -764,24 +853,82 @@ internal fun VideoFeedActionRail(
             )
         }
 
-        // Repost
+        // Repost / Quote
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            IconButton(
-                modifier = Modifier.size(48.dp),
-                onClick = {
-                    feedback.play(
-                        if (item.post.isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
-                        view = view,
+            var showRepostMenu by remember { mutableStateOf(false) }
+            val isReposted = item.post.isReposted || item.post.repostUri != null
+            Box {
+                IconButton(
+                    modifier = Modifier.size(48.dp),
+                    onClick = {
+                        hapticController.performTap()
+                        showRepostMenu = true
+                    },
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Repeat,
+                        contentDescription = "Repost",
+                        tint = if (isReposted) MaterialTheme.colorScheme.primary else Color.White,
+                        modifier = Modifier.size(28.dp),
                     )
-                    onRepostClick()
-                },
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Repeat,
-                    contentDescription = "Repost",
-                    tint = if (item.post.isReposted) MaterialTheme.colorScheme.primary else Color.White,
-                    modifier = Modifier.size(28.dp),
-                )
+                }
+                if (showRepostMenu) {
+                    DropdownMenu(
+                        expanded = showRepostMenu,
+                        onDismissRequest = { showRepostMenu = false },
+                        shape = RoundedCornerShape(18.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Repeat,
+                                    contentDescription = null,
+                                    tint =
+                                        if (isReposted) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurface
+                                        },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            text = {
+                                Text(
+                                    if (isReposted) {
+                                        stringResource(R.string.feed_undo_repost)
+                                    } else {
+                                        stringResource(R.string.feed_repost)
+                                    },
+                                )
+                            },
+                            onClick = {
+                                showRepostMenu = false
+                                feedback.play(
+                                    if (isReposted) FeedbackMoment.UNREPOST else FeedbackMoment.REPOST,
+                                    view = view,
+                                )
+                                onRepostClick()
+                            },
+                        )
+                        DropdownMenuItem(
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Outlined.FormatQuote,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            },
+                            text = { Text(stringResource(R.string.feed_quote)) },
+                            enabled = !item.post.viewerEmbeddingDisabled,
+                            onClick = {
+                                showRepostMenu = false
+                                hapticController.performTap()
+                                onQuoteClick()
+                            },
+                        )
+                    }
+                }
             }
             Text(
                 text = "${item.post.repostCount}",

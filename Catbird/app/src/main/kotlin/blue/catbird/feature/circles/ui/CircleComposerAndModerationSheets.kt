@@ -260,7 +260,10 @@ private fun CircleComposerActions(
             shape = CatbirdCornerShapes.pill,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("circle_composer_submit"),
         ) {
-            val busyLabel = if (encrypted) "Sealing…" else "Posting…"
+            val busyLabel =
+                stringResource(
+                    if (encrypted) R.string.misc_circle_encrypting else R.string.misc_circle_posting,
+                )
             Text(if (busy) busyLabel else stringResource(R.string.misc_post))
         }
     }

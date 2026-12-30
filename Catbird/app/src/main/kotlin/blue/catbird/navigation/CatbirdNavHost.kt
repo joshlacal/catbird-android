@@ -378,6 +378,11 @@ fun CatbirdNavHost(
                             onConvoClick = { id ->
                                 navController.navigate(Routes.bskyConversation(id))
                             },
+                            onNavigateToProfile = { did -> navController.navigate(Routes.profile(did)) },
+                            onNavigateToThread = { uri -> navController.navigate(Routes.thread(uri)) },
+                            onNavigateToFeed = { uri -> navController.navigate(Routes.feedDetail(uri)) },
+                            onNavigateToList = { uri -> navController.navigate(Routes.listDetail(uri)) },
+                            onNavigateToStarterPack = { uri -> navController.navigate(Routes.starterPack(uri)) },
                         )
                     }
 
@@ -1011,6 +1016,7 @@ fun CatbirdNavHost(
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                             onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                             onReplyClick = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
+                            onQuoteClick = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
                         )
                     }
                     composable(Routes.EDIT_PROFILE) {

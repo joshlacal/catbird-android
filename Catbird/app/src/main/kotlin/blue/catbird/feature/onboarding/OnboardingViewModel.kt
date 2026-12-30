@@ -11,11 +11,17 @@ import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.domain.model.ProfileView
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import timber.log.Timber
 import javax.inject.Inject
 
@@ -34,6 +40,9 @@ class OnboardingViewModel
         val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
         private var lastPersistedInterests: Set<String>? = null
+        private var stepLoadJob: Job? = null
+        private var stepLoadGeneration: Long = 0L
+        private val suggestionPermits = Semaphore(MAX_CONCURRENT_SUGGESTION_REQUESTS)
 
         fun toggleInterest(interestId: String) {
             _uiState.update { state ->
@@ -51,6 +60,7 @@ class OnboardingViewModel
             val current = _uiState.value.currentStep
             when (current) {
                 OnboardingStep.INTERESTS -> {
+                    cancelStepLoad()
                     val selected = _uiState.value.selectedInterests
                     _uiState.update { it.copy(currentStep = OnboardingStep.SUGGESTED_ACCOUNTS, error = null, actionError = null) }
                     if (selected.isNotEmpty()) {
@@ -59,6 +69,7 @@ class OnboardingViewModel
                     loadSuggestedAccounts()
                 }
                 OnboardingStep.SUGGESTED_ACCOUNTS -> {
+                    cancelStepLoad()
                     _uiState.update { it.copy(currentStep = OnboardingStep.SUGGESTED_STARTER_PACKS, error = null, actionError = null) }
                     loadSuggestedStarterPacks()
                 }
@@ -77,23 +88,39 @@ class OnboardingViewModel
                     OnboardingStep.SUGGESTED_STARTER_PACKS -> OnboardingStep.SUGGESTED_ACCOUNTS
                 }
             if (prev != null) {
-                _uiState.update { it.copy(currentStep = prev, error = null, actionError = null) }
+                cancelStepLoad()
+                _uiState.update {
+                    it.copy(
+                        currentStep = prev,
+                        isLoading = false,
+                        error = null,
+                        actionError = null,
+                    )
+                }
             }
         }
 
         fun goToStep(target: OnboardingStep) {
             val state = _uiState.value
             if (target == state.currentStep) return
-            _uiState.update { it.copy(currentStep = target, error = null, actionError = null) }
+            cancelStepLoad()
+            _uiState.update {
+                it.copy(
+                    currentStep = target,
+                    isLoading = false,
+                    error = null,
+                    actionError = null,
+                )
+            }
             when (target) {
                 OnboardingStep.INTERESTS -> Unit
                 OnboardingStep.SUGGESTED_ACCOUNTS -> {
-                    if (state.suggestedAccounts.isEmpty() && !state.isLoading) {
+                    if (state.suggestedAccounts.isEmpty()) {
                         loadSuggestedAccounts()
                     }
                 }
                 OnboardingStep.SUGGESTED_STARTER_PACKS -> {
-                    if (state.suggestedStarterPacks.isEmpty() && !state.isLoading) {
+                    if (state.suggestedStarterPacks.isEmpty()) {
                         loadSuggestedStarterPacks()
                     }
                 }
@@ -223,91 +250,132 @@ class OnboardingViewModel
             }
         }
 
+        private fun cancelStepLoad() {
+            stepLoadGeneration++
+            stepLoadJob?.cancel()
+            stepLoadJob = null
+        }
+
         private fun loadSuggestedAccounts() {
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoading = true, error = null) }
-                val interests = _uiState.value.selectedInterests.toList()
-                val merged = linkedMapOf<String, ProfileView>()
-                var lastError: Throwable? = null
+            cancelStepLoad()
+            val generation = stepLoadGeneration
+            stepLoadJob =
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoading = true, error = null) }
+                    val interests = _uiState.value.selectedInterests.toList()
+                    val merged = linkedMapOf<String, ProfileView>()
+                    var lastError: Throwable? = null
 
-                val categories: List<String?> = if (interests.isEmpty()) listOf(null) else interests
-                for (category in categories) {
-                    searchRepository
-                        .getSuggestedUsersForExplore(category = category, limit = 15)
-                        .onSuccess { profiles ->
-                            for (profile in profiles) {
-                                merged.putIfAbsent(profile.did, profile)
-                            }
-                        }.onFailure { error ->
-                            Timber.w(error, "Failed to load explore suggestions for category=$category")
-                            lastError = error
+                    val categories: List<String?> = if (interests.isEmpty()) listOf(null) else interests
+                    val exploreResults =
+                        mapBoundedParallel(categories) { category ->
+                            searchRepository.getSuggestedUsersForExplore(category = category, limit = 15)
                         }
-                }
-
-                // Fallback to actor search if explore endpoint returned empty with no network failure
-                if (merged.isEmpty() && lastError == null && interests.isNotEmpty()) {
-                    for (interest in interests.take(3)) {
-                        searchRepository
-                            .searchActors(query = interest)
-                            .onSuccess { results ->
-                                for (profile in results.items) {
+                    if (generation != stepLoadGeneration) return@launch
+                    for ((category, result) in exploreResults) {
+                        result
+                            .onSuccess { profiles ->
+                                for (profile in profiles) {
                                     merged.putIfAbsent(profile.did, profile)
                                 }
                             }.onFailure { error ->
-                                Timber.w(error, "Fallback actor search failed for interest=$interest")
+                                Timber.w(error, "Failed to load explore suggestions for category=$category")
                                 lastError = error
                             }
                     }
-                }
 
-                if (merged.isNotEmpty() || lastError == null) {
-                    _uiState.update {
-                        it.copy(
-                            suggestedAccounts = merged.values.toList(),
-                            isLoading = false,
-                            error = null,
-                        )
+                    // Fallback to actor search if explore endpoint returned empty with no network failure
+                    if (merged.isEmpty() && lastError == null && interests.isNotEmpty()) {
+                        val fallbackResults =
+                            mapBoundedParallel(interests.take(3)) { interest ->
+                                searchRepository.searchActors(query = interest)
+                            }
+                        for ((interest, result) in fallbackResults) {
+                            result
+                                .onSuccess { results ->
+                                    for (profile in results.items) {
+                                        merged.putIfAbsent(profile.did, profile)
+                                    }
+                                }.onFailure { error ->
+                                    Timber.w(error, "Fallback actor search failed for interest=$interest")
+                                    lastError = error
+                                }
+                        }
                     }
-                } else {
-                    val mapped =
-                        UiErrorMapper.map(
-                            throwable = lastError ?: IllegalStateException("Couldn't load suggested accounts."),
-                            fallbackTitle = "Couldn't load suggested accounts",
-                            fallbackMessage = "We couldn't load suggested accounts right now. Please try again.",
-                        )
-                    _uiState.update {
-                        it.copy(
-                            isLoading = false,
-                            error = mapped.message,
-                        )
-                    }
+
+                    if (generation != stepLoadGeneration) return@launch
+                    updateSuggestedAccountsState(merged, lastError)
+                }
+        }
+
+        private fun updateSuggestedAccountsState(
+            merged: Map<String, ProfileView>,
+            lastError: Throwable?,
+        ) {
+            if (merged.isNotEmpty() || lastError == null) {
+                _uiState.update {
+                    it.copy(
+                        suggestedAccounts = merged.values.toList(),
+                        isLoading = false,
+                        error = null,
+                    )
+                }
+            } else {
+                val mapped =
+                    UiErrorMapper.map(
+                        throwable = lastError,
+                        fallbackTitle = "Couldn't load suggested accounts",
+                        fallbackMessage = "We couldn't load suggested accounts right now. Please try again.",
+                    )
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        error = mapped.message,
+                    )
                 }
             }
         }
 
-        private fun loadSuggestedStarterPacks() {
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoading = true, error = null) }
-                searchRepository
-                    .getSuggestedStarterPacks()
-                    .onSuccess { packs ->
-                        _uiState.update { it.copy(suggestedStarterPacks = packs, isLoading = false, error = null) }
-                    }.onFailure { error ->
-                        Timber.w(error, "Failed to load suggested starter packs")
-                        val mapped =
-                            UiErrorMapper.map(
-                                throwable = error,
-                                fallbackTitle = "Couldn't load starter packs",
-                                fallbackMessage = "We couldn't load starter packs right now. Please try again.",
-                            )
-                        _uiState.update {
-                            it.copy(
-                                isLoading = false,
-                                error = mapped.message,
-                            )
+        private suspend fun <K, V> mapBoundedParallel(
+            keys: List<K>,
+            block: suspend (K) -> Result<V>,
+        ): List<Pair<K, Result<V>>> =
+            coroutineScope {
+                keys
+                    .map { key ->
+                        async {
+                            key to suggestionPermits.withPermit { block(key) }
                         }
-                    }
+                    }.awaitAll()
             }
+
+        private fun loadSuggestedStarterPacks() {
+            cancelStepLoad()
+            val generation = stepLoadGeneration
+            stepLoadJob =
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoading = true, error = null) }
+                    val result = searchRepository.getSuggestedStarterPacks()
+                    if (generation != stepLoadGeneration) return@launch
+                    result
+                        .onSuccess { packs ->
+                            _uiState.update { it.copy(suggestedStarterPacks = packs, isLoading = false, error = null) }
+                        }.onFailure { error ->
+                            Timber.w(error, "Failed to load suggested starter packs")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = error,
+                                    fallbackTitle = "Couldn't load starter packs",
+                                    fallbackMessage = "We couldn't load starter packs right now. Please try again.",
+                                )
+                            _uiState.update {
+                                it.copy(
+                                    isLoading = false,
+                                    error = mapped.message,
+                                )
+                            }
+                        }
+                }
         }
 
         fun skipOnboarding() {
@@ -320,8 +388,9 @@ class OnboardingViewModel
 
         private fun completeOnboarding() {
             if (_uiState.value.isSaving || _uiState.value.isCompleted) return
+            cancelStepLoad()
             viewModelScope.launch {
-                _uiState.update { it.copy(isSaving = true, actionError = null) }
+                _uiState.update { it.copy(isLoading = false, isSaving = true, actionError = null) }
                 val selected = _uiState.value.selectedInterests
                 if (selected.isNotEmpty() && selected != lastPersistedInterests) {
                     persistInterests(selected)
@@ -339,5 +408,9 @@ class OnboardingViewModel
                 }.onFailure { error ->
                     Timber.w(error, "Failed to persist onboarding interests; continuing")
                 }
+        }
+
+        companion object {
+            internal const val MAX_CONCURRENT_SUGGESTION_REQUESTS = 4
         }
     }

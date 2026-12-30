@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,7 +78,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
@@ -83,6 +85,9 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +96,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.chat.BskyConvoSession
 import blue.catbird.domain.model.BlueskyMessage
+import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.feature.chat.ChatCompositionProbe
@@ -98,21 +104,22 @@ import blue.catbird.feature.chat.LocalChatCompositionProbe
 import blue.catbird.feature.chat.calculateChatBubbleMaxWidth
 import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ChatRequestActionRow
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
+import blue.catbird.feature.chat.components.LeaveConversationDialog
 import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.ReverseListPaginationEffect
 import blue.catbird.feature.chat.components.SystemMessage
 import blue.catbird.feature.chat.components.TypingIndicatorBubble
 import blue.catbird.feature.chat.components.nestedScaffoldImePadding
+import blue.catbird.feature.chat.components.rememberChatBubbleStyle
 import blue.catbird.feature.chat.components.rememberConversationViewModel
-import blue.catbird.feature.chat.components.senderColorForDid
+import blue.catbird.feature.chat.components.rememberMessageHighlightState
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.security.findFragmentActivity
 import blue.catbird.security.rememberBiometricAuthManager
-import blue.catbird.theme.CatbirdGradients
 import blue.catbird.theme.CatbirdMotion
-import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
@@ -165,7 +172,6 @@ fun BskyConversationScreen(
     var selectedMessageForActionsId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedMessageForReactionsDetailId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedMessageForReportId by rememberSaveable { mutableStateOf<String?>(null) }
-    var highlightedMessageId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Indexed once per message/member list change, not scanned per keystroke or per row.
     val messagesById = remember(uiState.messages) { uiState.messages.associateBy { it.id } }
@@ -228,12 +234,7 @@ fun BskyConversationScreen(
         view = view,
     )
 
-    LaunchedEffect(highlightedMessageId) {
-        if (highlightedMessageId != null) {
-            kotlinx.coroutines.delay(1500)
-            highlightedMessageId = null
-        }
-    }
+    val highlightState = rememberMessageHighlightState()
 
     LaunchedEffect(uiState.snackbarMessage) {
         uiState.snackbarMessage?.let { msg ->
@@ -580,7 +581,7 @@ fun BskyConversationScreen(
                                 maxWidth = maxBubbleWidth,
                                 showSenderName = uiState.isGroup && !message.isFromMe && !isSameSenderAsPrev,
                                 senderName = senderName,
-                                isHighlighted = highlightedMessageId == message.id,
+                                isHighlighted = highlightState.highlightedMessageId == message.id,
                                 repliedToSenderName = parentSenderName,
                                 onLongPress = { selectedMessageForActionsId = message.id },
                                 onRetrySend = { messageId -> viewModel.retryMessage(messageId) },
@@ -592,17 +593,14 @@ fun BskyConversationScreen(
                                 onLabelerEmbedClick = { did -> onNavigateToProfile?.invoke(did) },
                                 onStarterPackEmbedClick = { uri -> onNavigateToStarterPack?.invoke(uri) },
                                 onGroupInviteEmbedClick = { url -> runCatching { uriHandler.openUri(url) } },
-                                onQuotedParentClick = onParentClick@{
-                                    val parentId =
-                                        repliedTo?.id?.takeIf { it.isNotEmpty() }
-                                            ?: return@onParentClick
-                                    val targetIndex = messages.indexOfFirst { it.id == parentId }
-                                    if (targetIndex >= 0) {
-                                        highlightedMessageId = parentId
-                                        coroutineScope.launch {
-                                            listState.animateScrollToItem(targetIndex)
-                                        }
-                                    }
+                                onQuotedParentClick = {
+                                    highlightState.highlightAndScrollTo(
+                                        targetId = repliedTo?.id,
+                                        messages = messages,
+                                        messageId = { it.id },
+                                        listState = listState,
+                                        coroutineScope = coroutineScope,
+                                    )
                                 },
                             )
                         }
@@ -640,6 +638,13 @@ fun BskyConversationScreen(
             reactions = msg.reactions,
             members = uiState.members,
             onDismiss = { selectedMessageForReactionsDetailId = null },
+            onMemberClick =
+                onNavigateToProfile?.let { navigate ->
+                    { did ->
+                        selectedMessageForReactionsDetailId = null
+                        navigate(did)
+                    }
+                },
         )
     }
 
@@ -728,29 +733,68 @@ fun BskyConversationScreen(
     }
 
     if (showMembersSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        CatbirdModalBottomSheet(
-            onDismissRequest = { showMembersSheet = false },
-            sheetState = sheetState,
-        ) {
-            Column(
+        BskyMembersSheet(
+            members = uiState.members,
+            onDismiss = { showMembersSheet = false },
+            onMemberClick =
+                onNavigateToProfile?.let { navigate ->
+                    { did ->
+                        showMembersSheet = false
+                        navigate(did)
+                    }
+                },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun BskyMembersSheet(
+    members: List<BlueskyProfile>,
+    onDismiss: () -> Unit,
+    onMemberClick: ((String) -> Unit)? = null,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    CatbirdModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = stringResource(R.string.chat_group_members),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+            )
+
+            LazyColumn(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 24.dp),
+                        .weight(1f, fill = false)
+                        .testTag("bsky_members_list"),
+                contentPadding = PaddingValues(bottom = 24.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.chat_group_members),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
-                )
+                items(
+                    items = members,
+                    key = { it.did },
+                ) { member ->
+                    val rowModifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 56.dp)
+                            .then(
+                                if (onMemberClick != null) {
+                                    Modifier
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                        }.clickable { onMemberClick(member.did) }
+                                } else {
+                                    Modifier
+                                },
+                            ).padding(horizontal = 24.dp, vertical = 8.dp)
 
-                uiState.members.forEach { member ->
                     Row(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 8.dp),
+                        modifier = rowModifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
@@ -759,15 +803,19 @@ fun BskyConversationScreen(
                             displayName = member.effectiveDisplayName,
                             size = 40.dp,
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = member.effectiveDisplayName,
                                 style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = "@${member.handle}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -784,53 +832,57 @@ internal fun DestructiveActionConfirmationDialog(
     onDismiss: () -> Unit,
     onConfirm: (PendingDestructiveAction) -> Unit,
 ) {
-    val title =
-        when (action) {
-            PendingDestructiveAction.LeaveConversation ->
-                if (isGroup) {
-                    stringResource(R.string.chat_leave_group_2)
-                } else {
-                    stringResource(R.string.chat_leave_conversation_2)
-                }
-            PendingDestructiveAction.RejectRequest -> stringResource(R.string.chat_delete_request_title)
-            PendingDestructiveAction.BlockAndRejectRequest -> stringResource(R.string.chat_block_account_title)
-            is PendingDestructiveAction.DeleteMessage -> stringResource(R.string.chat_delete_message_title)
-        }
-    val message =
-        when (action) {
-            PendingDestructiveAction.LeaveConversation ->
-                stringResource(R.string.chat_your_messages_will_be_deleted_for)
-            PendingDestructiveAction.RejectRequest ->
-                stringResource(R.string.chat_delete_request_body)
-            PendingDestructiveAction.BlockAndRejectRequest ->
-                stringResource(R.string.chat_block_account_body)
-            is PendingDestructiveAction.DeleteMessage ->
-                stringResource(R.string.chat_delete_message_body)
-        }
-    val confirmLabel =
-        when (action) {
-            PendingDestructiveAction.LeaveConversation -> stringResource(R.string.chat_leave)
-            PendingDestructiveAction.RejectRequest -> stringResource(R.string.common_delete)
-            PendingDestructiveAction.BlockAndRejectRequest -> stringResource(R.string.lists_block)
-            is PendingDestructiveAction.DeleteMessage -> stringResource(R.string.common_delete)
-        }
+    if (action == PendingDestructiveAction.LeaveConversation) {
+        LeaveConversationDialog(
+            isGroup = isGroup,
+            bodyText = stringResource(R.string.chat_your_messages_will_be_deleted_for),
+            onDismiss = onDismiss,
+            onConfirmLeave = { onConfirm(action) },
+            modifier = Modifier.adaptiveDialogWidth(),
+        )
+    } else {
+        val title =
+            when (action) {
+                PendingDestructiveAction.RejectRequest -> stringResource(R.string.chat_delete_request_title)
+                PendingDestructiveAction.BlockAndRejectRequest -> stringResource(R.string.chat_block_account_title)
+                is PendingDestructiveAction.DeleteMessage -> stringResource(R.string.chat_delete_message_title)
+                PendingDestructiveAction.LeaveConversation -> error("Handled by LeaveConversationDialog")
+            }
+        val message =
+            when (action) {
+                PendingDestructiveAction.RejectRequest ->
+                    stringResource(R.string.chat_delete_request_body)
+                PendingDestructiveAction.BlockAndRejectRequest ->
+                    stringResource(R.string.chat_block_account_body)
+                is PendingDestructiveAction.DeleteMessage ->
+                    stringResource(R.string.chat_delete_message_body)
+                PendingDestructiveAction.LeaveConversation -> error("Handled by LeaveConversationDialog")
+            }
+        val confirmLabel =
+            when (action) {
+                PendingDestructiveAction.RejectRequest -> stringResource(R.string.common_delete)
+                PendingDestructiveAction.BlockAndRejectRequest -> stringResource(R.string.lists_block)
+                is PendingDestructiveAction.DeleteMessage -> stringResource(R.string.common_delete)
+                PendingDestructiveAction.LeaveConversation -> error("Handled by LeaveConversationDialog")
+            }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.adaptiveDialogWidth(),
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(action) }) {
-                Text(confirmLabel, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.common_cancel))
-            }
-        },
-    )
+        AlertDialog(
+            onDismissRequest = onDismiss,
+            modifier = Modifier.adaptiveDialogWidth(),
+            title = { Text(title) },
+            text = { Text(message) },
+            confirmButton = {
+                TextButton(onClick = { onConfirm(action) }) {
+                    Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.common_cancel))
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -879,60 +931,19 @@ private fun RequestFooter(
     onBlock: () -> Unit,
     onReport: () -> Unit,
 ) {
-    var showRejectMenu by remember { mutableStateOf(false) }
-
-    Row(
+    ChatRequestActionRow(
+        onAccept = onAccept,
+        onReject = onReject,
+        onBlock = onBlock,
+        onReport = onReport,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surfaceContainer)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalSpacing = 12.dp,
         verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Button(
-            onClick = onAccept,
-            modifier = Modifier.weight(1f),
-        ) {
-            Text(stringResource(R.string.chat_accept))
-        }
-
-        Box(modifier = Modifier.weight(1f)) {
-            OutlinedButton(
-                onClick = { showRejectMenu = true },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.chat_reject))
-            }
-
-            DropdownMenu(
-                expanded = showRejectMenu,
-                onDismissRequest = { showRejectMenu = false },
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_delete_for_me)) },
-                    onClick = {
-                        showRejectMenu = false
-                        onReject()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_block_account), color = MaterialTheme.colorScheme.error) },
-                    onClick = {
-                        showRejectMenu = false
-                        onBlock()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_report)) },
-                    onClick = {
-                        showRejectMenu = false
-                        onReport()
-                    },
-                )
-            }
-        }
-    }
+    )
 }
 
 @Composable
@@ -993,28 +1004,14 @@ private fun MessageBubble(
 ) {
     val isOwn = message.isFromMe
     val isFailed = message.deliveryStatus.isFailed
-    val senderColor =
-        remember(message.senderDid) {
-            senderColorForDid(message.senderDid)
-        }
-    val accent = LocalAccentColor.current
-    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val sentGradientBrush =
-        remember(accent, isDark) {
-            CatbirdGradients.sentBubbleBrush(accentColor = accent, darkTheme = isDark)
-        }
-    val sentTextColor =
-        remember(accent, isDark) {
-            CatbirdGradients.sentBubbleContentColor(accentColor = accent, darkTheme = isDark)
-        }
-    val normalBg =
-        when {
-            isFailed -> MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
-            isOwn -> CatbirdGradients.sentBubbleColors(accentColor = accent, darkTheme = isDark).first()
-            else -> MaterialTheme.colorScheme.surfaceContainerHigh
-        }
+    val bubbleStyle =
+        rememberChatBubbleStyle(
+            senderDid = message.senderDid,
+            isOwn = isOwn,
+            isFailed = isFailed,
+        )
     val bubbleBg by animateColorAsState(
-        targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else normalBg,
+        targetValue = if (isHighlighted) MaterialTheme.colorScheme.tertiaryContainer else bubbleStyle.normalBackgroundColor,
         animationSpec = CatbirdMotion.effectsFast(),
         label = "bubbleHighlight",
     )
@@ -1024,7 +1021,7 @@ private fun MessageBubble(
             isFailed = isFailed,
             isHighlighted = isHighlighted,
             useSentGradient = useSentGradient,
-            sentTextColor = sentTextColor,
+            sentTextColor = bubbleStyle.sentTextColor,
             errorColor = MaterialTheme.colorScheme.onErrorContainer,
             highlightColor = MaterialTheme.colorScheme.onTertiaryContainer,
             surfaceColor = MaterialTheme.colorScheme.onSurface,
@@ -1035,10 +1032,10 @@ private fun MessageBubble(
         isOwn = isOwn,
         maxWidth = maxWidth,
         bubbleBackgroundColor = bubbleBg,
-        bubbleBackgroundBrush = if (useSentGradient) sentGradientBrush else null,
+        bubbleBackgroundBrush = if (useSentGradient) bubbleStyle.sentGradientBrush else null,
         showSenderName = showSenderName,
         senderName = senderName,
-        senderColor = senderColor,
+        senderColor = bubbleStyle.senderColor,
         hasReplyRef = repliedTo != null,
         replyParentName = repliedToSenderName,
         replyParentPreview = repliedTo?.textPreview,

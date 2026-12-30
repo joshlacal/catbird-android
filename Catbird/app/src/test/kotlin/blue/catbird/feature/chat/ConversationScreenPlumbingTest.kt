@@ -11,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -21,13 +22,17 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
+import blue.catbird.feature.chat.components.MessageHighlightState
 import blue.catbird.feature.chat.components.ReverseListPaginationEffect
+import blue.catbird.feature.chat.components.rememberMessageHighlightState
 import blue.catbird.ui.components.HapticFeedbackController
 import blue.catbird.ui.delight.BirdSound
 import blue.catbird.ui.delight.CatbirdFeedback
 import blue.catbird.ui.delight.FeedbackMoment
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -239,5 +244,69 @@ class ConversationScreenPlumbingTest {
         }
         composeRule.waitForIdle()
         assertEquals(1, loadOlderCount)
+    }
+
+    @Test
+    fun messageHighlightState_autoClearsAfter1500MsAndRestartsTimerOnSecondHighlight() {
+        val listState = LazyListState()
+        val messages =
+            listOf(
+                FakeMessage("m1", 1_000L),
+                FakeMessage("m2", 2_000L),
+                FakeMessage("m3", 3_000L),
+            )
+        lateinit var highlightState: MessageHighlightState
+        lateinit var scope: CoroutineScope
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            highlightState = rememberMessageHighlightState()
+            scope = rememberCoroutineScope()
+            Box(modifier = Modifier.height(200.dp).fillMaxWidth()) {
+                LazyColumn(state = listState, reverseLayout = true) {
+                    items(messages.size) { index ->
+                        Text(
+                            text = messages[index].id,
+                            modifier = Modifier.height(50.dp).fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        // Null, empty, or missing targetId must be a no-op.
+        composeRule.runOnUiThread {
+            highlightState.highlightAndScrollTo(null, messages, { it.id }, listState, scope)
+            highlightState.highlightAndScrollTo("", messages, { it.id }, listState, scope)
+            highlightState.highlightAndScrollTo("missing", messages, { it.id }, listState, scope)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertNull(highlightState.highlightedMessageId)
+
+        // Highlight first message; remains highlighted before 1500 ms.
+        composeRule.runOnUiThread {
+            highlightState.highlightAndScrollTo("m1", messages, { it.id }, listState, scope)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("m1", highlightState.highlightedMessageId)
+
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        assertEquals("m1", highlightState.highlightedMessageId)
+
+        // Tapping a second quoted parent within 1500 ms restarts the full 1500 ms timer.
+        composeRule.runOnUiThread {
+            highlightState.highlightAndScrollTo("m2", messages, { it.id }, listState, scope)
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("m2", highlightState.highlightedMessageId)
+
+        // 1000 ms after the second tap (2000 ms total) must still keep "m2" highlighted.
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        assertEquals("m2", highlightState.highlightedMessageId)
+
+        // Past 1500 ms from the second tap, highlight auto-clears.
+        composeRule.mainClock.advanceTimeBy(600L)
+        assertNull(highlightState.highlightedMessageId)
     }
 }

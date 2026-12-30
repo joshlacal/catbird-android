@@ -4,11 +4,15 @@
 import hashlib
 import io
 import json
+import os
 import sys
 import tarfile
 import tempfile
 import unittest
+import urllib.error
+from email.message import Message
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parent))
 import mls_jni_bundle as bundle
@@ -163,6 +167,133 @@ class MlsJniBundleTest(unittest.TestCase):
         build_id, expected = bundle.load_expected(bundle.DEFAULT_MANIFEST)
         self.assertTrue(build_id)
         self.assertEqual(sorted(expected), ABIS)
+
+
+class _FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.close()
+        return False
+
+
+class _RecordingOpener:
+    def __init__(self, outcomes):
+        self.outcomes = list(outcomes)
+        self.requests = []
+
+    def open(self, request, timeout=None):
+        self.requests.append((request, timeout))
+        outcome = self.outcomes.pop(0)
+        if isinstance(outcome, BaseException):
+            raise outcome
+        return _FakeResponse(outcome)
+
+
+def _http_error(url, code, headers=None):
+    hdrs = Message()
+    for key, value in (headers or {}).items():
+        hdrs[key] = value
+    return urllib.error.HTTPError(url, code, f"HTTP {code}", hdrs, io.BytesIO(b""))
+
+
+class DownloadRetryTest(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp = Path(self._tmp.name)
+        self.dest = self.tmp / "bundle.tar.gz"
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_does_not_inject_auth_headers_from_environment(self):
+        url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
+        opener = _RecordingOpener([b"ok"])
+        with mock.patch.dict(
+            os.environ,
+            {"GITHUB_TOKEN": "token-from-github", "GH_TOKEN": "token-from-gh"},
+            clear=True,
+        ):
+            bundle.download(url, self.dest, limit=1024, opener=opener, sleep=lambda _: None)
+
+        self.assertEqual(self.dest.read_bytes(), b"ok")
+        req, timeout = opener.requests[0]
+        self.assertIsNone(req.get_header("Authorization"))
+        self.assertEqual(req.get_header("User-agent"), "catbird-android-ci")
+        self.assertEqual(timeout, bundle.DOWNLOAD_TIMEOUT_SECONDS)
+
+    def test_retries_on_http_429_502_503_and_honors_capped_retry_after(self):
+        url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
+        opener = _RecordingOpener(
+            [
+                _http_error(url, 429, {"Retry-After": "3"}),
+                _http_error(url, 502, {"Retry-After": "999"}),
+                _http_error(url, 503, {"Retry-After": "not-a-number"}),
+                b"bundle-bytes",
+            ]
+        )
+        sleeps = []
+        with mock.patch("sys.stderr", io.StringIO()):
+            bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
+
+        self.assertEqual(self.dest.read_bytes(), b"bundle-bytes")
+        self.assertEqual(len(opener.requests), 4)
+        self.assertEqual(sleeps, [3.0, bundle.DOWNLOAD_MAX_RETRY_AFTER_SECONDS, 4.0])
+
+    def test_retries_on_url_error_and_timeout_error(self):
+        url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
+        opener = _RecordingOpener(
+            [
+                urllib.error.URLError("temporary dns failure"),
+                TimeoutError("timed out"),
+                b"recovered",
+            ]
+        )
+        sleeps = []
+        with mock.patch("sys.stderr", io.StringIO()):
+            bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
+
+        self.assertEqual(self.dest.read_bytes(), b"recovered")
+        self.assertEqual(len(opener.requests), 3)
+        self.assertEqual(sleeps, [1.0, 2.0])
+
+    def test_fast_failure_on_non_retryable_4xx_errors(self):
+        url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
+        for code in (401, 403, 404):
+            with self.subTest(code=code):
+                opener = _RecordingOpener([_http_error(url, code)])
+                sleeps = []
+                with self.assertRaises(bundle.BundleError) as ctx:
+                    bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
+                self.assertIn(f"HTTP {code}", str(ctx.exception))
+                self.assertEqual(len(opener.requests), 1)
+                self.assertEqual(sleeps, [])
+
+    def test_fast_failure_on_size_limit_exceeded(self):
+        url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
+        opener = _RecordingOpener([b"0123456789"])
+        sleeps = []
+        with self.assertRaises(bundle.BundleError) as ctx:
+            bundle.download(url, self.dest, limit=4, opener=opener, sleep=sleeps.append)
+        self.assertIn("exceeds 4 bytes", str(ctx.exception))
+        self.assertEqual(len(opener.requests), 1)
+        self.assertEqual(sleeps, [])
+        self.assertFalse(self.dest.exists())
+
+    def test_retry_exhaustion_raises_bundle_error_after_backoff(self):
+        url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
+        opener = _RecordingOpener([_http_error(url, 503) for _ in range(bundle.DOWNLOAD_MAX_ATTEMPTS)])
+        sleeps = []
+        with (
+            mock.patch("sys.stderr", io.StringIO()),
+            self.assertRaises(bundle.BundleError) as ctx,
+        ):
+            bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
+
+        self.assertIn("HTTP 503", str(ctx.exception))
+        self.assertEqual(len(opener.requests), bundle.DOWNLOAD_MAX_ATTEMPTS)
+        self.assertEqual(sleeps, [1.0, 2.0, 4.0])
 
 
 if __name__ == "__main__":

@@ -89,4 +89,29 @@ class AccountSwitcherViewModelTest {
             assertFalse(dismissed)
             assertEquals(AccountSwitcherViewModel.SWITCH_FAILED_MESSAGE, vm.uiState.value.errorMessage)
         }
+
+    @Test
+    fun `sources display names from seeded profile state and ephemeral lookup without failing on lookup errors`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val lookedUpDids = mutableListOf<String>()
+            val vm =
+                AccountSwitcherViewModel(
+                    accountManager = accountManager,
+                    switchAction = AccountSwitchAction { Result.success(Unit) },
+                    profileDisplayNameLookup = { did ->
+                        lookedUpDids += did
+                        when (did) {
+                            "did:plc:bob" -> "Bob Rivera"
+                            else -> throw IllegalStateException("offline")
+                        }
+                    },
+                )
+            vm.hydrateDisplayNames(mapOf("did:plc:alice" to "Alice Lin"))
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+
+            assertEquals("Alice Lin", vm.uiState.value.displayNames["did:plc:alice"])
+            assertEquals("Bob Rivera", vm.uiState.value.displayNames["did:plc:bob"])
+            assertFalse("Seeded DID should not trigger redundant lookup", "did:plc:alice" in lookedUpDids)
+        }
 }

@@ -32,8 +32,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -59,12 +57,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.MutedWordTarget
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
+import blue.catbird.ui.components.CatbirdSurfaceCard
 import java.time.Instant
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -119,10 +119,9 @@ fun MutedWordsScreen(
 
             // ── Add Form ─────────────────────────────────────────────
             item(key = "add_form") {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
+                CatbirdSurfaceCard(
                     shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+                    material = LocalCatbirdMaterials.current.glassSubtle,
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         OutlinedTextField(
@@ -343,10 +342,9 @@ private fun MutedWordItemRow(
 
     val excludesText = if (word.actorTarget == "exclude-following") " · Excludes users you follow" else ""
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
+    CatbirdSurfaceCard(
         shape = RoundedCornerShape(10.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+        material = LocalCatbirdMaterials.current.glassSubtle,
     ) {
         Row(
             modifier =

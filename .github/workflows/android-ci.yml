@@ -98,17 +98,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Cache pip packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/pip
-          key: pip-pytest-${{ runner.os }}-3.12
-
-      - name: Install pytest
-        run: python3 -m pip install --upgrade pytest
-
       - name: Run mlsffi Python test suite
-        run: python3 -m pytest -v
+        run: python3 -m unittest discover -s . -p 'test_*.py' -v
 
       - name: Verify mlsffi receipt path portability
         run: python3 manifest_paths.py check
@@ -116,6 +107,18 @@ jobs:
       - name: Test release versionCode derivation
         working-directory: Catbird/scripts
         run: python3 -m unittest -v test_derive_release_version
+
+      - name: Test release signature verification
+        working-directory: Catbird/scripts
+        run: python3 -m unittest -v test_verify_release_signatures
+
+      - name: Test UI copy jargon lint guard
+        working-directory: Catbird/scripts
+        run: python3 -m unittest -v test_check_ui_copy_jargon
+
+      - name: Check UI copy for internal jargon
+        working-directory: Catbird
+        run: python3 scripts/check-ui-copy-jargon.py
 
       - name: Validate sibling lockfile schema
         working-directory: Catbird
@@ -135,6 +138,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps
@@ -196,6 +202,9 @@ jobs:
           path: android
           persist-credentials: false
 
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
       - name: Read pinned sibling revisions
         id: deps
         run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
@@ -248,6 +257,8 @@ jobs:
             :baselineprofile:detekt \
             :mlsffi:assembleDebug \
             :app:assembleDebug \
+            :app:compileDebugAndroidTestKotlin \
+            :baselineprofile:compileNonMinifiedReleaseKotlin \
             :mlsffi:lintDebug \
             :app:lintDebug
 
@@ -261,6 +272,8 @@ jobs:
             android/Catbird/app/build/reports/lint-results-*.xml
             android/Catbird/app/build/reports/detekt/
             android/Catbird/app/build/reports/ktlint/
+            android/Catbird/baselineprofile/build/reports/lint-results-*.html
+            android/Catbird/baselineprofile/build/reports/lint-results-*.xml
             android/Catbird/baselineprofile/build/reports/detekt/
             android/Catbird/baselineprofile/build/reports/ktlint/
             android/Catbird/mlsffi/build/reports/lint-results-*.html
@@ -281,6 +294,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps
@@ -372,6 +388,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps
@@ -531,6 +550,9 @@ jobs:
           path: android
           persist-credentials: false
 
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
       - name: Read pinned sibling revisions
         id: deps
         run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
@@ -618,6 +640,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps

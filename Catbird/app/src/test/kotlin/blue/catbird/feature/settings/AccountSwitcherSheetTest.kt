@@ -35,13 +35,11 @@ class AccountSwitcherSheetTest {
             Account(
                 did = "did:plc:alice",
                 handle = "alice.bsky.social",
-                displayName = "Alice Lin",
             )
         val bob =
             Account(
                 did = "did:plc:bob",
                 handle = "bob.bsky.social",
-                displayName = null,
             )
 
         composeTestRule.setContent {
@@ -51,6 +49,7 @@ class AccountSwitcherSheetTest {
                         AccountSwitcherUiState(
                             accounts = listOf(alice, bob),
                             currentDid = alice.did,
+                            displayNames = mapOf(alice.did to "Alice Lin"),
                         ),
                     onSelectAccount = { selectedDid = it.did },
                     onRetry = {},
