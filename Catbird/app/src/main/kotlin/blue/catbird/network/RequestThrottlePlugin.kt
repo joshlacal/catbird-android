@@ -76,21 +76,24 @@ class RequestThrottleConfig {
     internal var onStateCreated: ((RequestThrottleState) -> Unit)? = null
 }
 
+private val BULK_XRPC_SUFFIXES =
+    arrayOf(
+        "app.bsky.video.uploadVideo",
+        "app.bsky.video.uploadPart",
+        "com.atproto.repo.uploadBlob",
+        "app.bsky.video.getJobStatus",
+        "chat.bsky.convo.getLog",
+    )
+
 /**
  * Classifies long-running upload and background polling XRPC endpoints into [RequestThrottleLane.BULK].
  * All other endpoints default to [RequestThrottleLane.INTERACTIVE].
  */
 fun defaultRequestThrottleLane(encodedPath: String): RequestThrottleLane {
-    return if (
-        encodedPath.endsWith("app.bsky.video.uploadVideo") ||
-        encodedPath.endsWith("com.atproto.repo.uploadBlob") ||
-        encodedPath.endsWith("app.bsky.video.getJobStatus") ||
-        encodedPath.endsWith("chat.bsky.convo.getLog")
-    ) {
-        RequestThrottleLane.BULK
-    } else {
-        RequestThrottleLane.INTERACTIVE
+    for (suffix in BULK_XRPC_SUFFIXES) {
+        if (encodedPath.endsWith(suffix)) return RequestThrottleLane.BULK
     }
+    return RequestThrottleLane.INTERACTIVE
 }
 
 /**
@@ -114,9 +117,11 @@ internal fun parseRetryAfterMs(
 
     // 2. HTTP-date (RFC 1123, e.g. "Wed, 21 Oct 2026 07:28:00 GMT")
     return runCatching {
-        val targetEpochMs = ZonedDateTime.parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME)
-            .toInstant()
-            .toEpochMilli()
+        val targetEpochMs =
+            ZonedDateTime
+                .parse(trimmed, DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant()
+                .toEpochMilli()
         (targetEpochMs - wallClockNowMs).coerceIn(0L, maxCooldownMs)
     }.getOrNull()
 }
@@ -129,62 +134,67 @@ internal fun parseRetryAfterMs(
  * Uses Ktor's [Send] hook with `semaphore.withPermit` so errors, timeouts, and coroutine
  * cancellations always release their permit.
  */
-val RequestThrottle = createClientPlugin("RequestThrottle", ::RequestThrottleConfig) {
-    val interactiveMax = pluginConfig.interactiveMaxConcurrent.coerceAtLeast(1)
-    val bulkMax = pluginConfig.bulkMaxConcurrent.coerceAtLeast(1)
-    val baseBackoffMs = pluginConfig.baseBackoffMs.coerceAtLeast(1L)
-    val maxCooldownMs = pluginConfig.maxCooldownMs.coerceAtLeast(baseBackoffMs)
-    val laneClassifier = pluginConfig.laneClassifier
-    val nowMsProvider = pluginConfig.nowMsProvider
-    val wallClockMsProvider = pluginConfig.wallClockMsProvider
+val RequestThrottle =
+    createClientPlugin("RequestThrottle", ::RequestThrottleConfig) {
+        val interactiveMax = pluginConfig.interactiveMaxConcurrent.coerceAtLeast(1)
+        val bulkMax = pluginConfig.bulkMaxConcurrent.coerceAtLeast(1)
+        val baseBackoffMs = pluginConfig.baseBackoffMs.coerceAtLeast(1L)
+        val maxCooldownMs = pluginConfig.maxCooldownMs.coerceAtLeast(baseBackoffMs)
+        val laneClassifier = pluginConfig.laneClassifier
+        val nowMsProvider = pluginConfig.nowMsProvider
+        val wallClockMsProvider = pluginConfig.wallClockMsProvider
 
-    val state = RequestThrottleState(
-        interactiveMaxConcurrent = interactiveMax,
-        bulkMaxConcurrent = bulkMax,
-    )
-    pluginConfig.onStateCreated?.invoke(state)
-
-    on(Send) { request ->
-        // Wait out any active 429 cooldown BEFORE acquiring a concurrency permit so
-        // cancelled waiters never consume or leak permits.
-        while (true) {
-            val deadline = state.cooldownUntilMs.get()
-            if (deadline == NO_COOLDOWN_DEADLINE) break
-            val waitMs = deadline - nowMsProvider()
-            if (waitMs <= 0L) break
-            delay(waitMs)
-        }
-
-        val lane = laneClassifier(request.url.encodedPath)
-        val semaphore = state.semaphoreFor(lane)
-
-        val call = semaphore.withPermit {
-            proceed(request)
-        }
-
-        if (call.response.status == HttpStatusCode.TooManyRequests) {
-            val streak = state.consecutive429s.incrementAndGet()
-            val retryAfterMs = parseRetryAfterMs(
-                headerValue = call.response.headers[HttpHeaders.RetryAfter],
-                wallClockNowMs = wallClockMsProvider(),
-                maxCooldownMs = maxCooldownMs,
+        val state =
+            RequestThrottleState(
+                interactiveMaxConcurrent = interactiveMax,
+                bulkMaxConcurrent = bulkMax,
             )
-            val cooldownMs = retryAfterMs ?: computeExponentialBackoffMs(
-                attempt = streak,
-                baseBackoffMs = baseBackoffMs,
-                maxCooldownMs = maxCooldownMs,
-            )
-            if (cooldownMs > 0L) {
-                val targetDeadline = nowMsProvider() + cooldownMs
-                state.cooldownUntilMs.updateAndGet { prev -> maxOf(prev, targetDeadline) }
+        pluginConfig.onStateCreated?.invoke(state)
+
+        on(Send) { request ->
+            // Wait out any active 429 cooldown BEFORE acquiring a concurrency permit so
+            // cancelled waiters never consume or leak permits.
+            while (true) {
+                val deadline = state.cooldownUntilMs.get()
+                if (deadline == NO_COOLDOWN_DEADLINE) break
+                val waitMs = deadline - nowMsProvider()
+                if (waitMs <= 0L) break
+                delay(waitMs)
             }
-        } else {
-            state.consecutive429s.set(0)
-        }
 
-        call
+            val lane = laneClassifier(request.url.encodedPath)
+            val semaphore = state.semaphoreFor(lane)
+
+            val call =
+                semaphore.withPermit {
+                    proceed(request)
+                }
+
+            if (call.response.status == HttpStatusCode.TooManyRequests) {
+                val streak = state.consecutive429s.incrementAndGet()
+                val retryAfterMs =
+                    parseRetryAfterMs(
+                        headerValue = call.response.headers[HttpHeaders.RetryAfter],
+                        wallClockNowMs = wallClockMsProvider(),
+                        maxCooldownMs = maxCooldownMs,
+                    )
+                val cooldownMs =
+                    retryAfterMs ?: computeExponentialBackoffMs(
+                        attempt = streak,
+                        baseBackoffMs = baseBackoffMs,
+                        maxCooldownMs = maxCooldownMs,
+                    )
+                if (cooldownMs > 0L) {
+                    val targetDeadline = nowMsProvider() + cooldownMs
+                    state.cooldownUntilMs.updateAndGet { prev -> maxOf(prev, targetDeadline) }
+                }
+            } else {
+                state.consecutive429s.set(0)
+            }
+
+            call
+        }
     }
-}
 
 private fun computeExponentialBackoffMs(
     attempt: Int,
@@ -193,10 +203,11 @@ private fun computeExponentialBackoffMs(
 ): Long {
     val shift = (attempt - 1).coerceIn(0, 16)
     val multiplier = 1L shl shift
-    val computed = if (baseBackoffMs > Long.MAX_VALUE / multiplier) {
-        maxCooldownMs
-    } else {
-        baseBackoffMs * multiplier
-    }
+    val computed =
+        if (baseBackoffMs > Long.MAX_VALUE / multiplier) {
+            maxCooldownMs
+        } else {
+            baseBackoffMs * multiplier
+        }
     return computed.coerceAtMost(maxCooldownMs)
 }

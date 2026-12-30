@@ -422,7 +422,10 @@ class ConversationDetailViewModel
 
         private fun loadConversationInfo() {
             viewModelScope.launch {
-                val activeMembers = mlsSdkManager.getActiveMembersSnapshot(conversationId)
+                val activeMembers =
+                    withContext(ioDispatcher) {
+                        mlsSdkManager.getActiveMembersSnapshot(conversationId)
+                    }
                 if (activeMembers.isNotEmpty()) {
                     updateMemberLabels(activeMembers)
                     mentionController.updateMlsMembers(activeMembers)

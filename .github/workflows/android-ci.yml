@@ -108,6 +108,10 @@ jobs:
         working-directory: Catbird/scripts
         run: python3 -m unittest -v test_derive_release_version
 
+      - name: Test release signature verification
+        working-directory: Catbird/scripts
+        run: python3 -m unittest -v test_verify_release_signatures
+
       - name: Test UI copy jargon lint guard
         working-directory: Catbird/scripts
         run: python3 -m unittest -v test_check_ui_copy_jargon
@@ -134,6 +138,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps
@@ -194,6 +201,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps
@@ -285,6 +295,9 @@ jobs:
           path: android
           persist-credentials: false
 
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
       - name: Read pinned sibling revisions
         id: deps
         run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
@@ -375,6 +388,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps
@@ -534,6 +550,9 @@ jobs:
           path: android
           persist-credentials: false
 
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
+
       - name: Read pinned sibling revisions
         id: deps
         run: python3 android/Catbird/scripts/verify-ci-dependencies.py manifest >> "$GITHUB_OUTPUT"
@@ -621,6 +640,9 @@ jobs:
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       - name: Read pinned sibling revisions
         id: deps

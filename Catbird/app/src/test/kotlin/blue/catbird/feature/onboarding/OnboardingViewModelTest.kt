@@ -9,6 +9,7 @@ import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.ListCreator
 import blue.catbird.domain.model.ListMember
 import blue.catbird.domain.model.ProfileView
+import blue.catbird.domain.model.SearchResults
 import blue.catbird.domain.model.StarterPack
 import blue.catbird.domain.model.StarterPackItem
 import io.mockk.coEvery
@@ -19,9 +20,11 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -34,6 +37,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnboardingViewModelTest {
@@ -303,4 +307,321 @@ class OnboardingViewModelTest {
         assertEquals(expectedIds, ids)
         assertFalse("travel" in ids)
     }
+
+    @Test
+    fun `parallel explore suggestions preserve first-seen deduplication order regardless of completion timing`() =
+        runTest(testDispatcher) {
+            val sharedFromNews = ProfileView("did:plc:shared", "shared.bsky.social", "From News", null, null)
+            val sharedFromTech = ProfileView("did:plc:shared", "shared.bsky.social", "From Tech", null, null)
+            val newsOnly = ProfileView("did:plc:news", "news.bsky.social", "News", null, null)
+            val techOnly = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+
+            coEvery { searchRepository.getSuggestedUsersForExplore("news", any()) } coAnswers {
+                delay(150)
+                Result.success(listOf(newsOnly, sharedFromNews))
+            }
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers {
+                delay(10)
+                Result.success(listOf(sharedFromTech, techOnly))
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("news")
+            vm.toggleInterest("tech")
+            vm.nextStep()
+            advanceUntilIdle()
+
+            assertEquals(listOf(newsOnly, sharedFromNews, techOnly), vm.uiState.value.suggestedAccounts)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+        }
+
+    @Test
+    fun `partial failure across parallel categories displays successful accounts without error`() =
+        runTest(testDispatcher) {
+            val techUser = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+            val artUser = ProfileView("did:plc:art", "art.bsky.social", "Art", null, null)
+
+            coEvery { searchRepository.getSuggestedUsersForExplore("news", any()) } returns
+                Result.failure(RuntimeException("timeout"))
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } returns
+                Result.success(listOf(techUser))
+            coEvery { searchRepository.getSuggestedUsersForExplore("art", any()) } returns
+                Result.success(listOf(artUser))
+
+            val vm = createViewModel()
+            vm.toggleInterest("news")
+            vm.toggleInterest("tech")
+            vm.toggleInterest("art")
+            vm.nextStep()
+            advanceUntilIdle()
+
+            assertEquals(listOf(techUser, artUser), vm.uiState.value.suggestedAccounts)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+        }
+
+    @Test
+    fun `total failure across all parallel categories reports mapped error`() =
+        runTest(testDispatcher) {
+            coEvery { searchRepository.getSuggestedUsersForExplore(any(), any()) } returns
+                Result.failure(RuntimeException("network unavailable"))
+
+            val vm = createViewModel()
+            vm.toggleInterest("news")
+            vm.toggleInterest("tech")
+            vm.nextStep()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertTrue(state.suggestedAccounts.isEmpty())
+            assertFalse(state.isLoading)
+            assertNotNull(state.error)
+        }
+
+    @Test
+    fun `empty interest selection runs single null-category explore call without fallback search`() =
+        runTest(testDispatcher) {
+            val generalUser = ProfileView("did:plc:general", "general.bsky.social", "General", null, null)
+            coEvery { searchRepository.getSuggestedUsersForExplore(null, 15) } returns
+                Result.success(listOf(generalUser))
+
+            val vm = createViewModel()
+            vm.nextStep()
+            advanceUntilIdle()
+
+            assertEquals(listOf(generalUser), vm.uiState.value.suggestedAccounts)
+            coVerify(exactly = 1) { searchRepository.getSuggestedUsersForExplore(null, 15) }
+            coVerify(exactly = 0) { searchRepository.searchActors(any(), any()) }
+        }
+
+    @Test
+    fun `fallback actor search runs top 3 interests in parallel and preserves deduplication order`() =
+        runTest(testDispatcher) {
+            val sharedFromFirst = ProfileView("did:plc:shared", "shared.bsky.social", "First", null, null)
+            val sharedFromSecond = ProfileView("did:plc:shared", "shared.bsky.social", "Second", null, null)
+            val thirdUser = ProfileView("did:plc:third", "third.bsky.social", "Third", null, null)
+
+            coEvery { searchRepository.getSuggestedUsersForExplore(any(), any()) } returns Result.success(emptyList())
+            coEvery { searchRepository.searchActors("news", any()) } coAnswers {
+                delay(100)
+                Result.success(SearchResults(items = listOf(sharedFromFirst), cursor = null, hasMore = false))
+            }
+            coEvery { searchRepository.searchActors("tech", any()) } coAnswers {
+                delay(100)
+                Result.success(SearchResults(items = listOf(sharedFromSecond), cursor = null, hasMore = false))
+            }
+            coEvery { searchRepository.searchActors("gaming", any()) } coAnswers {
+                delay(100)
+                Result.success(SearchResults(items = listOf(thirdUser), cursor = null, hasMore = false))
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("news")
+            vm.toggleInterest("tech")
+            vm.toggleInterest("gaming")
+            vm.toggleInterest("art")
+
+            val startTime = currentTime
+            vm.nextStep()
+            advanceUntilIdle()
+            val elapsedMs = currentTime - startTime
+
+            assertEquals(100L, elapsedMs)
+            assertEquals(listOf(sharedFromFirst, thirdUser), vm.uiState.value.suggestedAccounts)
+            coVerify(exactly = 0) { searchRepository.searchActors("art", any()) }
+        }
+
+    @Test
+    fun `retryCurrentStep cancels prior in-flight suggestion load so stale response cannot overwrite state`() =
+        runTest(testDispatcher) {
+            val firstDeferred = CompletableDeferred<Result<List<ProfileView>>>()
+            val staleUser = ProfileView("did:plc:stale", "stale.bsky.social", "Stale", null, null)
+            val freshUser = ProfileView("did:plc:fresh", "fresh.bsky.social", "Fresh", null, null)
+            val attempt = AtomicInteger(0)
+
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers {
+                if (attempt.getAndIncrement() == 0) {
+                    firstDeferred.await()
+                } else {
+                    Result.success(listOf(freshUser))
+                }
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep()
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.retryCurrentStep()
+            advanceUntilIdle()
+            assertEquals(listOf(freshUser), vm.uiState.value.suggestedAccounts)
+            assertFalse(vm.uiState.value.isLoading)
+
+            // Completing the stale deferred after cancellation must not overwrite newer state
+            firstDeferred.complete(Result.success(listOf(staleUser)))
+            advanceUntilIdle()
+            assertEquals(listOf(freshUser), vm.uiState.value.suggestedAccounts)
+        }
+
+    @Test
+    fun `forward navigation to starter packs cancels in-flight suggested accounts load`() =
+        runTest(testDispatcher) {
+            val accountsDeferred = CompletableDeferred<Result<List<ProfileView>>>()
+            val packItem =
+                StarterPackItem(
+                    uri = "at://did:plc:c/app.bsky.graph.starterpack/1",
+                    cid = "cid1",
+                    name = "Designers",
+                    description = "Curated",
+                    creatorHandle = "c.bsky.social",
+                    creatorDisplayName = "C",
+                    sampleAvatarUrls = emptyList(),
+                    joinedCount = 5,
+                )
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers {
+                accountsDeferred.await()
+            }
+            coEvery { searchRepository.getSuggestedStarterPacks() } returns Result.success(listOf(packItem))
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS (in flight)
+            runCurrent()
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, vm.uiState.value.currentStep)
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.nextStep() // -> SUGGESTED_STARTER_PACKS while accounts load is still in flight
+            advanceUntilIdle()
+
+            assertEquals(OnboardingStep.SUGGESTED_STARTER_PACKS, vm.uiState.value.currentStep)
+            assertEquals(listOf(packItem), vm.uiState.value.suggestedStarterPacks)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+
+            // Late failure from the cancelled accounts call must not pollute starter packs error state
+            accountsDeferred.complete(Result.failure(RuntimeException("stale accounts failure")))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.SUGGESTED_STARTER_PACKS, state.currentStep)
+            assertEquals(listOf(packItem), state.suggestedStarterPacks)
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
+
+    @Test
+    fun `backward navigation from starter packs cancels in-flight starter packs load`() =
+        runTest(testDispatcher) {
+            val techUser = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+            val starterPacksDeferred = CompletableDeferred<Result<List<StarterPackItem>>>()
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } returns Result.success(listOf(techUser))
+            coEvery { searchRepository.getSuggestedStarterPacks() } coAnswers {
+                starterPacksDeferred.await()
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS
+            advanceUntilIdle()
+            assertEquals(listOf(techUser), vm.uiState.value.suggestedAccounts)
+
+            vm.nextStep() // -> SUGGESTED_STARTER_PACKS (in flight)
+            runCurrent()
+            assertEquals(OnboardingStep.SUGGESTED_STARTER_PACKS, vm.uiState.value.currentStep)
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.previousStep() // -> back to SUGGESTED_ACCOUNTS while starter packs load is in flight
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, vm.uiState.value.currentStep)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+
+            // Late failure from the cancelled starter packs call must not pollute suggested accounts state
+            starterPacksDeferred.complete(Result.failure(RuntimeException("stale starter packs failure")))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, state.currentStep)
+            assertEquals(listOf(techUser), state.suggestedAccounts)
+            assertTrue(state.suggestedStarterPacks.isEmpty())
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
+
+    @Test
+    fun `backward navigation from suggested accounts cancels in-flight accounts load`() =
+        runTest(testDispatcher) {
+            val accountsDeferred = CompletableDeferred<Result<List<ProfileView>>>()
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers {
+                accountsDeferred.await()
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS (in flight)
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.previousStep() // -> back to INTERESTS
+            assertEquals(OnboardingStep.INTERESTS, vm.uiState.value.currentStep)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+
+            // Late failure from the cancelled accounts call must not pollute interests step
+            accountsDeferred.complete(Result.failure(RuntimeException("stale accounts failure")))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.INTERESTS, state.currentStep)
+            assertTrue(state.suggestedAccounts.isEmpty())
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
+
+    @Test
+    fun `24 selected interests execute in bounded parallel waves of 4 in 600ms virtual time`() =
+        runTest(testDispatcher) {
+            val inFlight = AtomicInteger(0)
+            val peakInFlight = AtomicInteger(0)
+            val allCategoryIds = DEFAULT_INTEREST_CATEGORIES.map { it.id }
+            assertEquals(24, allCategoryIds.size)
+
+            coEvery { searchRepository.getSuggestedUsersForExplore(any(), any()) } coAnswers {
+                val category = firstArg<String>()
+                val current = inFlight.incrementAndGet()
+                peakInFlight.accumulateAndGet(current, Math::max)
+                try {
+                    delay(100)
+                    Result.success(
+                        listOf(
+                            ProfileView(
+                                did = "did:plc:$category",
+                                handle = "$category.bsky.social",
+                                displayName = category,
+                                avatarUrl = null,
+                                description = null,
+                            ),
+                        ),
+                    )
+                } finally {
+                    inFlight.decrementAndGet()
+                }
+            }
+
+            val vm = createViewModel()
+            allCategoryIds.forEach { vm.toggleInterest(it) }
+
+            val startTime = currentTime
+            vm.nextStep()
+            advanceUntilIdle()
+            val elapsedMs = currentTime - startTime
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingViewModel.MAX_CONCURRENT_SUGGESTION_REQUESTS, peakInFlight.get())
+            assertEquals(600L, elapsedMs)
+            assertEquals(allCategoryIds.map { "did:plc:$it" }, state.suggestedAccounts.map { it.did })
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
 }

@@ -24,14 +24,14 @@ object NotificationGrouping {
     fun canGroup(head: AppNotification, cand: AppNotification): Boolean {
         if (cand.reason !in GROUPABLE) return false
         if (cand.reason != head.reason || cand.reasonSubject != head.reasonSubject) return false
-        if (Duration.between(head.indexedAtInstant, cand.indexedAtInstant).abs() >= GROUP_WINDOW) return false
-        if (cand.reason == NotificationReason.FOLLOW && cand.starterPackUri != head.starterPackUri) return false
+        if (cand.reason == NotificationReason.FOLLOW) {
+            if (cand.starterPackUri != head.starterPackUri) return false
+            // follow-backs never group
+            if (cand.author.isFollowedByViewer || head.author.isFollowedByViewer) return false
+        }
         val sameAuthor = cand.author.did == head.author.did
         if (sameAuthor && cand.reason != NotificationReason.SUBSCRIBED_POST) return false
-        // follow-backs never group
-        if (cand.reason == NotificationReason.FOLLOW &&
-            (cand.author.isFollowedByViewer || head.author.isFollowedByViewer)
-        ) return false
+        if (Duration.between(head.indexedAtInstant, cand.indexedAtInstant).abs() >= GROUP_WINDOW) return false
         return true
     }
 
@@ -96,25 +96,49 @@ object NotificationGrouping {
 
     fun group(notifs: List<AppNotification>): List<NotificationItem> {
         val groups = mutableListOf<MutableGroup>()
+        val buckets = HashMap<GroupBucketKey, MutableList<MutableGroup>>()
 
         for (notif in notifs) {
             val type = toKnownType(notif)
             if (type == NotificationType.UNKNOWN) continue
 
-            val matchingGroup = groups.firstOrNull { canGroup(it.primary, notif) }
-            if (matchingGroup != null) {
-                matchingGroup.additional.add(notif)
-            } else {
-                val isFollowBackItem = isFollowBack(notif)
+            val isGroupable =
+                notif.reason in GROUPABLE &&
+                    !(notif.reason == NotificationReason.FOLLOW && notif.author.isFollowedByViewer)
+
+            if (!isGroupable) {
                 groups.add(
                     MutableGroup(
                         primary = notif,
                         type = type,
                         subjectUri = getSubjectUri(type, notif),
                         subjectStarterPackName = notif.starterPackName,
-                        isFollowBack = isFollowBackItem,
-                    )
+                        isFollowBack = isFollowBack(notif),
+                    ),
                 )
+            } else {
+                val bucketKey =
+                    GroupBucketKey(
+                        reason = notif.reason,
+                        reasonSubject = notif.reasonSubject,
+                        starterPackUri = if (notif.reason == NotificationReason.FOLLOW) notif.starterPackUri else null,
+                    )
+                val bucket = buckets[bucketKey]
+                val matchingGroup = bucket?.firstOrNull { canGroup(it.primary, notif) }
+                if (matchingGroup != null) {
+                    matchingGroup.additional.add(notif)
+                } else {
+                    val newGroup =
+                        MutableGroup(
+                            primary = notif,
+                            type = type,
+                            subjectUri = getSubjectUri(type, notif),
+                            subjectStarterPackName = notif.starterPackName,
+                            isFollowBack = isFollowBack(notif),
+                        )
+                    groups.add(newGroup)
+                    buckets.getOrPut(bucketKey) { mutableListOf() }.add(newGroup)
+                }
             }
         }
 
@@ -131,6 +155,12 @@ object NotificationGrouping {
             )
         }
     }
+
+    private data class GroupBucketKey(
+        val reason: NotificationReason,
+        val reasonSubject: String?,
+        val starterPackUri: String?,
+    )
 
     private class MutableGroup(
         val primary: AppNotification,
