@@ -380,8 +380,9 @@ class PartridgeQrRendezvousLoginTest {
             }
         }
         composeTestRule.waitForIdle()
-        // Simulate system bars + landscape IME (190dp = 499px at 420dpi) on the actual Dialog window.
-        dispatchWindowInsetsToAllRoots(statusBarTopPx = 63, navBarBottomPx = 63, imeBottomPx = 499)
+        // Simulate Android 15 status bar (24dp = 63px) + tall landscape IME (~248dp = 650px at 420dpi)
+        // on the actual Dialog window, leaving ~115dp of safe drawing height.
+        dispatchWindowInsetsToAllRoots(statusBarTopPx = 63, navBarBottomPx = 63, imeBottomPx = 650)
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("qr_scanner_dialog").assertIsDisplayed()
@@ -390,6 +391,10 @@ class PartridgeQrRendezvousLoginTest {
         assertTrue(
             "Landscape dialog top (${landscapeDialogBounds.top}px) must stay below status bar (63px)",
             landscapeDialogBounds.top >= 62f,
+        )
+        assertTrue(
+            "Landscape dialog bottom (${landscapeDialogBounds.bottom}px) must stay above IME (366px)",
+            landscapeDialogBounds.bottom <= 1016f - 650f + 1f,
         )
         val manualInputNode =
             composeTestRule
@@ -400,6 +405,13 @@ class PartridgeQrRendezvousLoginTest {
 
         manualInputNode.assertIsDisplayed()
         assertUnclippedInRoot("qr_scanner_manual_input", manualInputNode)
+
+        val cancelNode =
+            composeTestRule
+                .onNodeWithTag("qr_scanner_cancel_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        assertUnclippedInRoot("qr_scanner_cancel_button", cancelNode)
 
         val continueNode =
             composeTestRule
