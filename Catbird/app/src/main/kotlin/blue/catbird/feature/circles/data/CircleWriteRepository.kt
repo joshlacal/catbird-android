@@ -14,6 +14,11 @@ import blue.catbird.petrel.core.types.TID
 import blue.catbird.util.Tid
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,6 +36,7 @@ import java.security.MessageDigest
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.coroutines.CoroutineContext
 
 @Singleton
 class CircleWriteRepository
@@ -116,7 +122,7 @@ class CircleWriteRepository
                         baseNote
                     } else {
                         val wrapReason =
-                            caches.wrapCheck.getOrFetch(canonicalAccount to canonicalCandidate) {
+                            caches.coalesceWrapCheck(canonicalAccount to canonicalCandidate) {
                                 currentCoroutineContext().ensureActive()
                                 CircleWriteMediaHelper.recipientCheckReason(mls, accountDid, candidate.did, hasRecords = true)
                             }
@@ -470,19 +476,48 @@ internal class CircleEligibilityCaches(
 ) {
     private val accountLock = Any()
     private var lastAccountDid: String? = null
+    private val wrapInFlightLock = Any()
+    private val wrapInFlight = HashMap<Pair<String, String>, Deferred<String?>>()
     val pdsEligibility =
         CoalescingLruTtlCache<String, PeerPdsEligibility>(
             maxEntries = ELIGIBILITY_CACHE_MAX_ENTRIES,
             ttlMs = ELIGIBILITY_CACHE_TTL_MS,
             clockMs = nowMs,
         )
-    val wrapCheck =
-        CoalescingLruTtlCache<Pair<String, String>, String?>(
-            maxEntries = ELIGIBILITY_CACHE_MAX_ENTRIES,
-            ttlMs = ELIGIBILITY_CACHE_TTL_MS,
-            cacheNulls = true,
-            clockMs = nowMs,
-        )
+
+    suspend fun coalesceWrapCheck(
+        key: Pair<String, String>,
+        fetch: suspend () -> String?,
+    ): String? {
+        val dispatcherContext = currentCoroutineContext().minusKey(Job)
+        val deferred =
+            synchronized(wrapInFlightLock) {
+                wrapInFlight[key] ?: createWrapInFlightLocked(key, dispatcherContext, fetch)
+            }
+        return deferred.await()
+    }
+
+    private fun createWrapInFlightLocked(
+        key: Pair<String, String>,
+        dispatcherContext: CoroutineContext,
+        fetch: suspend () -> String?,
+    ): Deferred<String?> {
+        lateinit var created: Deferred<String?>
+        created =
+            CoroutineScope(SupervisorJob() + dispatcherContext).async(start = CoroutineStart.LAZY) {
+                try {
+                    fetch()
+                } finally {
+                    synchronized(wrapInFlightLock) {
+                        if (wrapInFlight[key] === created) {
+                            wrapInFlight.remove(key)
+                        }
+                    }
+                }
+            }
+        wrapInFlight[key] = created
+        return created
+    }
 
     fun ensureAccount(canonicalAccountDid: String) {
         val switched =
@@ -496,7 +531,9 @@ internal class CircleEligibilityCaches(
 
     fun clear() {
         pdsEligibility.clear()
-        wrapCheck.clear()
+        synchronized(wrapInFlightLock) {
+            wrapInFlight.clear()
+        }
         onClear()
     }
 

@@ -25,6 +25,7 @@ import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.core.types.SpaceRef
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
@@ -464,10 +465,11 @@ private object CircleCandidateSearchOps {
         if (writer == null || did == null) return
         val canVerify = candidate.isEncryptedSelectable && candidate.did !in vm.state.value.verifyingCandidateDids
         if (!canVerify) return
+        val generation = vm.searchGeneration
         vm.verifyJobs.remove(candidate.did)?.cancel()
         vm.mutableState.update { it.copy(verifyingCandidateDids = it.verifyingCandidateDids + candidate.did) }
-        vm.verifyJobs[candidate.did] =
-            vm.viewModelScope.launch {
+        val job =
+            vm.viewModelScope.launch(start = CoroutineStart.LAZY) {
                 try {
                     currentCoroutineContext().ensureActive()
                     val verified =
@@ -480,7 +482,7 @@ private object CircleCandidateSearchOps {
                                 )
                             }
                     currentCoroutineContext().ensureActive()
-                    if (CircleViewModelOps.isCurrent(vm, did)) {
+                    if (isCurrentSearch(vm, generation, did)) {
                         vm.mutableState.update { cur ->
                             cur.copy(
                                 verifyingCandidateDids = cur.verifyingCandidateDids - candidate.did,
@@ -495,12 +497,17 @@ private object CircleCandidateSearchOps {
                         }
                     }
                 } finally {
-                    vm.verifyJobs.remove(candidate.did)
-                    vm.mutableState.update { cur ->
-                        cur.copy(verifyingCandidateDids = cur.verifyingCandidateDids - candidate.did)
+                    val currentJob = currentCoroutineContext()[Job]
+                    if (vm.verifyJobs[candidate.did] === currentJob) {
+                        vm.verifyJobs.remove(candidate.did)
+                        vm.mutableState.update { cur ->
+                            cur.copy(verifyingCandidateDids = cur.verifyingCandidateDids - candidate.did)
+                        }
                     }
                 }
             }
+        vm.verifyJobs[candidate.did] = job
+        job.start()
     }
 }
 

@@ -378,7 +378,7 @@ class CirclesWriteAndModerationTest {
         }
 
     @Test
-    fun onSelectKeyWrapVerificationRunsOnDemandCachesAndRejectsIneligibleCandidate() =
+    fun onSelectKeyWrapVerificationRunsAfreshPerSelectionAndRejectsIneligibleCandidate() =
         runTest(dispatcher) {
             val transport = CirclesTestFixtures.buildEligibleTransport(peerDid)
             val client = mockk<CatbirdMlsClient>(relaxed = true)
@@ -415,7 +415,8 @@ class CirclesWriteAndModerationTest {
             assertFalse(updated.isEncryptedEligible)
 
             repo.checkPeerEligibility(ownerDid, candidate, verifyKeyWrap = true)
-            verify(exactly = 1) { client.checkCircleKeyRecipient(peerDid) }
+            verify(exactly = 2) { client.checkCircleKeyRecipient(peerDid) }
+            coVerify(exactly = 1) { transport.authorPds(peerDid) }
         }
 }
 

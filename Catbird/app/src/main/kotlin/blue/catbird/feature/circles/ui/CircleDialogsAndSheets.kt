@@ -196,7 +196,7 @@ internal fun CreateCircleSheet(
     var description by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var confirmUnencrypted by remember { mutableStateOf(false) }
-    val selected = remember { mutableStateListOf<CircleMemberProfile>() }
+    val selected = remember(state.ownerDid) { mutableStateListOf<CircleMemberProfile>() }
     val semantic = LocalCatbirdSemanticColors.current
     val trimmedName = name.trim()
     // M19: compute ONE explicit encryption decision before creation and show it clearly.
@@ -439,7 +439,7 @@ internal fun CircleManagementSheet(
     onConfirmRoster: (List<String>) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
-    val pendingInvites = remember { mutableStateListOf<CircleMemberProfile>() }
+    val pendingInvites = remember(state.ownerDid) { mutableStateListOf<CircleMemberProfile>() }
     val existingDids = remember(state.members) { state.members.map { it.did }.toSet() }
     val requireEncrypted = circle?.encrypted != false
     val semantic = LocalCatbirdSemanticColors.current

@@ -150,6 +150,51 @@ class CandidateMemberRowTest {
         assertEquals(listOf(peerDid), selected.map { it.did })
     }
 
+    @Test
+    fun reselectingDeselectedCandidateReverifiesAndRejectsWhenNowUnavailable() {
+        val pdsGate = CompletableDeferred<Unit>().apply { complete(Unit) }
+        val vm =
+            buildViewModel(
+                pdsGate = pdsGate,
+                recipientChecks =
+                    listOf(
+                        CircleRecipientCheck(canReceiveKey = true, reason = null),
+                        CircleRecipientCheck(canReceiveKey = false, reason = "Device keys rotated"),
+                    ),
+            )
+        val selected = mutableStateListOf<CircleMemberProfile>()
+        setCandidateRowContent(vm, selected)
+
+        dispatcher.scheduler.runCurrent()
+        vm.searchCandidates("peer", requireEncrypted = true)
+        dispatcher.scheduler.advanceTimeBy(300L)
+        dispatcher.scheduler.runCurrent()
+        compose.waitForIdle()
+
+        compose.onNode(hasClickAction()).assertIsEnabled().performClick()
+        dispatcher.scheduler.advanceUntilIdle()
+        compose.waitForIdle()
+        assertEquals(listOf(peerDid), selected.map { it.did })
+        compose.onNodeWithText(context.getString(R.string.misc_encrypted_keys_verified)).assertIsDisplayed()
+
+        compose.onNode(hasClickAction()).assertIsEnabled().performClick()
+        compose.waitForIdle()
+        assertTrue(selected.isEmpty())
+
+        compose.onNode(hasClickAction()).assertIsEnabled().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(context.getString(R.string.misc_verifying_encrypted_keys)).assertIsDisplayed()
+        dispatcher.scheduler.advanceUntilIdle()
+        compose.waitForIdle()
+
+        val afterReselect = vm.state.value.candidateResults
+        assertEquals(CircleEligibilityStatus.Ineligible, afterReselect.single().eligibilityStatus)
+        compose.onNodeWithText("Encrypted key check: Device keys rotated").assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.misc_encrypted_keys_verified)).assertDoesNotExist()
+        compose.onNode(hasClickAction()).assertIsNotEnabled()
+        assertTrue(selected.isEmpty())
+    }
+
     private fun setCandidateRowContent(
         vm: CirclesViewModel,
         selected: MutableList<CircleMemberProfile>,
@@ -184,6 +229,11 @@ class CandidateMemberRowTest {
     private fun buildViewModel(
         pdsGate: CompletableDeferred<Unit>,
         recipientCheck: CircleRecipientCheck,
+    ): CirclesViewModel = buildViewModel(pdsGate, listOf(recipientCheck))
+
+    private fun buildViewModel(
+        pdsGate: CompletableDeferred<Unit>,
+        recipientChecks: List<CircleRecipientCheck>,
     ): CirclesViewModel {
         val pds = "https://pds.example".toHttpUrl()
         val transport = mockk<CircleReadTransport>(relaxed = true)
@@ -195,7 +245,7 @@ class CandidateMemberRowTest {
         coEvery { transport.hasPublishedCollectionRecords(peerDid, pds, "blue.catbird.chat.device") } returns true
 
         val client = mockk<CatbirdMlsClient>(relaxed = true)
-        every { client.checkCircleKeyRecipient(peerDid) } returns recipientCheck
+        every { client.checkCircleKeyRecipient(peerDid) } returnsMany recipientChecks
         val mls = mockk<MlsSdkManager>(relaxed = true)
         every { mls.activeCircleClient(ownerDid) } returns client
 
