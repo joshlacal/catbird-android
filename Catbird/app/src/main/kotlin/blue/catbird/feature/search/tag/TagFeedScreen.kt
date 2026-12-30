@@ -3,26 +3,38 @@ package blue.catbird.feature.search.tag
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -46,6 +58,7 @@ fun TagFeedScreen(
     onPostClick: (String) -> Unit,
     onAuthorClick: (String) -> Unit,
     onHashtagClick: (String) -> Unit,
+    onComposeWithTag: (String) -> Unit = {},
     onReplyToPost: (String) -> Unit = onPostClick,
     onQuotePost: (String) -> Unit = onPostClick,
     viewModel: TagFeedViewModel = hiltViewModel(),
@@ -56,6 +69,37 @@ fun TagFeedScreen(
     val context = LocalContext.current
     val clipLabel = stringResource(R.string.tag_feed_link)
     val copied = stringResource(R.string.tag_feed_copied)
+    val retryLabel = stringResource(R.string.tag_feed_retry)
+
+    LaunchedEffect(viewModel) {
+        viewModel.muteEvents.collect { event ->
+            when (event) {
+                is TagMuteEvent.Muted -> {
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.hashtag_muted, event.displayTag),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+                is TagMuteEvent.Unmuted -> {
+                    snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.hashtag_unmuted, event.displayTag),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+                is TagMuteEvent.Error -> {
+                    val result =
+                        snackbarHostState.showSnackbar(
+                            message = context.getString(R.string.hashtag_mute_error, event.displayTag),
+                            actionLabel = retryLabel,
+                            duration = SnackbarDuration.Long,
+                        )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        viewModel.toggleMuteTag()
+                    }
+                }
+            }
+        }
+    }
 
     CatbirdScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -68,6 +112,12 @@ fun TagFeedScreen(
                     clipboard.setPrimaryClip(ClipData.newPlainText(clipLabel, viewModel.buildShareUrl()))
                     scope.launch { snackbarHostState.showSnackbar(copied) }
                 },
+                onComposeWithTag = {
+                    if (uiState.displayTag.isNotBlank()) {
+                        onComposeWithTag(uiState.displayTag)
+                    }
+                },
+                onToggleMuteTag = viewModel::toggleMuteTag,
             )
         },
     ) {
@@ -95,7 +145,11 @@ internal fun TagFeedTopBar(
     uiState: TagFeedUiState,
     onBack: () -> Unit,
     onCopyLink: () -> Unit,
+    onComposeWithTag: () -> Unit = {},
+    onToggleMuteTag: () -> Unit = {},
 ) {
+    var overflowExpanded by remember { mutableStateOf(false) }
+
     CatbirdTopAppBar(
         title = {
             Column {
@@ -122,8 +176,71 @@ internal fun TagFeedTopBar(
             }
         },
         actions = {
-            IconButton(onClick = onCopyLink, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.tag_feed_copy_link))
+            if (uiState.isHashtag && uiState.displayTag.isNotBlank()) {
+                IconButton(onClick = onComposeWithTag, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = stringResource(R.string.hashtag_action_post_with, uiState.displayTag),
+                    )
+                }
+                Box {
+                    IconButton(onClick = { overflowExpanded = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.tag_feed_more_options),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = overflowExpanded,
+                        onDismissRequest = { overflowExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text =
+                                        if (uiState.isMuted) {
+                                            stringResource(R.string.hashtag_action_unmute, uiState.displayTag)
+                                        } else {
+                                            stringResource(R.string.hashtag_action_mute, uiState.displayTag)
+                                        },
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector =
+                                        if (uiState.isMuted) {
+                                            Icons.AutoMirrored.Outlined.VolumeUp
+                                        } else {
+                                            Icons.AutoMirrored.Outlined.VolumeOff
+                                        },
+                                    contentDescription = null,
+                                )
+                            },
+                            enabled = !uiState.isMuteUpdating,
+                            onClick = {
+                                overflowExpanded = false
+                                onToggleMuteTag()
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(text = stringResource(R.string.tag_feed_copy_link)) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = null,
+                                )
+                            },
+                            onClick = {
+                                overflowExpanded = false
+                                onCopyLink()
+                            },
+                        )
+                    }
+                }
+            } else {
+                IconButton(onClick = onCopyLink, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.tag_feed_copy_link))
+                }
             }
         },
         expressive = true,

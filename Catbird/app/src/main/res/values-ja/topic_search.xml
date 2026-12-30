@@ -7,4 +7,17 @@
     <string name="tag_feed_link">Bluesky のリンク</string>
     <string name="tag_feed_copied">リンクをクリップボードにコピーしました</string>
     <string name="tag_feed_author">\@%1$s の投稿</string>
+    <string name="tag_feed_more_options">その他のオプション</string>
+    <string name="tag_feed_retry">再試行</string>
+    <string name="hashtag_action_see_posts">%1$s の投稿を見る</string>
+    <string name="hashtag_action_see_posts_by_author">\@%2$s の %1$s の投稿を見る</string>
+    <string name="hashtag_action_post_with">%1$s で投稿する</string>
+    <string name="hashtag_action_copy">%1$s をコピー</string>
+    <string name="hashtag_action_mute">%1$s をミュート</string>
+    <string name="hashtag_action_unmute">%1$s のミュートを解除</string>
+    <string name="hashtag_clipboard_label">ハッシュタグ</string>
+    <string name="hashtag_copied">%1$s をコピーしました</string>
+    <string name="hashtag_muted">%1$s をミュートしました</string>
+    <string name="hashtag_unmuted">%1$s のミュートを解除しました</string>
+    <string name="hashtag_mute_error">%1$s のミュート設定を更新できませんでした</string>
 </resources>

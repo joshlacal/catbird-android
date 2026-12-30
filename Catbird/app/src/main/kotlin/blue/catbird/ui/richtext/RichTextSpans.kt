@@ -19,9 +19,10 @@ sealed interface RichLinkTarget {
         val didOrHandle: String,
     ) : RichLinkTarget
 
-    /** Tag without the leading `#`. */
+    /** Tag without the leading `#`, with optional enclosing post/profile author handle. */
     data class Hashtag(
         val tag: String,
+        val authorHandle: String? = null,
     ) : RichLinkTarget
 }
 

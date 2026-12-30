@@ -1,6 +1,13 @@
 package blue.catbird.feature.search.tag
 
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.prefs.PreferencesRepository
+import blue.catbird.data.prefs.model.BskyPreferences
+import blue.catbird.data.prefs.model.FeedViewPrefs
+import blue.catbird.data.prefs.model.ModerationPrefs
+import blue.catbird.data.prefs.model.MutedWord
+import blue.catbird.data.prefs.model.MutedWordTarget
+import blue.catbird.data.prefs.model.ThreadViewPrefs
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.TopicPostPage
 import blue.catbird.data.repository.TopicSearchMode
@@ -20,6 +27,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -41,6 +49,29 @@ class TagFeedViewModelTest {
     private val searchRepository: SearchRepository = mockk(relaxed = true)
     private val postInteractionService: PostInteractionService = mockk(relaxed = true)
     private val postShadowManager: PostShadowManager = mockk(relaxed = true)
+    private val preferencesRepository: PreferencesRepository = mockk(relaxed = true)
+    private lateinit var prefsFlow: MutableStateFlow<BskyPreferences>
+
+    private fun makePrefs(mutedWords: List<MutedWord> = emptyList()): BskyPreferences =
+        BskyPreferences(
+            moderationPrefs =
+                ModerationPrefs(
+                    adultContentEnabled = false,
+                    labels = emptyMap(),
+                    labelersPrefs = emptyMap(),
+                    labelers = emptyList(),
+                    mutedWords = mutedWords,
+                    hiddenPosts = emptySet(),
+                ),
+            savedFeeds = emptyList(),
+            feedViewPrefs = FeedViewPrefs(),
+            threadViewPrefs = ThreadViewPrefs(),
+            interests = emptyList(),
+            birthDate = null,
+            verificationHideBadges = false,
+            postInteractionSettings = null,
+            passthrough = emptyList(),
+        )
 
     private fun makePost(uri: String): FeedPost {
         return FeedPost(
@@ -68,6 +99,8 @@ class TagFeedViewModelTest {
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
+        prefsFlow = MutableStateFlow(makePrefs())
+        every { preferencesRepository.preferences } returns prefsFlow
         every { postShadowManager.revision } returns MutableStateFlow(0L)
         every { postShadowManager.mergeInto(any()) } answers { firstArg() }
         coEvery { searchRepository.searchPosts(any(), any(), any(), any()) } returns page("at://post/1", "cur1")
@@ -84,11 +117,12 @@ class TagFeedViewModelTest {
     fun `hashtag title formats lowercased with hash`() =
         runTest {
             val handle = SavedStateHandle(mapOf("tag" to "KotlinAndroid"))
-            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, preferencesRepository, handle)
             advanceUntilIdle()
 
             assertFalse(vm.uiState.value.showingKeywordMatches)
             assertEquals("#kotlinandroid", vm.uiState.value.title)
+            assertEquals("#kotlinandroid", vm.uiState.value.displayTag)
             assertNull(vm.uiState.value.authorHandle)
             assertTrue(vm.buildShareUrl().contains("hashtag/KotlinAndroid"))
         }
@@ -97,17 +131,18 @@ class TagFeedViewModelTest {
     fun `cashtag title formats uppercased with dollar sign`() =
         runTest {
             val handle = SavedStateHandle(mapOf("tag" to "\$aapl"))
-            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, preferencesRepository, handle)
             advanceUntilIdle()
 
             assertEquals("\$AAPL", vm.uiState.value.title)
+            assertEquals("\$AAPL", vm.uiState.value.displayTag)
         }
 
     @Test
     fun `author subtitle appears when author param present`() =
         runTest {
             val handle = SavedStateHandle(mapOf("tag" to "cats", "author" to "alice.bsky.social"))
-            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, preferencesRepository, handle)
             advanceUntilIdle()
 
             assertEquals("#cats", vm.uiState.value.title)
@@ -121,10 +156,12 @@ class TagFeedViewModelTest {
     fun `topic mode sets topic title and query`() =
         runTest {
             val handle = SavedStateHandle(mapOf("topic" to "Machine%20Learning"))
-            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, preferencesRepository, handle)
             advanceUntilIdle()
 
             assertEquals("Machine Learning", vm.uiState.value.title)
+            assertEquals("", vm.uiState.value.displayTag)
+            assertFalse(vm.uiState.value.isHashtag)
             assertEquals("https://bsky.app/topic/Machine%20Learning", vm.buildShareUrl())
             coVerify { searchRepository.searchTopicPosts("Machine Learning", "top", null, TopicSearchMode.DECLARED) }
             coVerify(exactly = 0) { searchRepository.searchPosts(any(), any(), any(), any()) }
@@ -135,7 +172,7 @@ class TagFeedViewModelTest {
         runTest {
             val encoded = "C%2B%2B+%252B%2F%23%E7%8C%AB"
             val handle = SavedStateHandle(mapOf("topic" to encoded))
-            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, handle)
+            val vm = TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, preferencesRepository, handle)
             advanceUntilIdle()
 
             assertEquals("C++ %2B/#猫", vm.uiState.value.title)
@@ -149,7 +186,13 @@ class TagFeedViewModelTest {
     ) = Result.success(PostSearchPage(listOf(makePost(uri)), cursor, cursor != null, emptyList()))
 
     private fun tagFeed(key: String = "tag") =
-        TagFeedViewModel(searchRepository, postInteractionService, postShadowManager, SavedStateHandle(mapOf(key to "birds")))
+        TagFeedViewModel(
+            searchRepository,
+            postInteractionService,
+            postShadowManager,
+            preferencesRepository,
+            SavedStateHandle(mapOf(key to "birds")),
+        )
 
     @Test
     fun `returning offline keeps loaded top rows and the next cursor`() =
@@ -417,5 +460,85 @@ class TagFeedViewModelTest {
             assertNull(page.failedCursor)
             assertFalse(page.isLoadingMore)
             assertFalse(page.isLoading)
+        }
+
+    @Test
+    fun `isMuted reacts to tag-targeted muted words and ignores content-only words`() =
+        runTest {
+            val vm = tagFeed()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isMuted)
+
+            prefsFlow.value = makePrefs(listOf(MutedWord("1", "birds", setOf(MutedWordTarget.CONTENT), "all", null)))
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isMuted)
+
+            prefsFlow.value = makePrefs(listOf(MutedWord("2", "#BIRDS", setOf(MutedWordTarget.TAG), "all", null)))
+            advanceUntilIdle()
+            assertTrue(vm.uiState.value.isMuted)
+        }
+
+    @Test
+    fun `toggleMuteTag upserts and removes tag-targeted muted words with events`() =
+        runTest {
+            coEvery { preferencesRepository.upsertMutedWords(any()) } returns Result.success(Unit)
+            coEvery { preferencesRepository.removeMutedWords(any()) } returns Result.success(Unit)
+            val vm = tagFeed()
+            val events = mutableListOf<TagMuteEvent>()
+            val job = launch { vm.muteEvents.collect { events += it } }
+            advanceUntilIdle()
+
+            vm.toggleMuteTag()
+            advanceUntilIdle()
+
+            coVerify {
+                preferencesRepository.upsertMutedWords(
+                    listOf(MutedWord(null, "birds", setOf(MutedWordTarget.TAG), "all", null)),
+                )
+            }
+            assertEquals(listOf(TagMuteEvent.Muted("#birds")), events)
+            assertFalse(vm.uiState.value.isMuteUpdating)
+
+            val saved = MutedWord("tid1", "birds", setOf(MutedWordTarget.TAG), "all", null)
+            prefsFlow.value = makePrefs(listOf(saved))
+            advanceUntilIdle()
+
+            vm.toggleMuteTag()
+            advanceUntilIdle()
+
+            coVerify { preferencesRepository.removeMutedWords(listOf(saved)) }
+            assertEquals(listOf(TagMuteEvent.Muted("#birds"), TagMuteEvent.Unmuted("#birds")), events)
+            assertFalse(vm.uiState.value.isMuteUpdating)
+            job.cancel()
+        }
+
+    @Test
+    fun `toggleMuteTag emits error on failure and is a no-op in topic mode`() =
+        runTest {
+            coEvery { preferencesRepository.upsertMutedWords(any()) } returns Result.failure(Exception("offline"))
+            val cashtagVm =
+                TagFeedViewModel(
+                    searchRepository,
+                    postInteractionService,
+                    postShadowManager,
+                    preferencesRepository,
+                    SavedStateHandle(mapOf("tag" to "\$aapl")),
+                )
+            val events = mutableListOf<TagMuteEvent>()
+            val job = launch { cashtagVm.muteEvents.collect { events += it } }
+            advanceUntilIdle()
+
+            cashtagVm.toggleMuteTag()
+            advanceUntilIdle()
+
+            assertEquals(listOf(TagMuteEvent.Error("\$AAPL")), events)
+            assertFalse(cashtagVm.uiState.value.isMuteUpdating)
+            job.cancel()
+
+            val topicVm = tagFeed("topic")
+            advanceUntilIdle()
+            topicVm.toggleMuteTag()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { preferencesRepository.upsertMutedWords(any()) }
         }
 }
