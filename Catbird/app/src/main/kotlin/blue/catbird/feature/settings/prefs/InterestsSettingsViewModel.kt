@@ -150,7 +150,6 @@ class InterestsSettingsViewModel
 
         override fun onCleared() {
             flushPendingSave()
-            super.onCleared()
         }
 
         private fun currentAuthenticatedDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
