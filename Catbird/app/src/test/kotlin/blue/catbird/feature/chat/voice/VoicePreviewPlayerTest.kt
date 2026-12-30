@@ -35,6 +35,7 @@ class VoicePreviewPlayerTest {
 
     private class FakeBufferedTrack(
         private val bufferCapacityFrames: Int,
+        private val resetHeadOnStop: Boolean = false,
     ) {
         var writtenFrames: Int = 0
             private set
@@ -49,11 +50,16 @@ class VoicePreviewPlayerTest {
         var flushCalled: Boolean = false
             private set
 
+        private var headPosition: Int = 0
         private var queuedFrames: Int = 0
+        private var stopped: Boolean = false
 
         val audioTrack: AudioTrack =
             mockk<AudioTrack>(relaxed = true) {
-                every { playbackHeadPosition } answers { playedFrames }
+                every { playbackHeadPosition } answers { headPosition }
+                every { play() } answers {
+                    stopped = false
+                }
                 every { write(any<ShortArray>(), any(), any(), any()) } answers {
                     val size = thirdArg<Int>()
                     writtenFrames += size
@@ -61,12 +67,17 @@ class VoicePreviewPlayerTest {
                     if (queuedFrames > bufferCapacityFrames) {
                         val presented = queuedFrames - bufferCapacityFrames
                         playedFrames += presented
+                        headPosition += presented
                         queuedFrames -= presented
                     }
                     size
                 }
                 every { stop() } answers {
                     stopCalled = true
+                    stopped = true
+                    if (resetHeadOnStop) {
+                        headPosition = 0
+                    }
                 }
                 every { pause() } answers {
                     pauseCalled = true
@@ -81,6 +92,9 @@ class VoicePreviewPlayerTest {
         fun advancePlayedFrames(frames: Int) {
             val toPlay = frames.coerceAtMost(queuedFrames)
             playedFrames += toPlay
+            if (!stopped || !resetHeadOnStop) {
+                headPosition += toPlay
+            }
             queuedFrames -= toPlay
         }
     }
@@ -533,4 +547,141 @@ class VoicePreviewPlayerTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun normalCompletionWithStopResettingPlaybackHeadUsesBoundedDrainAndReplaysWithoutHanging() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val totalSamples = VOICE_SAMPLE_RATE_HZ
+            val bufferedTailFrames = VOICE_SAMPLE_RATE_HZ / 4 // 250 ms queued tail
+            val pcmFile = createSilentPcmFile("reset_head_on_stop.pcm", durationSeconds = 1)
+            val clip =
+                RecordedVoiceClip(
+                    pcmFile = pcmFile,
+                    sampleRate = VOICE_SAMPLE_RATE_HZ,
+                    durationMs = 1_000L,
+                )
+            val tracks = mutableListOf<FakeBufferedTrack>()
+            val player =
+                VoicePreviewPlayer(
+                    scope = TestScope(dispatcher),
+                    ioDispatcher = dispatcher,
+                    trackFactory = {
+                        FakeBufferedTrack(
+                            bufferCapacityFrames = bufferedTailFrames,
+                            resetHeadOnStop = true,
+                        ).also(tracks::add).audioTrack
+                    },
+                )
+
+            player.togglePlayPause(clip)
+            runCurrent()
+
+            val firstTrack = tracks.single()
+            assertEquals(totalSamples, firstTrack.writtenFrames)
+            assertTrue("Normal completion must call stop()", firstTrack.stopCalled)
+            assertEquals(
+                "Android AudioTrack.stop() resets playbackHeadPosition to 0",
+                0,
+                firstTrack.audioTrack.playbackHeadPosition,
+            )
+            assertFalse(firstTrack.pauseCalled)
+            assertFalse(firstTrack.flushCalled)
+            assertEquals(0, firstTrack.discardedFrames)
+            assertTrue("Player must stay active while queued tail drains", player.state.value.isPlaying)
+
+            // Wait almost the full 250 ms tail duration: head stays 0, player must remain active.
+            advanceTimeBy(240L)
+            runCurrent()
+            assertTrue("Player must remain active until queued tail has had time to play", player.state.value.isPlaying)
+            assertFalse(firstTrack.pauseCalled)
+            assertFalse(firstTrack.flushCalled)
+
+            // Once the bounded fallback elapses, playback completes cleanly without hanging.
+            firstTrack.advancePlayedFrames(bufferedTailFrames)
+            advanceUntilIdle()
+            assertFalse("Bounded fallback must finish playback without hanging", player.state.value.isPlaying)
+            assertEquals(0f, player.state.value.progress, 0.001f)
+            assertEquals(0L, player.state.value.positionMs)
+            assertEquals(1_000L, player.state.value.durationMs)
+            assertEquals(0, firstTrack.discardedFrames)
+
+            // Replay the retained clip immediately on the same track without hanging.
+            val sameTrackReplayStates = playAndCollectStates(player, clip)
+            assertEquals(1, tracks.size)
+            assertEquals(2 * totalSamples, firstTrack.writtenFrames)
+            assertTrue(sameTrackReplayStates.any { it.isPlaying && it.progress > 0f && it.positionMs > 0L })
+            assertFalse(player.state.value.isPlaying)
+            assertEquals(0f, player.state.value.progress, 0.001f)
+            assertTrue("Retained PCM clip must remain on disk", pcmFile.exists())
+
+            player.release()
+        }
+
+    @Test
+    fun explicitInterruptDuringResetHeadDrainStopsPromptlyAndAllowsReplay() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bufferedTailFrames = VOICE_SAMPLE_RATE_HZ / 4 // 250 ms queued tail
+            val pcmFile = createSilentPcmFile("reset_head_interrupt.pcm", durationSeconds = 1)
+            val clip =
+                RecordedVoiceClip(
+                    pcmFile = pcmFile,
+                    sampleRate = VOICE_SAMPLE_RATE_HZ,
+                    durationMs = 1_000L,
+                )
+            val tracks = mutableListOf<FakeBufferedTrack>()
+            val player =
+                VoicePreviewPlayer(
+                    scope = TestScope(dispatcher),
+                    ioDispatcher = dispatcher,
+                    trackFactory = {
+                        FakeBufferedTrack(
+                            bufferCapacityFrames = bufferedTailFrames,
+                            resetHeadOnStop = true,
+                        ).also(tracks::add).audioTrack
+                    },
+                )
+
+            // 1. Prompt pause() during bounded fallback drain.
+            player.togglePlayPause(clip)
+            runCurrent()
+            val pauseTrack = tracks[0]
+            assertTrue(player.state.value.isPlaying)
+            assertEquals(0, pauseTrack.audioTrack.playbackHeadPosition)
+
+            player.pause()
+            assertFalse("Pause must interrupt bounded drain promptly", player.state.value.isPlaying)
+            assertTrue(pauseTrack.pauseCalled)
+            assertTrue(pauseTrack.flushCalled)
+            assertEquals(bufferedTailFrames, pauseTrack.discardedFrames)
+            advanceUntilIdle()
+            assertFalse(player.state.value.isPlaying)
+
+            // 2. Prompt stop() during bounded fallback drain, then replay retained clip cleanly.
+            player.stop()
+            player.togglePlayPause(clip)
+            runCurrent()
+            val stopTrack = tracks[1]
+            assertTrue(player.state.value.isPlaying)
+            assertEquals(0, stopTrack.audioTrack.playbackHeadPosition)
+
+            player.stop()
+            assertEquals(VoicePreviewPlaybackState(), player.state.value)
+            assertTrue(stopTrack.pauseCalled)
+            assertTrue(stopTrack.flushCalled)
+            assertEquals(bufferedTailFrames, stopTrack.discardedFrames)
+            assertTrue("Retained PCM clip must remain on disk for replay", pcmFile.exists())
+
+            val replayStates = playAndCollectStates(player, clip)
+            assertEquals(3, tracks.size)
+            assertTrue(replayStates.any { it.isPlaying && it.progress > 0f && it.positionMs > 0L })
+            assertFalse("Replay after stop() must complete without hanging", player.state.value.isPlaying)
+            assertEquals(0f, player.state.value.progress, 0.001f)
+            assertEquals(0L, player.state.value.positionMs)
+            assertEquals(1_000L, player.state.value.durationMs)
+            assertTrue(pcmFile.exists())
+
+            player.release()
+        }
 }
