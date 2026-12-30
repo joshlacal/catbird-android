@@ -444,4 +444,15 @@ class RequestThrottlePluginTest {
             client.close()
         }
     }
+
+    @Test
+    fun `default lane classifier routes uploadPart to BULK and keeps multipart video control calls in INTERACTIVE`() {
+        assertEquals(RequestThrottleLane.BULK, defaultRequestThrottleLane("/xrpc/app.bsky.video.uploadPart"))
+
+        assertEquals(RequestThrottleLane.INTERACTIVE, defaultRequestThrottleLane("/xrpc/app.bsky.video.startUpload"))
+        assertEquals(RequestThrottleLane.INTERACTIVE, defaultRequestThrottleLane("/xrpc/app.bsky.video.getUploadStatus"))
+        assertEquals(RequestThrottleLane.INTERACTIVE, defaultRequestThrottleLane("/xrpc/app.bsky.video.finishUpload"))
+        assertEquals(RequestThrottleLane.INTERACTIVE, defaultRequestThrottleLane("/xrpc/app.bsky.video.abortUpload"))
+        assertEquals(RequestThrottleLane.INTERACTIVE, defaultRequestThrottleLane("/xrpc/app.bsky.video.getUploadLimits"))
+    }
 }
