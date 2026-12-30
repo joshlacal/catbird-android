@@ -4,10 +4,12 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPlacement
@@ -137,6 +139,10 @@ data class CursorSelectionRequest(
 sealed interface ComposerEvent {
     data class ShowToast(
         val message: String,
+    ) : ComposerEvent
+
+    data class ShowToastRes(
+        @StringRes val messageRes: Int,
     ) : ComposerEvent
 
     data class PostSuccess(
@@ -2167,6 +2173,35 @@ class PostComposerViewModel
             return ui.threadState.posts
                 .firstOrNull { it.id == postId }
                 ?.takeIf { it.video == null && it.gif == null && it.bluemojiSticker == null }
+        }
+
+        fun pasteImages(
+            uris: List<Uri>,
+            contentResolver: ContentResolver,
+            postId: String = _uiState.value.activePost.id,
+        ) {
+            val contentUris = uris.filter { it.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true) }
+            val ui = _uiState.value
+            val post =
+                if (contentUris.isEmpty() || ui.isPosting) {
+                    null
+                } else {
+                    ui.threadState.posts.firstOrNull { it.id == postId }
+                } ?: return
+            val blockedMessageRes =
+                when {
+                    post.video != null -> R.string.composer_paste_images_blocked_video
+                    post.gif != null -> R.string.composer_paste_images_blocked_gif
+                    post.bluemojiSticker != null -> R.string.composer_paste_images_blocked_sticker
+                    else -> null
+                }
+            if (blockedMessageRes != null) {
+                viewModelScope.launch {
+                    _events.emit(ComposerEvent.ShowToastRes(blockedMessageRes))
+                }
+            } else {
+                addImages(contentUris, contentResolver, postId)
+            }
         }
 
         fun addImages(

@@ -73,4 +73,7 @@
     <string name="composer_saving">Saving…</string>
     <string name="composer_save_and_switch">Save &amp; switch</string>
     <string name="composer_discard_and_switch">Discard &amp; switch</string>
+    <string name="composer_paste_images_blocked_video">Remove the video before pasting images</string>
+    <string name="composer_paste_images_blocked_gif">Remove the GIF before pasting images</string>
+    <string name="composer_paste_images_blocked_sticker">Remove the sticker before pasting images</string>
 </resources>
