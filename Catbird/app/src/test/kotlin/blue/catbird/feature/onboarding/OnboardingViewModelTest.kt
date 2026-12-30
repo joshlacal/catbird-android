@@ -432,6 +432,120 @@ class OnboardingViewModelTest {
         }
 
     @Test
+    fun `forward navigation to starter packs cancels in-flight suggested accounts load`() =
+        runTest(testDispatcher) {
+            val accountsDeferred = CompletableDeferred<Result<List<ProfileView>>>()
+            val packItem =
+                StarterPackItem(
+                    uri = "at://did:plc:c/app.bsky.graph.starterpack/1",
+                    cid = "cid1",
+                    name = "Designers",
+                    description = "Curated",
+                    creatorHandle = "c.bsky.social",
+                    creatorDisplayName = "C",
+                    sampleAvatarUrls = emptyList(),
+                    joinedCount = 5,
+                )
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers {
+                accountsDeferred.await()
+            }
+            coEvery { searchRepository.getSuggestedStarterPacks() } returns Result.success(listOf(packItem))
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS (in flight)
+            runCurrent()
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, vm.uiState.value.currentStep)
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.nextStep() // -> SUGGESTED_STARTER_PACKS while accounts load is still in flight
+            advanceUntilIdle()
+
+            assertEquals(OnboardingStep.SUGGESTED_STARTER_PACKS, vm.uiState.value.currentStep)
+            assertEquals(listOf(packItem), vm.uiState.value.suggestedStarterPacks)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+
+            // Late failure from the cancelled accounts call must not pollute starter packs error state
+            accountsDeferred.complete(Result.failure(RuntimeException("stale accounts failure")))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.SUGGESTED_STARTER_PACKS, state.currentStep)
+            assertEquals(listOf(packItem), state.suggestedStarterPacks)
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
+
+    @Test
+    fun `backward navigation from starter packs cancels in-flight starter packs load`() =
+        runTest(testDispatcher) {
+            val techUser = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+            val starterPacksDeferred = CompletableDeferred<Result<List<StarterPackItem>>>()
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } returns Result.success(listOf(techUser))
+            coEvery { searchRepository.getSuggestedStarterPacks() } coAnswers {
+                starterPacksDeferred.await()
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS
+            advanceUntilIdle()
+            assertEquals(listOf(techUser), vm.uiState.value.suggestedAccounts)
+
+            vm.nextStep() // -> SUGGESTED_STARTER_PACKS (in flight)
+            runCurrent()
+            assertEquals(OnboardingStep.SUGGESTED_STARTER_PACKS, vm.uiState.value.currentStep)
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.previousStep() // -> back to SUGGESTED_ACCOUNTS while starter packs load is in flight
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, vm.uiState.value.currentStep)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+
+            // Late failure from the cancelled starter packs call must not pollute suggested accounts state
+            starterPacksDeferred.complete(Result.failure(RuntimeException("stale starter packs failure")))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, state.currentStep)
+            assertEquals(listOf(techUser), state.suggestedAccounts)
+            assertTrue(state.suggestedStarterPacks.isEmpty())
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
+
+    @Test
+    fun `backward navigation from suggested accounts cancels in-flight accounts load`() =
+        runTest(testDispatcher) {
+            val accountsDeferred = CompletableDeferred<Result<List<ProfileView>>>()
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers {
+                accountsDeferred.await()
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS (in flight)
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.previousStep() // -> back to INTERESTS
+            assertEquals(OnboardingStep.INTERESTS, vm.uiState.value.currentStep)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+
+            // Late failure from the cancelled accounts call must not pollute interests step
+            accountsDeferred.complete(Result.failure(RuntimeException("stale accounts failure")))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.INTERESTS, state.currentStep)
+            assertTrue(state.suggestedAccounts.isEmpty())
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
+
+    @Test
     fun `16 selected interests execute in bounded parallel waves of 4 in 400ms virtual time`() =
         runTest(testDispatcher) {
             val inFlight = AtomicInteger(0)
