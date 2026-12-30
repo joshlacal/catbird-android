@@ -24,7 +24,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +40,7 @@ import blue.catbird.R
 import blue.catbird.domain.model.LikeUser
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdPullToRefreshBox
+import blue.catbird.ui.components.CatbirdScaffold
 import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,7 +66,7 @@ fun LabelerLikedByScreen(
         }
     }
 
-    Scaffold(
+    CatbirdScaffold(
         topBar = {
             CatbirdTopAppBar(
                 title = stringResource(R.string.profile_liked_by),
@@ -77,15 +77,12 @@ fun LabelerLikedByScreen(
                 },
             )
         },
-    ) { padding ->
+    ) {
         CatbirdPullToRefreshBox(
             isRefreshing = uiState.isRefreshing,
             isInitialLoading = uiState.isLoading && uiState.likes.isEmpty(),
             onRefresh = { viewModel.loadLikes(reset = true, isRefresh = true) },
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (uiState.isLoading && uiState.likes.isEmpty()) {
                 Box(

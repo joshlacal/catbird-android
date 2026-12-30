@@ -19,7 +19,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -39,6 +38,7 @@ import blue.catbird.R
 import blue.catbird.feature.settings.SettingsGroupCard
 import blue.catbird.feature.settings.SettingsSwitchRow
 import blue.catbird.theme.LocalCatbirdMaterials
+import blue.catbird.ui.components.CatbirdScaffold
 import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.ui.components.CatbirdTopAppBar
 
@@ -60,7 +60,7 @@ fun VerificationSettingsScreen(
         }
     }
 
-    Scaffold(
+    CatbirdScaffold(
         topBar = {
             CatbirdTopAppBar(
                 title = stringResource(R.string.thread_mod_verification_settings),
@@ -74,13 +74,10 @@ fun VerificationSettingsScreen(
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-    ) { padding ->
+    ) {
         if (state.loading) {
             Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .padding(padding),
+                modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator()
@@ -90,7 +87,6 @@ fun VerificationSettingsScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .padding(padding)
                         .verticalScroll(rememberScrollState())
                         .padding(16.dp),
             ) {
