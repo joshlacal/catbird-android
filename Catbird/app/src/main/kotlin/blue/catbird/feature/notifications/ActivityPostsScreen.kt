@@ -23,7 +23,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -32,10 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.toPostCardData
 
@@ -66,8 +66,9 @@ fun ActivityPostsScreen(
             )
         },
     ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
+        CatbirdPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            isInitialLoading = uiState.isLoading && uiState.posts.isEmpty(),
             onRefresh = { viewModel.refresh() },
             modifier =
                 Modifier
@@ -152,7 +153,8 @@ fun ActivityPostsScreen(
                         items(uiState.posts, key = { it.uri }) { post ->
                             val cardData = remember(post) { post.toPostCardData() }
                             PostCard(
-                                post = cardData,
+                                post = post,
+                                precomputedCardData = cardData,
                                 onPostClick = { onPostClick(post.uri) },
                                 onAuthorClick = { onAuthorClick(post.author.did) },
                                 onReplyClick = { onReplyClick(post.uri) },
@@ -160,7 +162,7 @@ fun ActivityPostsScreen(
                                 onQuoteClick = { onQuoteClick(post.uri) },
                                 onQuotePostClick = onPostClick,
                                 onLikeClick = { viewModel.toggleLike(post) },
-                                onBookmarkClick = { viewModel.toggleBookmark(post) },
+                                onBookmark = { viewModel.toggleBookmark(post) },
                             )
                         }
                     }

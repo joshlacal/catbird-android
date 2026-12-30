@@ -1,13 +1,11 @@
 package blue.catbird.feature.lists
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,14 +47,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,28 +67,34 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.domain.model.ShareSubject
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.moderation.ReportSheet
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AuthorNameWithBadge
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
+import blue.catbird.ui.components.CatbirdScaffold
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.CollectionDetailHeaderCard
 import blue.catbird.ui.components.CollectionMemberCard
 import blue.catbird.ui.components.DetailErrorState
 import blue.catbird.ui.components.DetailLoadingState
 import blue.catbird.ui.components.LazyListLoadMoreEffect
+import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.components.rememberHighlightedPostText
+import blue.catbird.util.ShareUtils
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -110,6 +111,7 @@ fun ListDetailScreen(
     viewModel: ListDetailViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val postActionController = LocalPostActionController.current
     val shareListTitle = stringResource(R.string.lists_share_chooser)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -132,18 +134,12 @@ fun ListDetailScreen(
         }
     }
 
-    Scaffold(
+    CatbirdScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = (uiState as? ListDetailUiState.Success)?.list?.name ?: stringResource(R.string.lists_singular_title),
-                        style = expressiveTopAppBarTitleStyle(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+            CatbirdTopAppBar(
+                title = (uiState as? ListDetailUiState.Success)?.list?.name ?: stringResource(R.string.lists_singular_title),
+                expressive = true,
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back))
@@ -239,16 +235,21 @@ fun ListDetailScreen(
                                     leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        val rkey = state.list.uri.substringAfterLast("/")
-                                        val shareUrl = "https://bsky.app/profile/${state.list.creator.did}/lists/$rkey"
-                                        val intent =
-                                            Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, shareUrl)
-                                            }
-                                        context.startActivity(
-                                            Intent.createChooser(intent, shareListTitle),
-                                        )
+                                        val shareUrl =
+                                            ShareUtils.listShareUrl(
+                                                creatorHandleOrDid = state.list.creator.did,
+                                                listUri = state.list.uri,
+                                            )
+                                        if (postActionController != null) {
+                                            postActionController.openShare(
+                                                ShareSubject.List(
+                                                    shareUrl = shareUrl,
+                                                    displayName = state.list.name,
+                                                ),
+                                            )
+                                        } else {
+                                            ShareUtils.shareText(context, shareUrl, shareListTitle)
+                                        }
                                     },
                                 )
 
@@ -311,72 +312,64 @@ fun ListDetailScreen(
             if (state?.list?.purpose == ListPurpose.CURATE_LIST && (state.hidden == null || state.overrideHidden)) {
                 FloatingActionButton(
                     onClick = onNavigateToComposer,
-                    modifier = Modifier.displayCutoutPadding(),
                 ) {
                     Icon(Icons.Default.Add, contentDescription = stringResource(R.string.lists_create_post))
                 }
             }
         },
-    ) { padding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-        ) {
-            when (val state = uiState) {
-                is ListDetailUiState.Loading -> {
-                    DetailLoadingState()
-                }
-                is ListDetailUiState.Error -> {
-                    DetailErrorState(
-                        message = state.message,
-                        onRetry = { viewModel.loadList() },
+    ) {
+        when (val state = uiState) {
+            is ListDetailUiState.Loading -> {
+                DetailLoadingState()
+            }
+            is ListDetailUiState.Error -> {
+                DetailErrorState(
+                    message = state.message,
+                    onRetry = { viewModel.loadList() },
+                )
+            }
+            is ListDetailUiState.Success -> {
+                if (state.hidden != null && !state.overrideHidden) {
+                    ListHiddenContent(
+                        reason = state.hidden,
+                        isOwner = state.isOwner,
+                        canOverride = state.canOverride,
+                        isSaved = state.savedFeedId != null,
+                        isSubscribed = state.isMuted || state.blockedUri != null,
+                        onShowAnyway = { viewModel.showAnyway() },
+                        onRemoveFromSavedFeeds = { viewModel.removeFromSavedFeeds() },
+                        onUnsubscribe = { viewModel.unsubscribe() },
+                        onBack = onBack,
                     )
-                }
-                is ListDetailUiState.Success -> {
-                    if (state.hidden != null && !state.overrideHidden) {
-                        ListHiddenContent(
-                            reason = state.hidden,
-                            isOwner = state.isOwner,
-                            canOverride = state.canOverride,
-                            isSaved = state.savedFeedId != null,
-                            isSubscribed = state.isMuted || state.blockedUri != null,
-                            onShowAnyway = { viewModel.showAnyway() },
-                            onRemoveFromSavedFeeds = { viewModel.removeFromSavedFeeds() },
-                            onUnsubscribe = { viewModel.unsubscribe() },
-                            onBack = onBack,
-                        )
-                    } else if (state.list.purpose == ListPurpose.CURATE_LIST) {
-                        // Curate list: Tabs for Posts and People
-                        CurateListContent(
-                            state = state,
-                            onRefresh = { viewModel.refresh() },
-                            onSelectTab = { viewModel.selectTab(it) },
-                            onPostClick = onPostClick,
-                            onPostUriClick = onPostUriClick,
-                            onLikePost = { viewModel.toggleLike(it) },
-                            onRepostPost = { viewModel.toggleRepost(it) },
-                            onBookmarkPost = { viewModel.toggleBookmark(it) },
-                            onReplyToPost = onReplyToPost,
-                            onQuotePost = onQuotePost,
-                            onLoadMoreFeed = { viewModel.loadMoreFeed() },
-                            onLoadMoreMembers = { viewModel.loadMoreMembers() },
-                            onRemoveMember = { viewModel.removeMember(it) },
-                            onOpenAddMember = { showAddMemberDialog = true },
-                            onNavigateToProfile = onNavigateToProfile,
-                        )
-                    } else {
-                        // Moderation / Reference list: About layout
-                        ModListAboutContent(
-                            state = state,
-                            onRefresh = { viewModel.refresh() },
-                            onLoadMoreMembers = { viewModel.loadMoreMembers() },
-                            onRemoveMember = { viewModel.removeMember(it) },
-                            onOpenAddMember = { showAddMemberDialog = true },
-                            onNavigateToProfile = onNavigateToProfile,
-                        )
-                    }
+                } else if (state.list.purpose == ListPurpose.CURATE_LIST) {
+                    // Curate list: Tabs for Posts and People
+                    CurateListContent(
+                        state = state,
+                        onRefresh = { viewModel.refresh() },
+                        onSelectTab = { viewModel.selectTab(it) },
+                        onPostClick = onPostClick,
+                        onPostUriClick = onPostUriClick,
+                        onLikePost = { viewModel.toggleLike(it) },
+                        onRepostPost = { viewModel.toggleRepost(it) },
+                        onBookmarkPost = { viewModel.toggleBookmark(it) },
+                        onReplyToPost = onReplyToPost,
+                        onQuotePost = onQuotePost,
+                        onLoadMoreFeed = { viewModel.loadMoreFeed() },
+                        onLoadMoreMembers = { viewModel.loadMoreMembers() },
+                        onRemoveMember = { viewModel.removeMember(it) },
+                        onOpenAddMember = { showAddMemberDialog = true },
+                        onNavigateToProfile = onNavigateToProfile,
+                    )
+                } else {
+                    // Moderation / Reference list: About layout
+                    ModListAboutContent(
+                        state = state,
+                        onRefresh = { viewModel.refresh() },
+                        onLoadMoreMembers = { viewModel.loadMoreMembers() },
+                        onRemoveMember = { viewModel.removeMember(it) },
+                        onOpenAddMember = { showAddMemberDialog = true },
+                        onNavigateToProfile = onNavigateToProfile,
+                    )
                 }
             }
         }
@@ -550,7 +543,7 @@ private fun CurateListContent(
             onSelect = onSelectTab,
         )
 
-        PullToRefreshBox(
+        CatbirdPullToRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
             modifier = Modifier.fillMaxSize(),
@@ -609,7 +602,7 @@ private fun CurateListContent(
                         LazyColumn(
                             state = feedListState,
                             modifier = Modifier.adaptiveContentWidth(),
-                            contentPadding = PaddingValues(bottom = 80.dp),
+                            contentPadding = PostSpacing.ComposeClearance,
                         ) {
                             items(state.feedPosts, key = { it.uri }) { post ->
                                 PostCard(
@@ -631,7 +624,13 @@ private fun CurateListContent(
                     LazyColumn(
                         state = membersListState,
                         modifier = Modifier.adaptiveContentWidth(),
-                        contentPadding = PaddingValues(16.dp),
+                        contentPadding =
+                            PaddingValues(
+                                start = 16.dp,
+                                top = 16.dp,
+                                end = 16.dp,
+                                bottom = PostSpacing.ComposeClearance.calculateBottomPadding(),
+                            ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         if (state.isOwner) {
@@ -690,7 +689,7 @@ private fun ModListAboutContent(
 
     LazyListLoadMoreEffect(listState = membersListState, onLoadMore = onLoadMoreMembers)
 
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = state.isRefreshing,
         onRefresh = onRefresh,
         modifier = Modifier.fillMaxSize(),

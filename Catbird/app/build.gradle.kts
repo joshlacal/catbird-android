@@ -23,7 +23,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
@@ -283,10 +282,6 @@ android {
         )
 
         testInstrumentationRunner = "blue.catbird.ProtocolFixtureTestRunner"
-
-        vectorDrawables {
-            useSupportLibrary = true
-        }
     }
 
     signingConfigs {
@@ -718,6 +713,7 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.exifinterface)
+    implementation(libs.androidx.emoji2.emojipicker)
     implementation(libs.material)
 
     // Compose BOM
@@ -831,10 +827,8 @@ dependencies {
     implementation(libs.camerax.camera2)
     implementation(libs.camerax.lifecycle)
     implementation(libs.camerax.view)
-    // hCaptcha (signup)
-    implementation(libs.hcaptcha.sdk)
-    // hCaptcha still requests Jackson 2.13.5. Align its JSON runtime on the
-    // maintained compatible 2.x line rather than retaining vulnerable transitives.
+    // Jackson runtime for CircleRawJson / CircleReadRepository, aligned on the
+    // maintained compatible 2.x line (also aligns test-only hCaptcha transitives).
     implementation(platform(libs.jackson.bom))
     implementation(libs.jackson.core)
 
@@ -852,9 +846,6 @@ dependencies {
     // Google Play Billing (one-time consumable tip jar)
     implementation(libs.play.billing.ktx)
 
-    // Google Fonts
-    implementation(libs.androidx.compose.ui.text.google.fonts)
-
     // ProfileInstaller for ART Ahead-Of-Time profile installation
     implementation(libs.androidx.profileinstaller)
     baselineProfile(project(":baselineprofile"))
@@ -864,6 +855,7 @@ dependencies {
     // unit tests execute real UniFFI/JNA calls against host libcatbird_mls without MockK; APK
     // builds continue to package :mlsffi's Android-only jna@aar.
     testImplementation(libs.jna)
+    testImplementation(libs.hcaptcha.sdk)
     testImplementation(libs.jackson.databind)
     testImplementation(libs.mockk)
     testImplementation(libs.ktor.client.mock)
@@ -890,7 +882,6 @@ kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         optIn.addAll(
-            "kotlin.RequiresOptIn",
             "kotlinx.coroutines.ExperimentalCoroutinesApi",
             "kotlinx.coroutines.FlowPreview",
         )

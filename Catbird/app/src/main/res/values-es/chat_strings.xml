@@ -7,7 +7,7 @@
     <string name="chat_leave_conversation">Salir de la conversación</string>
     <string name="chat_report_spam">Denunciar spam</string>
     <string name="chat_block_sender">Bloquear remitente</string>
-    <string name="chat_end_to_end_encrypted">" Cifrado de extremo a extremo"</string>
+    <string name="chat_end_to_end_encrypted">Cifrado de extremo a extremo</string>
     <string name="chat_leave_group_2">¿Salir del grupo?</string>
     <string name="chat_leave_conversation_2">¿Salir de la conversación?</string>
     <string name="chat_you_ll_no_longer_receive_messages">Ya no recibirás mensajes de esta conversación.</string>
@@ -29,11 +29,11 @@
     <string name="chat_directory_integrity_warning">Advertencia de integridad del directorio</string>
     <string name="chat_a_mismatch_was_detected_between_the">Se detectó una discrepancia entre el directorio de cuentas y los registros observados del dispositivo. Verifica los dispositivos participantes antes de compartir información sensible.</string>
     <string name="chat_verify_new_safety_number">Verificar nuevo número de seguridad</string>
-    <string name="chat_compare_this_safety_number_out_of">Compara este número de seguridad por un canal externo con tu contacto antes de aceptar su nueva identidad de cifrado.</string>
+    <string name="chat_compare_this_safety_number_out_of">Compara este número de seguridad con tu contacto en persona o a través de otro canal de confianza antes de aceptar su nueva identidad de cifrado.</string>
     <string name="chat_previous_safety_number">Número de seguridad anterior</string>
     <string name="chat_new_safety_number">Nuevo número de seguridad</string>
-    <string name="chat_safety_hold_active_re_pinning_unlocks">Retención de seguridad activa: volver a fijar se desbloqueará en unas %1$s hora(s) para proteger contra restablecimientos silenciosos.</string>
-    <string name="chat_verify_re_pin">Verificar y fijar</string>
+    <string name="chat_safety_hold_active_re_pinning_unlocks">Retención de seguridad activa: la confirmación de este cambio se desbloqueará en unas %1$s hora(s) para proteger contra restablecimientos silenciosos.</string>
+    <string name="chat_verify_re_pin">Verificar y confirmar</string>
     <string name="chat_conversation_invitation">Invitación a conversación</string>
     <string name="chat_accept_this_invitation_to_join_the">Acepta esta invitación para unirte a la conversación y enviar mensajes.</string>
     <string name="chat_decline">Rechazar</string>
@@ -85,7 +85,7 @@
     <string name="chat_remove_from_group">Eliminar del grupo</string>
     <string name="chat_report">Denunciar</string>
     <string name="chat_encrypted_invite_links">Enlaces de invitación cifrados</string>
-    <string name="chat_links_carry_the_group_preview_secret">Los enlaces llevan el secreto de vista previa del grupo en el fragmento de la URL para que los servidores nunca conozcan el título del grupo.</string>
+    <string name="chat_links_carry_the_group_preview_secret">Los enlaces de invitación mantienen privado el nombre del grupo para que los servidores no puedan verlo.</string>
     <string name="chat_open_join">✓ Acceso libre</string>
     <string name="chat_open_join_2">Acceso libre</string>
     <string name="chat_admin_approval">✓ Aprobación de admin</string>
@@ -179,4 +179,16 @@
     <string name="chat_recovery_not_set_up">Sin configurar</string>
     <string name="chat_block_user_confirm_title">¿Bloquear a %1$s?</string>
     <string name="chat_block_user_confirm_body">Las cuentas bloqueadas no pueden enviarte mensajes, responder a tus publicaciones ni ver tu perfil.</string>
+    <string name="chat_could_not_send">No se pudo enviar</string>
+    <string name="chat_encryption_and_safety_number">Cifrado y número de seguridad</string>
+    <string name="chat_copy_safety_number">Copiar número de seguridad</string>
+    <string name="chat_safety_number_copied">Copiado</string>
+    <string name="chat_e2e_summary_body">Los mensajes de esta conversación están cifrados de extremo a extremo. Solo los dispositivos aprobados de los participantes pueden leerlos.</string>
+    <string name="chat_loading_safety_number">Cargando número de seguridad…</string>
+    <string name="chat_more_reactions">Más reacciones</string>
+    <string name="chat_reject_request_title">Rechazar solicitud de %1$s</string>
+    <string name="chat_block_requires_confirmation">Requiere confirmación antes de bloquear</string>
+    <string name="chat_request_detail_placeholder_title">Selecciona una solicitud de chat</string>
+    <string name="chat_request_detail_placeholder_message">Elige una solicitud de la lista para ver una vista previa de la conversación antes de decidir.</string>
+    <string name="chat_unread_state">Sin leer</string>
 </resources>

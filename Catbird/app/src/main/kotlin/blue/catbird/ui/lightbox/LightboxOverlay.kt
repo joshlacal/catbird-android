@@ -12,6 +12,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -39,9 +40,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -74,7 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.theme.CatbirdMotion
@@ -83,6 +81,8 @@ import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.ui.adaptive.TabletopContainer
 import blue.catbird.ui.adaptive.currentDevicePosture
 import blue.catbird.ui.components.AltTextButton
+import blue.catbird.ui.components.MediaOverlayIconButton
+import blue.catbird.ui.components.isHighContrastOverlayEnabled
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import coil3.imageLoader
 import coil3.request.ImageRequest
@@ -537,11 +537,6 @@ private fun LightboxHeader(
     modifier: Modifier = Modifier,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val chrome =
-        IconButtonDefaults.filledIconButtonColors(
-            containerColor = MaterialTheme.colorScheme.inverseSurface,
-            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-        )
 
     Row(
         modifier =
@@ -551,12 +546,11 @@ private fun LightboxHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        FilledIconButton(onClick = onClose, colors = chrome, modifier = Modifier.size(48.dp)) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Close",
-            )
-        }
+        MediaOverlayIconButton(
+            onClick = onClose,
+            imageVector = Icons.Default.Close,
+            contentDescription = "Close",
+        )
 
         if (pageCount > 1) {
             PagerDots(
@@ -568,12 +562,11 @@ private fun LightboxHeader(
         }
 
         Box {
-            FilledIconButton(onClick = { menuExpanded = true }, colors = chrome, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    imageVector = Icons.Default.MoreVert,
-                    contentDescription = "Image options",
-                )
-            }
+            MediaOverlayIconButton(
+                onClick = { menuExpanded = true },
+                imageVector = Icons.Default.MoreVert,
+                contentDescription = "Image options",
+            )
 
             DropdownMenu(
                 expanded = menuExpanded,
@@ -609,11 +602,19 @@ private fun PagerDots(
 ) {
     val position = stringResource(R.string.gallery_image_position, currentPage + 1, pageCount)
     val scheme = MaterialTheme.colorScheme
+    val highContrast = isHighContrastOverlayEnabled()
+    val border =
+        if (highContrast) {
+            BorderStroke(1.5.dp, scheme.inverseOnSurface)
+        } else {
+            null
+        }
     Surface(
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
         shape = CircleShape,
         color = scheme.inverseSurface,
         contentColor = scheme.inverseOnSurface,
+        border = border,
     ) {
         if (pageCount > 10) {
             Text(
@@ -622,6 +623,7 @@ private fun PagerDots(
                 style = MaterialTheme.typography.labelMedium,
             )
         } else {
+            val inactiveAlpha = if (highContrast) 0.8f else 0.6f
             Row(
                 modifier = Modifier.semantics { contentDescription = position }.padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -633,7 +635,10 @@ private fun PagerDots(
                         modifier =
                             Modifier
                                 .size(if (active) 8.dp else 6.dp)
-                                .background(scheme.inverseOnSurface.copy(alpha = if (active) 1f else 0.6f), CircleShape),
+                                .background(
+                                    scheme.inverseOnSurface.copy(alpha = if (active) 1f else inactiveAlpha),
+                                    CircleShape,
+                                ),
                     )
                 }
             }

@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.ContentCopy
@@ -26,10 +25,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -46,7 +43,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.feature.settings.account.BirthDateDialog
@@ -60,9 +57,7 @@ import blue.catbird.feature.settings.account.DeleteAccountDialog
 import blue.catbird.feature.settings.account.ExportDataDialog
 import blue.catbird.feature.settings.account.UpdateEmailDialog
 import blue.catbird.feature.settings.account.VerifyEmailDialog
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
-import blue.catbird.ui.insets.CatbirdWindowInsets
 import kotlinx.coroutines.launch
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
@@ -104,24 +99,10 @@ fun AccountSettingsScreen(
         }
     }
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text(stringResource(R.string.settings_row_account), style = expressiveTopAppBarTitleStyle()) },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                            )
-                        }
-                    }
-                },
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_row_account),
+        onBack = onBack,
+        showBackButton = showBackButton,
     ) { paddingValues ->
         LazyColumn(
             modifier =

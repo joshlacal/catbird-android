@@ -3,10 +3,6 @@ package blue.catbird.feature.profile
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
@@ -25,14 +21,12 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,8 +37,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import blue.catbird.R
 import blue.catbird.domain.model.ProfileDetailed
-import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.domain.model.ShareSubject
 import blue.catbird.ui.components.BlockConfirmDialog
+import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.util.ShareUtils
 
 @Composable
@@ -70,10 +65,10 @@ fun ProfileMenu(
     onStreamplaceVideos: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var showShareWarningDialog by remember { mutableStateOf(false) }
     var showBlockConfirmDialog by remember { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val postActionController = LocalPostActionController.current
     val isLabeler = profile.associated.isLabeler
     val isBlocked = profile.viewer.blocking != null
     val isMuted = profile.viewer.muted
@@ -81,46 +76,6 @@ fun ProfileMenu(
     val isBlockingByList = profile.viewer.blockingByList
     val isFollowing = profile.viewer.following != null
     val isMutedOnlyReposts = profile.viewer.mutedOnlyReposts
-
-    val hasNoUnauthenticatedLabel = profile.labels.contains("!no-unauthenticated")
-
-    fun triggerShare() {
-        val url = ShareUtils.profileShareUrl(profile.handle, profile.did)
-        ShareUtils.shareText(context, url, "Share Profile")
-    }
-
-    if (showShareWarningDialog) {
-        AlertDialog(
-            onDismissRequest = { showShareWarningDialog = false },
-            modifier = Modifier.adaptiveDialogWidth(),
-            title = { Text(stringResource(R.string.profile_note_about_sharing)) },
-            text = {
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                ) {
-                    Text(stringResource(R.string.profile_this_profile_is_only_visible_to))
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showShareWarningDialog = false
-                        triggerShare()
-                    },
-                ) {
-                    Text(stringResource(R.string.profile_share_anyway))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showShareWarningDialog = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            },
-        )
-    }
 
     if (showBlockConfirmDialog) {
         BlockConfirmDialog(
@@ -152,10 +107,17 @@ fun ProfileMenu(
             leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
             onClick = {
                 expanded = false
-                if (hasNoUnauthenticatedLabel) {
-                    showShareWarningDialog = true
+                if (postActionController != null) {
+                    postActionController.openShare(
+                        ShareSubject.Profile(
+                            handle = profile.handle,
+                            did = profile.did,
+                            labels = profile.labels,
+                        ),
+                    )
                 } else {
-                    triggerShare()
+                    val url = ShareUtils.profileShareUrl(profile.handle, profile.did)
+                    ShareUtils.shareText(context, url, "Share Profile")
                 }
             },
         )

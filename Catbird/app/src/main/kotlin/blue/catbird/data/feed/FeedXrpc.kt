@@ -1,6 +1,5 @@
 package blue.catbird.data.feed
 
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
@@ -28,12 +27,6 @@ object FeedConstants {
 
     val KNOWN_SHUTDOWN_FEEDS = setOf<String>()
 }
-
-@Serializable
-data class XrpcErrorBody(
-    val error: String? = null,
-    val message: String? = null,
-)
 
 data class XrpcError(
     val errorName: String?,

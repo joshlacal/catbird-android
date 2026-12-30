@@ -29,7 +29,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.ExpandLess
@@ -55,14 +54,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -105,9 +102,7 @@ import blue.catbird.mls.PendingOtcSessionInfo
 import blue.catbird.mls.QrRendezvousCoordinator
 import blue.catbird.mls.SpacesEligibilityStatus
 import blue.catbird.security.BiometricPromptHelper
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
-import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.util.QrCodeGenerator
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -217,38 +212,22 @@ fun EncryptedDevicesAndBackupHub(
             }
     val cardShape = RoundedCornerShape(24.dp)
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_detail_encrypted_devices_backup),
-                        style = expressiveTopAppBarTitleStyle(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_detail_encrypted_devices_backup),
+        onBack = onBack,
+        showBackButton = showBackButton,
+        titleMaxLines = 1,
+        titleOverflow = TextOverflow.Ellipsis,
+        actions = {
+            IconButton(
+                onClick = {
+                    deviceViewModel.refresh()
+                    labyrinthViewModel.refreshDevices()
                 },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = {
-                            deviceViewModel.refresh()
-                            labyrinthViewModel.refreshDevices()
-                        },
-                        enabled = !deviceState.isLoading,
-                    ) {
-                        Icon(Icons.Outlined.Refresh, contentDescription = "Refresh devices and backup")
-                    }
-                },
-            )
+                enabled = !deviceState.isLoading,
+            ) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh devices and backup")
+            }
         },
     ) { innerPadding ->
         Column(

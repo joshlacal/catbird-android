@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AlternateEmail
@@ -41,22 +41,18 @@ import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Verified
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,16 +67,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.data.repository.PrefCategory
 import blue.catbird.data.repository.PrefInclude
+import blue.catbird.domain.error.UiError
 import blue.catbird.theme.expressiveSectionHeaderStyle
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
-import blue.catbird.ui.insets.CatbirdWindowInsets
+import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdInlineErrorBanner
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
+import blue.catbird.ui.components.CatbirdSurfaceCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -92,6 +91,9 @@ fun NotificationSettingsScreen(
 ) {
     val context = LocalContext.current
     val preferences by viewModel.preferences.collectAsStateWithLifecycle()
+    val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
+    val loadError by viewModel.loadError.collectAsStateWithLifecycle()
     val notifyDirectMessages by viewModel.notifyDirectMessages.collectAsStateWithLifecycle()
     val errorMessage by viewModel.error.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -115,203 +117,165 @@ fun NotificationSettingsScreen(
             hasSystemPermission = isGranted || NotificationManagerCompat.from(context).areNotificationsEnabled()
         }
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = { Text(stringResource(R.string.settings_detail_notification_settings), style = expressiveTopAppBarTitleStyle()) },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                            )
-                        }
-                    }
-                },
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_detail_notification_settings),
+        onBack = onBack,
+        showBackButton = showBackButton,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        LazyColumn(
+        CatbirdPullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = viewModel::refresh,
+            isInitialLoading = preferences == null && isLoading,
             modifier =
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
                     .consumeWindowInsets(padding),
         ) {
-            // Permission warning banner if disabled
-            if (!hasSystemPermission) {
-                item {
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp)
-                                .clickable {
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                    } else {
-                                        val intent =
-                                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                                            }
-                                        context.startActivity(intent)
-                                    }
-                                },
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                            ),
-                    ) {
-                        Row(
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                // Permission warning banner if disabled
+                if (!hasSystemPermission) {
+                    item {
+                        CatbirdSurfaceCard(
+                            onClick = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    val intent =
+                                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                            putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                        }
+                                    context.startActivity(intent)
+                                }
+                            },
                             modifier = Modifier.padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.NotificationsOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.size(28.dp),
-                            )
-                            Spacer(modifier = Modifier.width(16.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.settings_detail_enable_push_notifications),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.NotificationsOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(28.dp),
                                 )
-                                Text(
-                                    text = stringResource(R.string.settings_detail_notifications_are_disabled_in_android_system),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.settings_detail_enable_push_notifications),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.settings_detail_notifications_are_disabled_in_android_system),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Text(
-                    text = stringResource(R.string.inbox_activity),
-                    style = expressiveSectionHeaderStyle(),
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
-                )
-            }
-
-            val categoryList =
-                listOf(
-                    PrefCategory.LIKE to ("Likes" to Icons.Filled.Favorite),
-                    PrefCategory.REPOST to ("Reposts" to Icons.Filled.Repeat),
-                    PrefCategory.FOLLOW to ("New followers" to Icons.Filled.PersonAdd),
-                    PrefCategory.MENTION to ("Mentions" to Icons.Filled.AlternateEmail),
-                    PrefCategory.REPLY to ("Replies" to Icons.AutoMirrored.Filled.Chat),
-                    PrefCategory.QUOTE to ("Quotes" to Icons.Filled.FormatQuote),
-                    PrefCategory.LIKE_VIA_REPOST to ("Likes of your reposts" to Icons.Filled.Favorite),
-                    PrefCategory.REPOST_VIA_REPOST to ("Reposts of your reposts" to Icons.Filled.Repeat),
-                    PrefCategory.SUBSCRIBED_POST to ("Activity from others" to Icons.Filled.NotificationsActive),
-                    PrefCategory.STARTER_PACK_JOINED to ("Starter pack signups" to Icons.Filled.GroupAdd),
-                    PrefCategory.VERIFIED to ("Account verified" to Icons.Filled.Verified),
-                    PrefCategory.UNVERIFIED to ("Verification removed" to Icons.Filled.RemoveCircleOutline),
-                )
-
-            if (preferences == null) {
                 item {
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
+                    Text(
+                        text = stringResource(R.string.inbox_activity),
+                        style = expressiveSectionHeaderStyle(),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 16.dp, bottom = 8.dp),
+                    )
+                }
+
+                val categoryList =
+                    listOf(
+                        PrefCategory.LIKE to ("Likes" to Icons.Filled.Favorite),
+                        PrefCategory.REPOST to ("Reposts" to Icons.Filled.Repeat),
+                        PrefCategory.FOLLOW to ("New followers" to Icons.Filled.PersonAdd),
+                        PrefCategory.MENTION to ("Mentions" to Icons.Filled.AlternateEmail),
+                        PrefCategory.REPLY to ("Replies" to Icons.AutoMirrored.Filled.Chat),
+                        PrefCategory.QUOTE to ("Quotes" to Icons.Filled.FormatQuote),
+                        PrefCategory.LIKE_VIA_REPOST to ("Likes of your reposts" to Icons.Filled.Favorite),
+                        PrefCategory.REPOST_VIA_REPOST to ("Reposts of your reposts" to Icons.Filled.Repeat),
+                        PrefCategory.SUBSCRIBED_POST to ("Activity from others" to Icons.Filled.NotificationsActive),
+                        PrefCategory.STARTER_PACK_JOINED to ("Starter pack signups" to Icons.Filled.GroupAdd),
+                        PrefCategory.VERIFIED to ("Account verified" to Icons.Filled.Verified),
+                        PrefCategory.UNVERIFIED to ("Verification removed" to Icons.Filled.RemoveCircleOutline),
+                    )
+
+                activityPreferencesSection(
+                    preferences = preferences,
+                    isLoading = isLoading,
+                    loadError = loadError,
+                    categoryList = categoryList,
+                    onRetry = viewModel::retry,
+                    onRefresh = viewModel::refresh,
+                    onDismissLoadError = viewModel::dismissLoadError,
+                    onSelectCategory = { selectedCategoryForEdit = it },
+                )
+
+                if (onNavigateToActivitySettings != null) {
+                    item {
+                        ListItem(
+                            headlineContent = { Text(stringResource(R.string.settings_detail_activity_subscription_list)) },
+                            supportingContent = {
+                                Text(
+                                    stringResource(R.string.settings_detail_manage_accounts_you_receive_post_notifications),
+                                )
+                            },
+                            leadingContent = {
+                                Icon(imageVector = Icons.Filled.Notifications, contentDescription = null)
+                            },
+                            trailingContent = {
+                                Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null)
+                            },
+                            modifier =
+                                Modifier.clickable {
+                                    onNavigateToActivitySettings()
+                                },
+                        )
                     }
                 }
-            } else {
-                items(categoryList.size, key = { categoryList[it].first.name }) { index ->
-                    val (category, meta) = categoryList[index]
-                    val (title, icon) = meta
-                    val pref = preferences?.get(category)
 
-                    val subtitle = buildSubtitle(pref, category.hasInclude)
-
-                    ListItem(
-                        headlineContent = { Text(title) },
-                        supportingContent = { Text(subtitle) },
-                        leadingContent = {
-                            Icon(imageVector = icon, contentDescription = null)
-                        },
-                        trailingContent = {
-                            Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = "Edit")
-                        },
-                        modifier =
-                            Modifier.clickable {
-                                selectedCategoryForEdit = category
-                            },
+                item {
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                    Text(
+                        text = stringResource(R.string.settings_detail_messages),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
                     )
                 }
-            }
 
-            if (onNavigateToActivitySettings != null) {
                 item {
                     ListItem(
-                        headlineContent = { Text(stringResource(R.string.settings_detail_activity_subscription_list)) },
-                        supportingContent = {
-                            Text(
-                                stringResource(R.string.settings_detail_manage_accounts_you_receive_post_notifications),
+                        modifier =
+                            Modifier.toggleable(
+                                value = notifyDirectMessages,
+                                role = Role.Switch,
+                                onValueChange = viewModel::setNotifyDirectMessages,
+                            ),
+                        headlineContent = { Text(stringResource(R.string.settings_detail_direct_messages)) },
+                        supportingContent = { Text(stringResource(R.string.settings_detail_notifications_for_incoming_direct_messages)) },
+                        leadingContent = {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.Send,
+                                contentDescription = null,
                             )
                         },
-                        leadingContent = {
-                            Icon(imageVector = Icons.Filled.Notifications, contentDescription = null)
-                        },
                         trailingContent = {
-                            Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = null)
+                            Switch(
+                                checked = notifyDirectMessages,
+                                onCheckedChange = null,
+                            )
                         },
-                        modifier =
-                            Modifier.clickable {
-                                onNavigateToActivitySettings()
-                            },
                     )
                 }
-            }
-
-            item {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                Text(
-                    text = stringResource(R.string.settings_detail_messages),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
-                )
-            }
-
-            item {
-                ListItem(
-                    modifier =
-                        Modifier.toggleable(
-                            value = notifyDirectMessages,
-                            role = Role.Switch,
-                            onValueChange = viewModel::setNotifyDirectMessages,
-                        ),
-                    headlineContent = { Text(stringResource(R.string.settings_detail_direct_messages)) },
-                    supportingContent = { Text(stringResource(R.string.settings_detail_notifications_for_incoming_direct_messages)) },
-                    leadingContent = {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
-                            contentDescription = null,
-                        )
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = notifyDirectMessages,
-                            onCheckedChange = null,
-                        )
-                    },
-                )
             }
         }
     }
@@ -327,7 +291,6 @@ fun NotificationSettingsScreen(
             onDismiss = { selectedCategoryForEdit = null },
             onSave = { updated ->
                 viewModel.updatePref(category, updated)
-                selectedCategoryForEdit = null
             },
         )
     }
@@ -346,7 +309,7 @@ internal fun PrefEditBottomSheet(
     var listEnabled by remember(pref) { mutableStateOf(pref.list) }
     var include by remember(pref) { mutableStateOf(pref.include ?: PrefInclude.ALL) }
 
-    val sheetState = rememberModalBottomSheetState()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     CatbirdModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -518,7 +481,86 @@ internal fun PrefEditBottomSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(16.dp))
+
+            FilledTonalButton(
+                onClick = onDismiss,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.common_done))
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+private fun LazyListScope.activityPreferencesSection(
+    preferences: Map<PrefCategory, NotificationPref>?,
+    isLoading: Boolean,
+    loadError: UiError?,
+    categoryList: List<Pair<PrefCategory, Pair<String, androidx.compose.ui.graphics.vector.ImageVector>>>,
+    onRetry: () -> Unit,
+    onRefresh: () -> Unit,
+    onDismissLoadError: () -> Unit,
+    onSelectCategory: (PrefCategory) -> Unit,
+) {
+    when {
+        preferences == null && isLoading -> {
+            item(key = "notification-prefs-loading") {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+        }
+        preferences == null && loadError != null -> {
+            item(key = "notification-prefs-error") {
+                CatbirdErrorState(
+                    error = loadError,
+                    onRetry = onRetry,
+                )
+            }
+        }
+        preferences != null -> {
+            if (loadError != null) {
+                item(key = "notification-prefs-refresh-error") {
+                    CatbirdInlineErrorBanner(
+                        error = loadError,
+                        onRetry = onRefresh,
+                        onDismiss = onDismissLoadError,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            items(categoryList.size, key = { categoryList[it].first.name }) { index ->
+                val (category, meta) = categoryList[index]
+                val (title, icon) = meta
+                val subtitle = buildSubtitle(preferences[category], category.hasInclude)
+
+                ListItem(
+                    headlineContent = { Text(title) },
+                    supportingContent = { Text(subtitle) },
+                    leadingContent = {
+                        Icon(imageVector = icon, contentDescription = null)
+                    },
+                    trailingContent = {
+                        Icon(imageVector = Icons.Filled.ChevronRight, contentDescription = "Edit")
+                    },
+                    modifier =
+                        Modifier.clickable {
+                            onSelectCategory(category)
+                        },
+                )
+            }
         }
     }
 }

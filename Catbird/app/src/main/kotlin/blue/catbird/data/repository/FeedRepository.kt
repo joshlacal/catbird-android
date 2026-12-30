@@ -36,6 +36,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import blue.catbird.services.moderation.moderationAltTexts
 import blue.catbird.data.local.entities.toReadablePost
+import blue.catbird.data.mapper.toDomainLiveStatus
 
 /**
  * Repository providing access to AT Protocol feed data.
@@ -379,25 +380,15 @@ class FeedRepositoryImpl
             cid: String,
         ): Result<String> =
             runCatching {
-                val repo = currentUserDid()
-                val record =
-                    buildJsonObject {
-                        put("\$type", "app.bsky.feed.like")
-                        putJsonObject("subject") {
-                            put("uri", uri)
-                            put("cid", cid)
-                        }
-                        put("createdAt", nowIso8601())
-                    }
-                val response =
-                    atProtoClient.com.atproto.repo.createRecord(
-                        ComAtprotoRepoCreateRecordInput(
-                            repo = ATIdentifier.parse(repo),
-                            collection = NSID("app.bsky.feed", "like"),
-                            record = record,
-                        ),
+                val repo = atProtoClient.requireCurrentUserDid()
+                val likeUri =
+                    atProtoClient.createSubjectRecord(
+                        repo = repo,
+                        collection = NSID("app.bsky.feed", "like"),
+                        subjectUri = uri,
+                        subjectCid = cid,
+                        requireHttpSuccess = false,
                     )
-                val likeUri = response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
                 try {
                     val existing = cachedPostDao.getPostByUri(uri, repo)
                     if (existing != null) {
@@ -417,7 +408,7 @@ class FeedRepositoryImpl
 
         override suspend fun unlikePost(likeUri: String): Result<Unit> =
             runCatching {
-                deleteRecord(likeUri, "app.bsky.feed.like")
+                atProtoClient.deleteRecordByUri(likeUri, "app.bsky.feed.like", requireHttpSuccess = false)
             }.onFailure { Timber.e(it, "unlikePost failed") }
 
         // ── Repost / Delete repost ────────────────────────────────────────────
@@ -427,25 +418,15 @@ class FeedRepositoryImpl
             cid: String,
         ): Result<String> =
             runCatching {
-                val repo = currentUserDid()
-                val record =
-                    buildJsonObject {
-                        put("\$type", "app.bsky.feed.repost")
-                        putJsonObject("subject") {
-                            put("uri", uri)
-                            put("cid", cid)
-                        }
-                        put("createdAt", nowIso8601())
-                    }
-                val response =
-                    atProtoClient.com.atproto.repo.createRecord(
-                        ComAtprotoRepoCreateRecordInput(
-                            repo = ATIdentifier.parse(repo),
-                            collection = NSID("app.bsky.feed", "repost"),
-                            record = record,
-                        ),
+                val repo = atProtoClient.requireCurrentUserDid()
+                val repostUri =
+                    atProtoClient.createSubjectRecord(
+                        repo = repo,
+                        collection = NSID("app.bsky.feed", "repost"),
+                        subjectUri = uri,
+                        subjectCid = cid,
+                        requireHttpSuccess = false,
                     )
-                val repostUri = response.data?.uri?.value ?: throw IllegalStateException("No URI in createRecord response")
                 try {
                     val existing = cachedPostDao.getPostByUri(uri, repo)
                     if (existing != null) {
@@ -465,38 +446,17 @@ class FeedRepositoryImpl
 
         override suspend fun deleteRepost(repostUri: String): Result<Unit> =
             runCatching {
-                deleteRecord(repostUri, "app.bsky.feed.repost")
+                atProtoClient.deleteRecordByUri(repostUri, "app.bsky.feed.repost", requireHttpSuccess = false)
             }.onFailure { Timber.e(it, "deleteRepost failed") }
 
         // ── Delete post ───────────────────────────────────────────────────────
 
         override suspend fun deletePost(uri: String): Result<Unit> =
             runCatching {
-                deleteRecord(uri, "app.bsky.feed.post")
+                atProtoClient.deleteRecordByUri(uri, "app.bsky.feed.post", requireHttpSuccess = false)
             }.onFailure { Timber.e(it, "deletePost failed") }
 
         // ── Private helpers ───────────────────────────────────────────────────
-
-        private suspend fun deleteRecord(
-            recordUri: String,
-            collection: String,
-        ) {
-            val atUri = ATProtocolURI(recordUri)
-            val rkey = atUri.value.substringAfterLast("/")
-            val repo = atUri.value.removePrefix("at://").substringBefore("/")
-            atProtoClient.com.atproto.repo.deleteRecord(
-                ComAtprotoRepoDeleteRecordInput(
-                    repo = ATIdentifier.parse(repo),
-                    collection = NSID.parse(collection),
-                    rkey = rkey,
-                ),
-            )
-        }
-
-        private fun currentUserDid(): String {
-            return atProtoClient.getDid()
-                ?: throw IllegalStateException("Not authenticated – no DID available")
-        }
 
         private fun currentUserDidOrNull(): String? {
             return try {
@@ -504,12 +464,6 @@ class FeedRepositoryImpl
             } catch (e: Exception) {
                 null
             }
-        }
-
-        private fun nowIso8601(): String {
-            val sdf = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US)
-            sdf.timeZone = java.util.TimeZone.getTimeZone("UTC")
-            return sdf.format(java.util.Date())
         }
 
         override suspend fun getFeedGenerator(feedUri: String): Result<AppBskyFeedDefsGeneratorView> =
@@ -688,6 +642,7 @@ internal fun AppBskyActorDefsProfileViewBasic.toDomainModel(): FeedAuthor =
         displayName = displayName,
         avatarUrl = avatar?.toString(),
         verification = verification?.toDomain(),
+        status = status?.toDomainLiveStatus(),
     )
 
 internal fun AppBskyActorDefsProfileViewBasic.toAuthorModerationState(): AuthorModerationState {

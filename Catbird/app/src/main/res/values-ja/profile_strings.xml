@@ -17,9 +17,7 @@
     <string name="profile_followers">フォロワー</string>
     <string name="profile_following">フォロー中</string>
     <string name="profile_posts">投稿</string>
-    <string name="profile_note_about_sharing">共有に関する注意</string>
     <string name="profile_this_profile_is_only_visible_to">このプロフィールはサインイン済みのユーザーにのみ表示されます。サインインしていない人には表示されません。</string>
-    <string name="profile_share_anyway">このまま共有</string>
     <string name="profile_share_profile">プロフィールを共有</string>
     <string name="profile_search_posts">投稿を検索</string>
     <string name="profile_edit_activity_notifications">アクティビティ通知を編集</string>
@@ -57,9 +55,11 @@
     <string name="profile_watch_now">今すぐ視聴</string>
     <string name="profile_trusted_verifier">信頼済み認証者</string>
     <string name="profile_verified_account">認証済みアカウント</string>
-    <string name="profile_this_account_is_a_trusted_verifier">このアカウントは AT Protocol ネットワーク上の信頼済み認証者であり、他のユーザーに認証を発行できます。</string>
+    <string name="profile_this_account_is_a_trusted_verifier">このアカウントは Bluesky の信頼済み認証者であり、他のユーザーに認証を発行できます。</string>
     <string name="profile_verified_by">認証元:</string>
     <string name="profile_status_invalid">ステータス: 無効</string>
     <string name="profile_this_account_has_a_valid_verification">このアカウントの認証ステータスは有効です。</string>
     <string name="profile_learn_more_about_verification_on_bluesky">Bluesky の認証について詳しく見る</string>
+    <string name="profile_avatar_description">%1$sのプロフィールアバター</string>
+    <string name="profile_banner_description">%1$sのプロフィールバナー</string>
 </resources>

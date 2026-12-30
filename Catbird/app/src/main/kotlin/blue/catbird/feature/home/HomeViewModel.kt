@@ -206,14 +206,16 @@ class HomeViewModel
                             userAvatarUrl = cachedAvatarUrl ?: _uiState.value.userAvatarUrl.takeIf { sameAccount },
                             currentUserDid = did,
                         )
-                    if (did.isNotBlank() && cachedAvatarUrl.isNullOrBlank()) {
+                    val needsAvatar = cachedAvatarUrl.isNullOrBlank()
+                    val needsFollowProgressHydration = !settingsRepository.isFollowProgressHydrated(did)
+                    if (did.isNotBlank() && (needsAvatar || needsFollowProgressHydration)) {
                         profileRepository.getProfile(did).onSuccess { profile ->
                             _uiState.value =
                                 _uiState.value.copy(
-                                    userAvatarUrl = profile.avatarUrl,
+                                    userAvatarUrl = profile.avatarUrl ?: _uiState.value.userAvatarUrl,
                                     currentUserDid = did,
                                 )
-                            if (!profile.avatarUrl.isNullOrBlank()) {
+                            if (!profile.avatarUrl.isNullOrBlank() && profile.avatarUrl != cachedAvatarUrl) {
                                 accountManager.upsertAccount(
                                     did = did,
                                     handle = profile.handle,

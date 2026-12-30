@@ -5,13 +5,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -20,6 +23,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
@@ -28,11 +32,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -40,8 +47,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -49,6 +57,8 @@ import blue.catbird.R
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.theme.CatbirdCornerShapes
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import coil3.compose.AsyncImage
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,12 +68,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class AccountSwitcherUiState(
     val accounts: List<Account> = emptyList(),
     val currentDid: String? = null,
+    /** Ephemeral display names sourced from existing session/profile state; never persisted. */
+    val displayNames: Map<String, String> = emptyMap(),
     /** Account being activated; rows are disabled and the sheet cannot close meanwhile. */
     val switchingDid: String? = null,
     /** Plain-language failure for the last attempt; the previous account is still active. */
@@ -94,17 +107,29 @@ class AccountSwitcherViewModel internal constructor(
     constructor(
         accountManager: AccountManager,
         authRepository: AuthRepository,
-    ) : this(accountManager, AccountSwitchAction { authRepository.switchAccount(it) })
+    ) : this(
+        accountManager = accountManager,
+        switchAction = AccountSwitchAction { authRepository.switchAccount(it) },
+    )
 
     private val progress = MutableStateFlow(SwitchProgress())
+    private val resolvedDisplayNames = MutableStateFlow<Map<String, String>>(emptyMap())
 
     val uiState: StateFlow<AccountSwitcherUiState> =
         combine(
             accountManager.accounts,
             accountManager.currentDid,
+            resolvedDisplayNames,
             progress,
-        ) { accounts, currentDid, p ->
-            AccountSwitcherUiState(accounts, currentDid, p.switchingDid, p.errorMessage, p.failedDid)
+        ) { accounts, currentDid, displayNames, p ->
+            AccountSwitcherUiState(
+                accounts = accounts,
+                currentDid = currentDid,
+                displayNames = displayNames,
+                switchingDid = p.switchingDid,
+                errorMessage = p.errorMessage,
+                failedDid = p.failedDid,
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
@@ -112,8 +137,20 @@ class AccountSwitcherViewModel internal constructor(
                 AccountSwitcherUiState(
                     accounts = accountManager.accounts.value,
                     currentDid = accountManager.currentDid.value,
+                    displayNames = resolvedDisplayNames.value,
                 ),
         )
+
+    /**
+     * Records display names already available in local/in-memory state without issuing
+     * any remote profile lookups. Accounts without a local name fall back to their handle.
+     */
+    fun rememberDisplayNames(known: Map<String, String> = emptyMap()) {
+        val cleaned = known.mapValues { it.value.trim() }.filterValues(String::isNotBlank)
+        if (cleaned.isNotEmpty()) {
+            resolvedDisplayNames.update { current -> current + cleaned }
+        }
+    }
 
     /**
      * Starts a switch unless one is already running. [onSwitched] runs only when the new
@@ -165,10 +202,26 @@ class AccountSwitcherViewModel internal constructor(
 fun AccountSwitcherSheet(
     onDismiss: () -> Unit,
     onAddAccount: () -> Unit = {},
+    onAccountSwitched: () -> Unit = {},
+    knownDisplayNames: Map<String, String> = emptyMap(),
     viewModel: AccountSwitcherViewModel = hiltViewModel(),
 ) {
+    LaunchedEffect(knownDisplayNames) {
+        viewModel.rememberDisplayNames(knownDisplayNames)
+    }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val isSwitching = uiState.isSwitching
+    val effectiveUiState =
+        if (knownDisplayNames.isEmpty()) {
+            uiState
+        } else {
+            val cleanedKnown = knownDisplayNames.mapValues { it.value.trim() }.filterValues(String::isNotBlank)
+            if (cleanedKnown.isEmpty()) {
+                uiState
+            } else {
+                uiState.copy(displayNames = uiState.displayNames + cleanedKnown)
+            }
+        }
+    val isSwitching = effectiveUiState.isSwitching
     val sheetState =
         rememberModalBottomSheetState(
             // Block swipe-to-dismiss while a switch is in flight.
@@ -178,148 +231,204 @@ fun AccountSwitcherSheet(
     CatbirdModalBottomSheet(
         onDismissRequest = { if (!isSwitching) onDismiss() },
         sheetState = sheetState,
-        shape =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
-        Column(
+        AccountSwitcherSheetContent(
+            uiState = effectiveUiState,
+            onSelectAccount = { account ->
+                if (account.did != effectiveUiState.currentDid) {
+                    viewModel.switchAccount(account.did) {
+                        onAccountSwitched()
+                        onDismiss()
+                    }
+                } else {
+                    onDismiss()
+                }
+            },
+            onRetry = {
+                viewModel.retry(
+                    onSwitched = {
+                        onAccountSwitched()
+                        onDismiss()
+                    },
+                )
+            },
+            onAddAccount = {
+                onDismiss()
+                onAddAccount()
+            },
+        )
+    }
+}
+
+@Composable
+internal fun AccountSwitcherSheetContent(
+    uiState: AccountSwitcherUiState,
+    onSelectAccount: (Account) -> Unit,
+    onRetry: () -> Unit,
+    onAddAccount: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val isSwitching = uiState.isSwitching
+    val cardMaterial = LocalCatbirdMaterials.current.glassSubtle
+    val rowShape = MaterialTheme.shapes.medium
+
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.settings_detail_switch_account),
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+        )
+
+        LazyColumn(
+            modifier =
+                Modifier
+                    .weight(1f, fill = false)
+                    .selectableGroup()
+                    .testTag("account_switcher_list"),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(uiState.accounts, key = { it.did }) { account ->
+                val isCurrent = account.did == uiState.currentDid
+                val isSwitchingTo = account.did == uiState.switchingDid
+                val displayName = uiState.displayNames[account.did]?.takeIf(String::isNotBlank)
+                val handleLabel = account.handle?.let { "@$it" } ?: account.did
+
+                Surface(
+                    shape = rowShape,
+                    color =
+                        if (isCurrent) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            cardMaterial.containerColor
+                        },
+                    tonalElevation = cardMaterial.tonalElevation,
+                    border = if (cardMaterial.isOpaqueFallback) cardMaterial.borderStroke() else null,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(rowShape),
+                ) {
+                    ListItem(
+                        modifier =
+                            Modifier.selectable(
+                                selected = isCurrent,
+                                enabled = !isSwitching,
+                                role = Role.RadioButton,
+                            ) {
+                                onSelectAccount(account)
+                            },
+                        colors =
+                            ListItemDefaults.colors(
+                                containerColor = Color.Transparent,
+                            ),
+                        headlineContent = {
+                            Text(
+                                text = displayName ?: handleLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        supportingContent =
+                            if (displayName != null) {
+                                {
+                                    Text(
+                                        text = handleLabel,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                        leadingContent = {
+                            if (account.avatarUrl != null) {
+                                AsyncImage(
+                                    model = account.avatarUrl,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier =
+                                        Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape),
+                                )
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = (displayName ?: account.handle)?.take(1)?.uppercase() ?: "@",
+                                            style = MaterialTheme.typography.titleSmall,
+                                        )
+                                    }
+                                }
+                            }
+                        },
+                        trailingContent = {
+                            if (isSwitchingTo) {
+                                CircularProgressIndicator(
+                                    strokeWidth = 2.dp,
+                                    modifier =
+                                        Modifier
+                                            .size(24.dp)
+                                            .semantics { contentDescription = "Switching account" },
+                                )
+                            } else if (isCurrent) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = "Current account",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        uiState.errorMessage?.let { message ->
+            AccountSwitchErrorCard(
+                message = message,
+                onRetry = onRetry,
+            )
+        }
+
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+        )
+
+        OutlinedButton(
+            enabled = !isSwitching,
+            onClick = onAddAccount,
+            shape = CatbirdCornerShapes.pill,
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(vertical = 4.dp)
+                    .heightIn(min = 48.dp)
+                    .testTag("account_switcher_add_button"),
         ) {
-            Text(
-                text = stringResource(R.string.settings_detail_switch_account),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-
-            LazyColumn(
-                modifier = Modifier.weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(uiState.accounts, key = { it.did }) { account ->
-                    val isCurrent = account.did == uiState.currentDid
-                    val isSwitchingTo = account.did == uiState.switchingDid
-
-                    Surface(
-                        shape =
-                            androidx.compose.foundation.shape
-                                .RoundedCornerShape(18.dp),
-                        color =
-                            if (isCurrent) {
-                                MaterialTheme.colorScheme.secondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(
-                                    androidx.compose.foundation.shape
-                                        .RoundedCornerShape(18.dp),
-                                ).selectable(selected = isCurrent, enabled = !isSwitching, role = Role.RadioButton) {
-                                    if (!isCurrent) {
-                                        viewModel.switchAccount(account.did) {
-                                            onDismiss()
-                                        }
-                                    } else {
-                                        onDismiss()
-                                    }
-                                },
-                    ) {
-                        ListItem(
-                            colors =
-                                androidx.compose.material3.ListItemDefaults.colors(
-                                    containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                                ),
-                            headlineContent = {
-                                Text(
-                                    text = account.handle?.let { "@$it" } ?: account.did,
-                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                )
-                            },
-                            leadingContent = {
-                                if (account.avatarUrl != null) {
-                                    AsyncImage(
-                                        model = account.avatarUrl,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier =
-                                            Modifier
-                                                .size(40.dp)
-                                                .clip(CircleShape),
-                                    )
-                                } else {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
-                                        modifier = Modifier.size(40.dp),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = account.handle?.take(1)?.uppercase() ?: "@",
-                                                style = MaterialTheme.typography.titleSmall,
-                                            )
-                                        }
-                                    }
-                                }
-                            },
-                            trailingContent = {
-                                if (isSwitchingTo) {
-                                    CircularProgressIndicator(
-                                        strokeWidth = 2.dp,
-                                        modifier =
-                                            Modifier
-                                                .size(24.dp)
-                                                .semantics { contentDescription = "Switching account" },
-                                    )
-                                } else if (isCurrent) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Check,
-                                        contentDescription = "Current account",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                }
-                            },
-                        )
-                    }
-                }
-            }
-
-            uiState.errorMessage?.let { message ->
-                AccountSwitchErrorCard(
-                    message = message,
-                    onRetry = { viewModel.retry(onSwitched = onDismiss) },
-                )
-            }
-
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-            )
-
-            OutlinedButton(
-                enabled = !isSwitching,
-                onClick = {
-                    onDismiss()
-                    onAddAccount()
-                },
-                shape = CircleShape,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 4.dp),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.settings_add_another_account))
-            }
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(stringResource(R.string.settings_add_another_account))
         }
     }
 }
@@ -329,11 +438,12 @@ private fun AccountSwitchErrorCard(
     message: String,
     onRetry: () -> Unit,
 ) {
+    val cardMaterial = LocalCatbirdMaterials.current.glassSubtle
     Surface(
-        shape =
-            androidx.compose.foundation.shape
-                .RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.errorContainer,
+        tonalElevation = cardMaterial.tonalElevation,
+        border = if (cardMaterial.isOpaqueFallback) cardMaterial.borderStroke() else null,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -348,7 +458,10 @@ private fun AccountSwitchErrorCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
-            TextButton(onClick = onRetry, modifier = Modifier.align(Alignment.End)) {
+            TextButton(
+                onClick = onRetry,
+                modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.streamplace_retry))
             }
         }

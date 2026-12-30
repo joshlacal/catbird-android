@@ -7,7 +7,7 @@
     <string name="chat_leave_conversation">Leave conversation</string>
     <string name="chat_report_spam">Report spam</string>
     <string name="chat_block_sender">Block sender</string>
-    <string name="chat_end_to_end_encrypted">" End-to-end encrypted"</string>
+    <string name="chat_end_to_end_encrypted">End-to-end encrypted</string>
     <string name="chat_leave_group_2">Leave Group?</string>
     <string name="chat_leave_conversation_2">Leave Conversation?</string>
     <string name="chat_you_ll_no_longer_receive_messages">You\'ll no longer receive messages from this conversation.</string>
@@ -29,11 +29,11 @@
     <string name="chat_directory_integrity_warning">Directory Integrity Warning</string>
     <string name="chat_a_mismatch_was_detected_between_the">A mismatch was detected between the account directory and observed device records. Verify participant devices before sharing sensitive info.</string>
     <string name="chat_verify_new_safety_number">Verify New Safety Number</string>
-    <string name="chat_compare_this_safety_number_out_of">Compare this safety number out-of-band with your contact before accepting their new encryption identity.</string>
+    <string name="chat_compare_this_safety_number_out_of">Compare this safety number with your contact in person or through another trusted channel before accepting their new encryption identity.</string>
     <string name="chat_previous_safety_number">Previous safety number</string>
     <string name="chat_new_safety_number">New safety number</string>
-    <string name="chat_safety_hold_active_re_pinning_unlocks">Safety hold active: re-pinning unlocks in about %1$s hour(s) to guard against silent resets.</string>
-    <string name="chat_verify_re_pin">Verify &amp; Re-pin</string>
+    <string name="chat_safety_hold_active_re_pinning_unlocks">Safety hold active: confirming this change unlocks in about %1$s hour(s) to guard against silent resets.</string>
+    <string name="chat_verify_re_pin">Verify &amp; Confirm</string>
     <string name="chat_conversation_invitation">Conversation Invitation</string>
     <string name="chat_accept_this_invitation_to_join_the">Accept this invitation to join the conversation and send messages.</string>
     <string name="chat_decline">Decline</string>
@@ -85,7 +85,7 @@
     <string name="chat_remove_from_group">Remove from group</string>
     <string name="chat_report">Report</string>
     <string name="chat_encrypted_invite_links">Encrypted Invite Links</string>
-    <string name="chat_links_carry_the_group_preview_secret">Links carry the group preview secret in the URL fragment so servers never learn the group title.</string>
+    <string name="chat_links_carry_the_group_preview_secret">Invite links keep the group name private so servers cannot see it.</string>
     <string name="chat_open_join">✓ Open Join</string>
     <string name="chat_open_join_2">Open Join</string>
     <string name="chat_admin_approval">✓ Admin Approval</string>
@@ -177,4 +177,16 @@
     <string name="chat_recovery_not_set_up">Not set up</string>
     <string name="chat_block_user_confirm_title">Block %1$s?</string>
     <string name="chat_block_user_confirm_body">Blocked accounts cannot message you, reply to your posts, or view your profile.</string>
+    <string name="chat_could_not_send">Could not send</string>
+    <string name="chat_encryption_and_safety_number">Encryption &amp; Safety Number</string>
+    <string name="chat_copy_safety_number">Copy safety number</string>
+    <string name="chat_safety_number_copied">Copied</string>
+    <string name="chat_e2e_summary_body">Messages in this conversation are end-to-end encrypted. Only participants\' approved devices can read them.</string>
+    <string name="chat_loading_safety_number">Loading safety number…</string>
+    <string name="chat_more_reactions">More reactions</string>
+    <string name="chat_reject_request_title">Reject request from %1$s</string>
+    <string name="chat_block_requires_confirmation">Requires confirmation before blocking</string>
+    <string name="chat_request_detail_placeholder_title">Select a chat request</string>
+    <string name="chat_request_detail_placeholder_message">Choose a request from the list to preview the conversation before deciding.</string>
+    <string name="chat_unread_state">Unread</string>
 </resources>

@@ -38,6 +38,13 @@ data class CircleInfo(
     val latestKeyVersion: Long? = null,
 )
 
+enum class CircleEligibilityStatus {
+    Checking,
+    Preliminary,
+    Verified,
+    Ineligible,
+}
+
 data class CircleMemberProfile(
     val did: String,
     val handle: String,
@@ -48,8 +55,24 @@ data class CircleMemberProfile(
     val hasLabyrinthKeys: Boolean = true,
     val eligibilityNote: String? = null,
     val isUnapprovedOnDevice: Boolean = false,
+    val eligibilityStatus: CircleEligibilityStatus = CircleEligibilityStatus.Verified,
 ) {
-    val isEncryptedEligible: Boolean get() = hasChatDevice && hasLabyrinthKeys && eligibilityNote == null
+    val isEncryptedSelectable: Boolean
+        get() =
+            (
+                eligibilityStatus == CircleEligibilityStatus.Preliminary ||
+                    eligibilityStatus == CircleEligibilityStatus.Verified
+            ) &&
+                hasChatDevice &&
+                hasLabyrinthKeys &&
+                eligibilityNote == null
+
+    val isEncryptedEligible: Boolean
+        get() =
+            eligibilityStatus == CircleEligibilityStatus.Verified &&
+                hasChatDevice &&
+                hasLabyrinthKeys &&
+                eligibilityNote == null
 }
 
 enum class CircleReportReason(

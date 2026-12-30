@@ -1,6 +1,7 @@
 package blue.catbird.mls
 
 import android.content.Context
+import androidx.annotation.WorkerThread
 import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.entity.ConversationEntity
@@ -9,7 +10,9 @@ import blue.catbird.data.local.db.entity.MembershipEventEntity
 import blue.catbird.data.local.db.entity.MessageEntity
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.data.settings.SettingsRepository
+import blue.catbird.di.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
@@ -162,6 +166,7 @@ class MlsSdkManager private constructor(
     private val mlsOptInWriter: (Boolean) -> Unit,
     private val sessionDidProvider: () -> String?,
     private val incompleteWipeMarkers: IncompleteWipeMarkers,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     @Inject
     constructor(
@@ -171,6 +176,7 @@ class MlsSdkManager private constructor(
         settingsRepository: SettingsRepository,
         sessionManager: SessionManager,
         gatewaySessionStore: AndroidGatewaySessionStore,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ) : this(
         filesDir = context.applicationContext.filesDir,
         databasesDir =
@@ -204,6 +210,7 @@ class MlsSdkManager private constructor(
                 ?: sessionManager.getSession()?.did
         },
         incompleteWipeMarkers = IncompleteWipeStore(context),
+        ioDispatcher = ioDispatcher,
     )
 
     private val clientLock = Any()
@@ -299,6 +306,7 @@ class MlsSdkManager private constructor(
     private val latestControlSeqByConvo = mutableMapOf<String, Long>()
     private val _membersByConvoFlow = MutableStateFlow<Map<String, List<MemberEntity>>>(emptyMap())
     private val _reactionsByConvoFlow = MutableStateFlow<Map<String, List<ReactionEntity>>>(emptyMap())
+    private val reactionsIndexByConvo = mutableMapOf<String, LinkedHashMap<ReactionKey, ReactionEntity>>()
     private val _membershipEventsByConvoFlow =
         MutableStateFlow<Map<String, List<MembershipEventEntity>>>(emptyMap())
 
@@ -1139,6 +1147,7 @@ class MlsSdkManager private constructor(
         messageReads.clear()
         latestControlSeqByConvo.clear()
         _messagesByConvoFlow.value = emptyMap()
+        reactionsIndexByConvo.clear()
         _reactionsByConvoFlow.value = emptyMap()
         conversationChanges.update { it + 1 }
     }
@@ -1480,6 +1489,7 @@ class MlsSdkManager private constructor(
                 else -> displayEntities += entity
             }
         }
+        val parsedReactions = parseReactionOperations(conversationId, reactionRows)
         return synchronized(clientLock) {
             if (activeClient !== client || !canonicalDidEquals(activeDid, did)) {
                 return@synchronized emptyList()
@@ -1487,7 +1497,7 @@ class MlsSdkManager private constructor(
             if (messageReads[conversationId] === read) {
                 messageReads.remove(conversationId)
                 if (rows != null) {
-                    if (reactionRows.isNotEmpty()) hydrateReactionsFromRows(conversationId, reactionRows)
+                    applyParsedReactionsLocked(conversationId, parsedReactions)
                     latestControlSeq?.let { latestControlSeqByConvo[conversationId] = it }
                     _messagesByConvoFlow.update { it + (conversationId to displayEntities) }
                 }
@@ -1496,32 +1506,53 @@ class MlsSdkManager private constructor(
         }
     }
 
-    private fun hydrateReactionsFromRows(
+    internal data class ReactionKey(
+        val messageId: String,
+        val emoji: String,
+        val canonicalSenderDid: String,
+    )
+
+    internal fun parseReactionOperations(
         conversationId: String,
         rows: List<MessageRow>,
-    ) {
-        val current = _reactionsByConvoFlow.value[conversationId].orEmpty().toMutableList()
+    ): LinkedHashMap<ReactionKey, ReactionEntity?> {
+        if (rows.isEmpty()) return LinkedHashMap(0)
         val ordered = rows.sortedWith(compareBy<MessageRow> { it.seq }.thenBy { it.createdAtMs })
+        val operations = LinkedHashMap<ReactionKey, ReactionEntity?>(ordered.size)
         for (row in ordered) {
-            val obj =
-                runCatching { payloadJsonSerializer.parseToJsonElement(row.plaintextJson).jsonObject }.getOrNull()
-                    ?: continue
-            val targetMessageId =
-                (obj["messageId"] ?: obj["targetMessageId"])
-                    ?.jsonPrimitive
-                    ?.contentOrNull
-                    ?.takeIf { it.isNotBlank() } ?: continue
-            val emoji = obj["emoji"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() } ?: continue
+            val (key, entity) = parseReactionRow(conversationId, row) ?: continue
+            operations.remove(key)
+            operations[key] = entity
+        }
+        return operations
+    }
+
+    private fun parseReactionRow(
+        conversationId: String,
+        row: MessageRow,
+    ): Pair<ReactionKey, ReactionEntity?>? {
+        val obj =
+            runCatching { payloadJsonSerializer.parseToJsonElement(row.plaintextJson).jsonObject }.getOrNull()
+        val targetMessageId =
+            obj
+                ?.let { it["messageId"] ?: it["targetMessageId"] }
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+        val emoji =
+            obj
+                ?.get("emoji")
+                ?.jsonPrimitive
+                ?.contentOrNull
+                ?.takeIf { it.isNotBlank() }
+        val canonicalSender = stripDidFragment(row.senderDid).takeIf { it.isNotBlank() }
+        return if (targetMessageId != null && emoji != null && canonicalSender != null) {
             val action = obj["action"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "add"
-            val canonicalSender = stripDidFragment(row.senderDid)
-            if (canonicalSender.isBlank()) continue
-            current.removeAll {
-                it.messageId == targetMessageId &&
-                    it.emoji == emoji &&
-                    canonicalDidEquals(it.senderDid, canonicalSender)
-            }
-            if (action != "remove") {
-                current +=
+            val key = ReactionKey(targetMessageId, emoji, canonicalSender)
+            val entity =
+                if (action == "remove") {
+                    null
+                } else {
                     ReactionEntity(
                         id = row.seq.takeIf { it > 0L } ?: row.createdAtMs,
                         messageId = targetMessageId,
@@ -1531,11 +1562,29 @@ class MlsSdkManager private constructor(
                         action = "add",
                         createdAt = Date(row.createdAtMs),
                     )
-            }
+                }
+            key to entity
+        } else {
+            null
         }
-        _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to current)
     }
 
+    internal fun applyParsedReactionsLocked(
+        conversationId: String,
+        operations: Map<ReactionKey, ReactionEntity?>,
+    ) {
+        if (operations.isEmpty()) return
+        val index = reactionsIndexByConvo.getOrPut(conversationId) { LinkedHashMap() }
+        for ((key, entity) in operations) {
+            index.remove(key)
+            if (entity != null) {
+                index[key] = entity
+            }
+        }
+        _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to index.values.toList())
+    }
+
+    @WorkerThread
     fun getMembersSnapshot(conversationId: String): List<MemberEntity> {
         val did = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
         val client = clientOrNull()
@@ -1574,6 +1623,9 @@ class MlsSdkManager private constructor(
         }
         return _membersByConvoFlow.value[conversationId].orEmpty()
     }
+
+    suspend fun getMembersSnapshotAsync(conversationId: String): List<MemberEntity> =
+        withContext(ioDispatcher) { getMembersSnapshot(conversationId) }
 
     fun sync(refreshState: Boolean = true): UInt {
         val client = clientOrNull() ?: return 0u
@@ -1765,27 +1817,29 @@ class MlsSdkManager private constructor(
             }.toString()
         runCatching { clientOrNull()?.sendMessage(conversationId, UUID.randomUUID().toString().lowercase(), reactionJson) }
             .onSuccess { if (it != null) scheduleBackgroundOutboxDrain() }
-        val existing = _reactionsByConvoFlow.value[conversationId].orEmpty()
-        val withoutOwnMatch =
-            existing.filterNot {
-                it.messageId == messageId && canonicalDidEquals(it.senderDid, did) && it.emoji == emoji
-            }
-        val next =
+        val key = ReactionKey(messageId = messageId, emoji = emoji, canonicalSenderDid = did)
+        val optimisticEntity =
             if (remove) {
-                withoutOwnMatch
+                null
             } else {
-                withoutOwnMatch +
-                    ReactionEntity(
-                        id = System.nanoTime(),
-                        messageId = messageId,
-                        conversationId = conversationId,
-                        senderDid = did,
-                        emoji = emoji,
-                        action = "add",
-                        createdAt = Date(),
-                    )
+                ReactionEntity(
+                    id = System.nanoTime(),
+                    messageId = messageId,
+                    conversationId = conversationId,
+                    senderDid = did,
+                    emoji = emoji,
+                    action = "add",
+                    createdAt = Date(),
+                )
             }
-        _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to next)
+        synchronized(clientLock) {
+            val index = reactionsIndexByConvo.getOrPut(conversationId) { LinkedHashMap() }
+            index.remove(key)
+            if (optimisticEntity != null) {
+                index[key] = optimisticEntity
+            }
+            _reactionsByConvoFlow.value = _reactionsByConvoFlow.value + (conversationId to index.values.toList())
+        }
     }
 
     fun createConversation(
@@ -2077,12 +2131,22 @@ class MlsSdkManager private constructor(
             list.filter { it.isActive && it.role == MemberEntity.ROLE_ADMIN }
         }
 
+    @WorkerThread
     fun getActiveMembersSnapshot(conversationId: String): List<MemberEntity> = getMembersSnapshot(conversationId).filter { it.isActive }
 
+    suspend fun getActiveMembersSnapshotAsync(conversationId: String): List<MemberEntity> =
+        withContext(ioDispatcher) { getActiveMembersSnapshot(conversationId) }
+
+    @WorkerThread
     fun getMemberSnapshot(
         conversationId: String,
         did: String,
     ): MemberEntity? = getMembersSnapshot(conversationId).firstOrNull { canonicalDidEquals(it.did, did) }
+
+    suspend fun getMemberSnapshotAsync(
+        conversationId: String,
+        did: String,
+    ): MemberEntity? = withContext(ioDispatcher) { getMemberSnapshot(conversationId, did) }
 
     fun updateMemberRoleLocal(
         conversationId: String,
@@ -3369,6 +3433,7 @@ class MlsSdkManager private constructor(
             transport: AndroidPlatformTransport,
             mlsOptInProvider: () -> Boolean,
             incompleteWipeMarkers: IncompleteWipeMarkers = InMemoryIncompleteWipeMarkers(),
+            ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         ): MlsSdkManager {
             var optIn = mlsOptInProvider()
             return MlsSdkManager(
@@ -3380,6 +3445,7 @@ class MlsSdkManager private constructor(
                 mlsOptInWriter = { optIn = it },
                 sessionDidProvider = { null },
                 incompleteWipeMarkers = incompleteWipeMarkers,
+                ioDispatcher = ioDispatcher,
             )
         }
 

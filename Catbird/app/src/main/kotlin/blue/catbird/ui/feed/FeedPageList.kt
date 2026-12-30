@@ -42,7 +42,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +68,7 @@ import blue.catbird.domain.model.FeedReason
 import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.RepostHeader
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -145,8 +145,9 @@ fun FeedPageList(
         }
     }
 
-    PullToRefreshBox(
+    CatbirdPullToRefreshBox(
         isRefreshing = state.isRefreshing,
+        isInitialLoading = state.isLoading && state.rows.isEmpty(),
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize(),
     ) {
