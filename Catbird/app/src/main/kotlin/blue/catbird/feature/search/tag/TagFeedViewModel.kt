@@ -46,6 +46,7 @@ sealed interface TagMuteEvent {
 
     data class Error(
         val displayTag: String,
+        val targetMuted: Boolean = true,
     ) : TagMuteEvent
 }
 
@@ -163,7 +164,7 @@ class TagFeedViewModel
             }
         }
 
-        fun toggleMuteTag() {
+        fun toggleMuteTag(targetMuted: Boolean = !_uiState.value.isMuted) {
             if (!isHashtag || _uiState.value.isMuteUpdating) return
             val tag = rawTag.orEmpty()
             if (HashtagUtils.normalizeTagForMute(tag).isBlank()) return
@@ -171,28 +172,17 @@ class TagFeedViewModel
             _uiState.update { it.copy(isMuteUpdating = true) }
             viewModelScope.launch {
                 try {
-                    val matching =
-                        HashtagUtils.matchingMutedWords(
-                            preferencesRepository.preferences.value.moderationPrefs.mutedWords,
-                            tag,
-                        )
-                    if (matching.isNotEmpty()) {
-                        preferencesRepository.removeMutedWords(matching).fold(
-                            onSuccess = { _muteEvents.emit(TagMuteEvent.Unmuted(fullDisplayTag)) },
-                            onFailure = { failure ->
-                                Timber.e(failure, "Failed to unmute tag %s", fullDisplayTag)
-                                _muteEvents.emit(TagMuteEvent.Error(fullDisplayTag))
-                            },
-                        )
-                    } else {
-                        preferencesRepository.upsertMutedWords(listOf(HashtagUtils.newMutedTagWord(tag))).fold(
-                            onSuccess = { _muteEvents.emit(TagMuteEvent.Muted(fullDisplayTag)) },
-                            onFailure = { failure ->
-                                Timber.e(failure, "Failed to mute tag %s", fullDisplayTag)
-                                _muteEvents.emit(TagMuteEvent.Error(fullDisplayTag))
-                            },
-                        )
-                    }
+                    preferencesRepository.setHashtagMuted(tag, muted = targetMuted).fold(
+                        onSuccess = {
+                            _muteEvents.emit(
+                                if (targetMuted) TagMuteEvent.Muted(fullDisplayTag) else TagMuteEvent.Unmuted(fullDisplayTag),
+                            )
+                        },
+                        onFailure = { failure ->
+                            Timber.e(failure, "Failed to update mute for tag %s", fullDisplayTag)
+                            _muteEvents.emit(TagMuteEvent.Error(fullDisplayTag, targetMuted = targetMuted))
+                        },
+                    )
                 } finally {
                     _uiState.update { it.copy(isMuteUpdating = false) }
                 }

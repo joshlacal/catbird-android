@@ -1,26 +1,40 @@
 package blue.catbird.feature.search.tag
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
+import blue.catbird.data.local.dao.PreferencesCacheDao
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.BskyPreferences
 import blue.catbird.data.prefs.model.FeedViewPrefs
 import blue.catbird.data.prefs.model.ModerationPrefs
 import blue.catbird.data.prefs.model.MutedWord
 import blue.catbird.data.prefs.model.MutedWordTarget
+import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.prefs.model.ThreadViewPrefs
 import blue.catbird.data.repository.SearchRepository
 import blue.catbird.data.repository.TopicPostPage
 import blue.catbird.data.repository.TopicSearchMode
+import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.FeedAuthor
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.PostSearchPage
 import blue.catbird.domain.search.SearchFilters
+import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.petrel.generated.AppBskyActorGetPreferencesOutput
+import blue.catbird.petrel.generated.AppBskyActorPutPreferencesInput
+import blue.catbird.petrel.generated.getPreferences
+import blue.catbird.petrel.generated.putPreferences
+import blue.catbird.petrel.network.ATProtoResponse
 import blue.catbird.services.feed.PostShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.slot
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -29,6 +43,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -42,6 +58,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.time.Instant
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TagFeedViewModelTest {
@@ -462,8 +479,42 @@ class TagFeedViewModelTest {
             assertFalse(page.isLoading)
         }
 
+    private fun createRealPreferencesRepository(initialMutedWords: List<MutedWord>): Pair<PreferencesRepository, () -> List<MutedWord>> {
+        mockkStatic("blue.catbird.petrel.generated.AppBskyActorGetPreferencesKt")
+        mockkStatic("blue.catbird.petrel.generated.AppBskyActorPutPreferencesKt")
+
+        val context = mockk<Context>(relaxed = true)
+        val atProtoClient = mockk<ATProtoClient>(relaxed = true)
+        val dao = mockk<PreferencesCacheDao>(relaxed = true)
+        val authRepository = mockk<AuthRepository>(relaxed = true)
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true)
+        val authFlow = MutableStateFlow<AuthState>(AuthState.Authenticated("did:plc:testuser123"))
+        every { authRepository.authState } returns authFlow
+
+        var serverRaw = PreferencesMapper.toUnion(makePrefs(initialMutedWords))
+        coEvery { any<ATProtoClient.App.Bsky.Actor>().getPreferences(any()) } answers {
+            ATProtoResponse(responseCode = 200, data = AppBskyActorGetPreferencesOutput(preferences = serverRaw), errorBody = null)
+        }
+        val putSlot = slot<AppBskyActorPutPreferencesInput>()
+        coEvery { any<ATProtoClient.App.Bsky.Actor>().putPreferences(capture(putSlot)) } answers {
+            serverRaw = putSlot.captured.preferences
+            ATProtoResponse(responseCode = 200, data = Unit, errorBody = null)
+        }
+
+        val repo =
+            PreferencesRepository(
+                context = context,
+                atProtoClient = atProtoClient,
+                dao = dao,
+                authRepository = authRepository,
+                settingsRepository = settingsRepository,
+                scope = TestScope(UnconfinedTestDispatcher()),
+            )
+        return repo to { PreferencesMapper.fromUnion(serverRaw).moderationPrefs.mutedWords }
+    }
+
     @Test
-    fun `isMuted reacts to tag-targeted muted words and ignores content-only words`() =
+    fun `isMuted reacts to active tag-targeted muted words and ignores content-only and expired words`() =
         runTest {
             val vm = tagFeed()
             advanceUntilIdle()
@@ -473,41 +524,103 @@ class TagFeedViewModelTest {
             advanceUntilIdle()
             assertFalse(vm.uiState.value.isMuted)
 
-            prefsFlow.value = makePrefs(listOf(MutedWord("2", "#BIRDS", setOf(MutedWordTarget.TAG), "all", null)))
+            prefsFlow.value =
+                makePrefs(listOf(MutedWord("2", "birds", setOf(MutedWordTarget.TAG), "all", Instant.now().minusSeconds(60))))
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.isMuted)
+
+            prefsFlow.value =
+                makePrefs(listOf(MutedWord("3", "#BIRDS", setOf(MutedWordTarget.TAG), "all", Instant.now().plusSeconds(3600))))
             advanceUntilIdle()
             assertTrue(vm.uiState.value.isMuted)
         }
 
     @Test
-    fun `toggleMuteTag upserts and removes tag-targeted muted words with events`() =
+    fun `toggleMuteTag unmutes tag atomically while preserving mixed targets legacy rules and expired mutes`() =
         runTest {
-            coEvery { preferencesRepository.upsertMutedWords(any()) } returns Result.success(Unit)
-            coEvery { preferencesRepository.removeMutedWords(any()) } returns Result.success(Unit)
-            val vm = tagFeed()
+            val future = Instant.now().plusSeconds(86_400)
+            val past = Instant.now().minusSeconds(60)
+            val mixedRule =
+                MutedWord(
+                    id = "id-mixed",
+                    value = "spoilers",
+                    targets = setOf(MutedWordTarget.CONTENT, MutedWordTarget.TAG),
+                    actorTarget = "exclude-following",
+                    expiresAt = future,
+                )
+            val legacyContentOnly = MutedWord(null, "spoilers", setOf(MutedWordTarget.CONTENT), "all", null)
+            val legacyTagOnly = MutedWord(null, "spoilers", setOf(MutedWordTarget.TAG), "all", null)
+            val expiredTag = MutedWord("id-expired", "spoilers", setOf(MutedWordTarget.TAG), "all", past)
+            val unrelated = MutedWord("id-cats", "cats", setOf(MutedWordTarget.TAG), "all", null)
+
+            val (realRepo, readServerWords) =
+                createRealPreferencesRepository(listOf(mixedRule, legacyContentOnly, legacyTagOnly, expiredTag, unrelated))
+            val vm =
+                TagFeedViewModel(
+                    searchRepository,
+                    postInteractionService,
+                    postShadowManager,
+                    realRepo,
+                    SavedStateHandle(mapOf("tag" to "spoilers")),
+                )
             val events = mutableListOf<TagMuteEvent>()
             val job = launch { vm.muteEvents.collect { events += it } }
             advanceUntilIdle()
 
+            assertTrue(vm.uiState.value.isMuted)
             vm.toggleMuteTag()
             advanceUntilIdle()
 
-            coVerify {
-                preferencesRepository.upsertMutedWords(
-                    listOf(MutedWord(null, "birds", setOf(MutedWordTarget.TAG), "all", null)),
+            val expected =
+                listOf(
+                    mixedRule.copy(targets = setOf(MutedWordTarget.CONTENT)),
+                    legacyContentOnly,
+                    expiredTag,
+                    unrelated,
                 )
-            }
-            assertEquals(listOf(TagMuteEvent.Muted("#birds")), events)
+            assertEquals(expected, readServerWords())
+            assertEquals(expected, realRepo.preferences.value.moderationPrefs.mutedWords)
+            assertFalse(vm.uiState.value.isMuted)
+            assertEquals(listOf(TagMuteEvent.Unmuted("#spoilers")), events)
             assertFalse(vm.uiState.value.isMuteUpdating)
+            job.cancel()
+        }
 
-            val saved = MutedWord("tid1", "birds", setOf(MutedWordTarget.TAG), "all", null)
-            prefsFlow.value = makePrefs(listOf(saved))
+    @Test
+    fun `toggleMuteTag treats expired mute as unmuted and appends active tag rule`() =
+        runTest {
+            val past = Instant.now().minusSeconds(60)
+            val expiredTag = MutedWord("id-expired", "spoilers", setOf(MutedWordTarget.TAG), "exclude-following", past)
+            val legacyContentOnly = MutedWord(null, "spoilers", setOf(MutedWordTarget.CONTENT), "all", null)
+
+            val (realRepo, readServerWords) = createRealPreferencesRepository(listOf(expiredTag, legacyContentOnly))
+            val vm =
+                TagFeedViewModel(
+                    searchRepository,
+                    postInteractionService,
+                    postShadowManager,
+                    realRepo,
+                    SavedStateHandle(mapOf("tag" to "spoilers")),
+                )
+            val events = mutableListOf<TagMuteEvent>()
+            val job = launch { vm.muteEvents.collect { events += it } }
             advanceUntilIdle()
 
+            assertFalse(vm.uiState.value.isMuted)
             vm.toggleMuteTag()
             advanceUntilIdle()
 
-            coVerify { preferencesRepository.removeMutedWords(listOf(saved)) }
-            assertEquals(listOf(TagMuteEvent.Muted("#birds"), TagMuteEvent.Unmuted("#birds")), events)
+            val written = readServerWords()
+            assertEquals(3, written.size)
+            assertEquals(expiredTag, written[0])
+            assertEquals(legacyContentOnly, written[1])
+            assertEquals("spoilers", written[2].value)
+            assertEquals(setOf(MutedWordTarget.TAG), written[2].targets)
+            assertEquals("all", written[2].actorTarget)
+            assertNull(written[2].expiresAt)
+            assertTrue(!written[2].id.isNullOrBlank())
+            assertTrue(vm.uiState.value.isMuted)
+            assertEquals(listOf(TagMuteEvent.Muted("#spoilers")), events)
             assertFalse(vm.uiState.value.isMuteUpdating)
             job.cancel()
         }
@@ -515,7 +628,7 @@ class TagFeedViewModelTest {
     @Test
     fun `toggleMuteTag emits error on failure and is a no-op in topic mode`() =
         runTest {
-            coEvery { preferencesRepository.upsertMutedWords(any()) } returns Result.failure(Exception("offline"))
+            coEvery { preferencesRepository.setHashtagMuted(any(), any(), any()) } returns Result.failure(Exception("offline"))
             val cashtagVm =
                 TagFeedViewModel(
                     searchRepository,
@@ -531,7 +644,7 @@ class TagFeedViewModelTest {
             cashtagVm.toggleMuteTag()
             advanceUntilIdle()
 
-            assertEquals(listOf(TagMuteEvent.Error("\$AAPL")), events)
+            assertEquals(listOf(TagMuteEvent.Error("\$AAPL", targetMuted = true)), events)
             assertFalse(cashtagVm.uiState.value.isMuteUpdating)
             job.cancel()
 
@@ -539,6 +652,6 @@ class TagFeedViewModelTest {
             advanceUntilIdle()
             topicVm.toggleMuteTag()
             advanceUntilIdle()
-            coVerify(exactly = 1) { preferencesRepository.upsertMutedWords(any()) }
+            coVerify(exactly = 1) { preferencesRepository.setHashtagMuted(any(), any(), any()) }
         }
 }

@@ -213,21 +213,17 @@ class PostActionHostViewModel
             mutedMessage: String,
             unmutedMessage: String,
             errorMessage: String,
+            currentlyMuted: Boolean? = null,
         ) {
             if (HashtagUtils.normalizeTagForMute(tag).isBlank()) return
+            val targetMuted = !(currentlyMuted ?: isHashtagMuted(tag))
             executeAction {
-                val matching = HashtagUtils.matchingMutedWords(preferencesRepository.preferences.value.moderationPrefs.mutedWords, tag)
-                if (matching.isNotEmpty()) {
-                    preferencesRepository.removeMutedWords(matching).fold(
-                        onSuccess = { PostActionFeedback.Success(unmutedMessage) },
-                        onFailure = { PostActionFeedback.Error(errorMessage) },
-                    )
-                } else {
-                    preferencesRepository.upsertMutedWords(listOf(HashtagUtils.newMutedTagWord(tag))).fold(
-                        onSuccess = { PostActionFeedback.Success(mutedMessage) },
-                        onFailure = { PostActionFeedback.Error(errorMessage) },
-                    )
-                }
+                preferencesRepository.setHashtagMuted(tag, muted = targetMuted).fold(
+                    onSuccess = {
+                        PostActionFeedback.Success(if (targetMuted) mutedMessage else unmutedMessage)
+                    },
+                    onFailure = { PostActionFeedback.Error(errorMessage) },
+                )
             }
         }
 
@@ -552,6 +548,7 @@ fun PostActionControllerHost(
                     mutedMessage = mutedMessage,
                     unmutedMessage = unmutedMessage,
                     errorMessage = muteErrorMessage,
+                    currentlyMuted = isMuted,
                 )
             },
             onDismiss = { activeHashtagRequest = null },

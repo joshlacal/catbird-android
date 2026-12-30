@@ -1,7 +1,8 @@
 package blue.catbird.ui.richtext
 
+import blue.catbird.data.prefs.HashtagMuteRules
 import blue.catbird.data.prefs.model.MutedWord
-import blue.catbird.data.prefs.model.MutedWordTarget
+import java.time.Instant
 
 /**
  * Pure formatting, normalization, and muted-word matching helpers shared by
@@ -41,38 +42,23 @@ object HashtagUtils {
     }
 
     /** Normalized muted-word value (trimmed, stripped of leading `#`, lowercased). */
-    fun normalizeTagForMute(rawTag: String): String = rawTag.trim().removePrefix("#").lowercase()
+    fun normalizeTagForMute(rawTag: String): String = HashtagMuteRules.normalizeTagForMute(rawTag)
 
-    /** Returns all tag-targeted [MutedWord] entries matching [rawTag] case-insensitively. */
+    /** Returns all active (non-expired) tag-targeted [MutedWord] entries matching [rawTag] case-insensitively. */
     fun matchingMutedWords(
         mutedWords: List<MutedWord>,
         rawTag: String,
-    ): List<MutedWord> {
-        val normalized = normalizeTagForMute(rawTag)
-        if (normalized.isEmpty()) return emptyList()
-        return mutedWords.filter { word ->
-            MutedWordTarget.TAG in word.targets &&
-                word.value
-                    .trim()
-                    .removePrefix("#")
-                    .equals(normalized, ignoreCase = true)
-        }
-    }
+        now: Instant = Instant.now(),
+    ): List<MutedWord> = HashtagMuteRules.matchingActiveTagWords(mutedWords, rawTag, now)
 
     fun isTagMuted(
         mutedWords: List<MutedWord>,
         rawTag: String,
-    ): Boolean = matchingMutedWords(mutedWords, rawTag).isNotEmpty()
+        now: Instant = Instant.now(),
+    ): Boolean = HashtagMuteRules.isTagMuted(mutedWords, rawTag, now)
 
     /** Builds a new tag-targeted [MutedWord] applied to all accounts with no expiration. */
-    fun newMutedTagWord(rawTag: String): MutedWord =
-        MutedWord(
-            id = null,
-            value = normalizeTagForMute(rawTag),
-            targets = setOf(MutedWordTarget.TAG),
-            actorTarget = "all",
-            expiresAt = null,
-        )
+    fun newMutedTagWord(rawTag: String): MutedWord = HashtagMuteRules.newMutedTagWord(rawTag)
 
     /** Trims and strips any leading `@`, returning null when blank. */
     fun normalizeAuthorHandle(handle: String?): String? =

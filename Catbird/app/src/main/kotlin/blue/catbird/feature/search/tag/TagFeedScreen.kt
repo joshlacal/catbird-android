@@ -94,7 +94,7 @@ fun TagFeedScreen(
                             duration = SnackbarDuration.Long,
                         )
                     if (result == SnackbarResult.ActionPerformed) {
-                        viewModel.toggleMuteTag()
+                        viewModel.toggleMuteTag(targetMuted = event.targetMuted)
                     }
                 }
             }
@@ -117,7 +117,7 @@ fun TagFeedScreen(
                         onComposeWithTag(uiState.displayTag)
                     }
                 },
-                onToggleMuteTag = viewModel::toggleMuteTag,
+                onToggleMuteTag = { viewModel.toggleMuteTag() },
             )
         },
     ) {
