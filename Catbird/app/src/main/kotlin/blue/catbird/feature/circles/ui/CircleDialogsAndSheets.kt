@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Lock
@@ -188,7 +187,8 @@ internal fun CirclesUnavailableCard(
 internal fun CreateCircleSheet(
     state: CirclesState,
     onDismiss: () -> Unit,
-    onSearchCandidates: (String) -> Unit,
+    onSearchCandidates: (String, Boolean) -> Unit,
+    onVerifyCandidate: (CircleMemberProfile, (CircleMemberProfile) -> Unit) -> Unit = { candidate, onVerified -> onVerified(candidate) },
     onOpenEncryptedSetup: (() -> Unit)?,
     onCreate: (String, String?, List<CircleMemberProfile>, Boolean) -> Unit,
 ) {
@@ -196,7 +196,7 @@ internal fun CreateCircleSheet(
     var description by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
     var confirmUnencrypted by remember { mutableStateOf(false) }
-    val selected = remember { mutableStateListOf<CircleMemberProfile>() }
+    val selected = remember(state.ownerDid) { mutableStateListOf<CircleMemberProfile>() }
     val semantic = LocalCatbirdSemanticColors.current
     val trimmedName = name.trim()
     // M19: compute ONE explicit encryption decision before creation and show it clearly.
@@ -266,7 +266,7 @@ internal fun CreateCircleSheet(
                     value = query,
                     onValueChange = {
                         query = it
-                        onSearchCandidates(it)
+                        onSearchCandidates(it, willEncrypt)
                     },
                     label = { Text(stringResource(R.string.misc_search_people_to_add)) },
                     singleLine = true,
@@ -280,16 +280,21 @@ internal fun CreateCircleSheet(
             }
             items(state.candidateResults, key = { it.did }) { candidate ->
                 val isPicked = selected.any { it.did == candidate.did }
+                val isVerifying = candidate.did in state.verifyingCandidateDids
                 CandidateMemberRow(
                     candidate = candidate,
                     isSelected = isPicked,
+                    isVerifying = isVerifying,
                     requireEncrypted = willEncrypt,
                     onToggle = {
-                        if (isPicked) {
-                            selected.removeAll { it.did == candidate.did }
-                        } else if (selected.size < 150) {
-                            selected.add(candidate)
-                        }
+                        toggleCandidateSelection(
+                            selected = selected,
+                            candidate = candidate,
+                            isPicked = isPicked,
+                            requireEncrypted = willEncrypt,
+                            maxSelection = 150,
+                            onVerifyCandidate = onVerifyCandidate,
+                        )
                     },
                 )
             }
@@ -427,14 +432,16 @@ internal fun CircleManagementSheet(
     circle: CircleInfo?,
     state: CirclesState,
     onDismiss: () -> Unit,
-    onSearchCandidates: (String, Set<String>) -> Unit,
+    onSearchCandidates: (String, Set<String>, Boolean) -> Unit,
+    onVerifyCandidate: (CircleMemberProfile, (CircleMemberProfile) -> Unit) -> Unit = { candidate, onVerified -> onVerified(candidate) },
     onInviteMembers: (List<CircleMemberProfile>) -> Unit,
     onRemoveMember: (String) -> Unit,
     onConfirmRoster: (List<String>) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
-    val pendingInvites = remember { mutableStateListOf<CircleMemberProfile>() }
+    val pendingInvites = remember(state.ownerDid) { mutableStateListOf<CircleMemberProfile>() }
     val existingDids = remember(state.members) { state.members.map { it.did }.toSet() }
+    val requireEncrypted = circle?.encrypted != false
     val semantic = LocalCatbirdSemanticColors.current
 
     CatbirdModalBottomSheet(
@@ -463,22 +470,35 @@ internal fun CircleManagementSheet(
                         value = query,
                         onValueChange = {
                             query = it
-                            onSearchCandidates(it, existingDids)
+                            onSearchCandidates(it, existingDids, requireEncrypted)
                         },
                         label = { Text(stringResource(R.string.misc_invite_members_by_handle_or_name)) },
                         singleLine = true,
                         shape = CatbirdCornerShapes.lg,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    if (state.searchingCandidates) {
+                        Spacer(Modifier.height(8.dp))
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                    }
                 }
                 items(state.candidateResults.filterNot { it.did in existingDids }, key = { "cand_${it.did}" }) { candidate ->
                     val picked = pendingInvites.any { it.did == candidate.did }
+                    val isVerifying = candidate.did in state.verifyingCandidateDids
                     CandidateMemberRow(
                         candidate = candidate,
                         isSelected = picked,
-                        requireEncrypted = circle?.encrypted != false,
+                        isVerifying = isVerifying,
+                        requireEncrypted = requireEncrypted,
                         onToggle = {
-                            if (picked) pendingInvites.removeAll { it.did == candidate.did } else pendingInvites.add(candidate)
+                            toggleCandidateSelection(
+                                selected = pendingInvites,
+                                candidate = candidate,
+                                isPicked = picked,
+                                requireEncrypted = requireEncrypted,
+                                maxSelection = Int.MAX_VALUE,
+                                onVerifyCandidate = onVerifyCandidate,
+                            )
                         },
                     )
                 }
@@ -617,70 +637,6 @@ private fun CircleManagementRosterNotice(
                     color = semantic.warning,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun CandidateMemberRow(
-    candidate: CircleMemberProfile,
-    isSelected: Boolean,
-    requireEncrypted: Boolean,
-    onToggle: () -> Unit,
-) {
-    val semantic = LocalCatbirdSemanticColors.current
-    val enabled = !requireEncrypted || candidate.isEncryptedEligible
-    Card(
-        onClick = { if (enabled) onToggle() },
-        enabled = enabled,
-        shape = CatbirdCornerShapes.lg,
-        colors =
-            CardDefaults.cardColors(
-                containerColor =
-                    if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerLow
-                    },
-            ),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AvatarImage(avatarUrl = candidate.avatarUrl, displayName = candidate.displayName ?: candidate.handle, size = 40.dp)
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = candidate.displayName?.takeIf { it.isNotBlank() } ?: "@${candidate.handle}",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                    text = "@${candidate.handle}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (candidate.eligibilityNote != null) {
-                    Text(candidate.eligibilityNote, style = MaterialTheme.typography.labelSmall, color = semantic.warning)
-                } else {
-                    Text(
-                        stringResource(R.string.misc_encrypted_keys_verified),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = semantic.encryptionText,
-                    )
-                }
-            }
-            Icon(
-                imageVector =
-                    when {
-                        !enabled -> Icons.Default.Warning
-                        isSelected -> Icons.Default.CheckCircle
-                        else -> Icons.Default.Add
-                    },
-                contentDescription = null,
-                tint = if (!enabled) semantic.warning else MaterialTheme.colorScheme.primary,
-            )
         }
     }
 }

@@ -114,7 +114,9 @@ internal fun CirclesScreen(
             loadImage = model::loadImage,
             onToggleLike = model::toggleLike,
             onEnableCircles = model::requestEnableCircles,
-            onSearchCandidates = model::searchCandidates,
+            onSearchCandidates = { q, excluded -> model.searchCandidates(q, excluded) },
+            onSearchCandidatesWithEncryption = model::searchCandidates,
+            onVerifyCandidate = model.verifyCandidate,
             onCreateCircle = { name, desc, members, expectedEncrypted ->
                 model.createCircle(name, desc, members, expectedEncrypted) { createdSpace ->
                     onOpenCircle?.invoke(createdSpace)
@@ -148,6 +150,11 @@ internal fun CirclesContent(
     onConfirmRoster: (List<String>) -> Unit,
     onPublishPost: (String, CirclePostItem?, List<CirclePendingAttachment>, () -> Unit) -> Unit,
     onModerate: (CirclePostItem?, String, CircleModerationAction) -> Unit,
+    onSearchCandidatesWithEncryption: (String, Set<String>, Boolean) -> Unit = { q, excluded, _ -> onSearchCandidates(q, excluded) },
+    onVerifyCandidate: (
+        blue.catbird.feature.circles.data.CircleMemberProfile,
+        (blue.catbird.feature.circles.data.CircleMemberProfile) -> Unit,
+    ) -> Unit = { candidate, onVerified -> onVerified(candidate) },
 ) {
     val listingCircles = onOpenCircle != null
     val inCircleFeed = !listingCircles && onOpenThread != null
@@ -222,7 +229,8 @@ internal fun CirclesContent(
         onDismissCreate = { showCreateSheet = false },
         onDismissManage = { showManageSheet = false },
         onDismissComposer = { showComposerSheet = false },
-        onSearchCandidates = onSearchCandidates,
+        onSearchCandidates = onSearchCandidatesWithEncryption,
+        onVerifyCandidate = onVerifyCandidate,
         onOpenEncryptedSetup = onOpenEncryptedSetup,
         onCreateCircle = { name, desc, members, expectedEncrypted ->
             showCreateSheet = false
@@ -439,7 +447,11 @@ private object CirclesScreenChrome {
         onDismissCreate: () -> Unit,
         onDismissManage: () -> Unit,
         onDismissComposer: () -> Unit,
-        onSearchCandidates: (String, Set<String>) -> Unit,
+        onSearchCandidates: (String, Set<String>, Boolean) -> Unit,
+        onVerifyCandidate: (
+            blue.catbird.feature.circles.data.CircleMemberProfile,
+            (blue.catbird.feature.circles.data.CircleMemberProfile) -> Unit,
+        ) -> Unit,
         onOpenEncryptedSetup: (() -> Unit)?,
         onCreateCircle: (String, String?, List<blue.catbird.feature.circles.data.CircleMemberProfile>, Boolean) -> Unit,
         onManageMembers: (List<blue.catbird.feature.circles.data.CircleMemberProfile>?, String?) -> Unit,
@@ -450,7 +462,8 @@ private object CirclesScreenChrome {
             CreateCircleSheet(
                 state = state,
                 onDismiss = onDismissCreate,
-                onSearchCandidates = { q -> onSearchCandidates(q, emptySet()) },
+                onSearchCandidates = { q, requireEncrypted -> onSearchCandidates(q, emptySet(), requireEncrypted) },
+                onVerifyCandidate = onVerifyCandidate,
                 onOpenEncryptedSetup = onOpenEncryptedSetup,
                 onCreate = onCreateCircle,
             )
@@ -461,6 +474,7 @@ private object CirclesScreenChrome {
                 state = state,
                 onDismiss = onDismissManage,
                 onSearchCandidates = onSearchCandidates,
+                onVerifyCandidate = onVerifyCandidate,
                 onInviteMembers = { invited -> onManageMembers(invited, null) },
                 onRemoveMember = { did -> onManageMembers(null, did) },
                 onConfirmRoster = onConfirmRoster,
