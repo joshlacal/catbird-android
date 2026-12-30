@@ -817,6 +817,7 @@ fun ProfileHeader(
                         onMentionClick = onMentionClick,
                         onHashtagClick = onHashtagClick,
                         maxLines = 15,
+                        authorHandle = profile.handle,
                     )
                 }
 

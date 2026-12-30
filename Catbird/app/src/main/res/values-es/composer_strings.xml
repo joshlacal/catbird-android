@@ -72,4 +72,7 @@
     <string name="composer_saving">Guardando…</string>
     <string name="composer_save_and_switch">Guardar y cambiar</string>
     <string name="composer_discard_and_switch">Descartar y cambiar</string>
+    <string name="composer_paste_images_blocked_video">Elimina el video antes de pegar imágenes</string>
+    <string name="composer_paste_images_blocked_gif">Elimina el GIF antes de pegar imágenes</string>
+    <string name="composer_paste_images_blocked_sticker">Elimina el sticker antes de pegar imágenes</string>
 </resources>

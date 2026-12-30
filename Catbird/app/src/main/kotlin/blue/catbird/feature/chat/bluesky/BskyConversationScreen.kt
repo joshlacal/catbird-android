@@ -71,6 +71,7 @@ import blue.catbird.data.chat.BskyConvoSession
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.MessageDeliveryStatus
+import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.ChatBubbleText
 import blue.catbird.feature.chat.ChatCompositionProbe
 import blue.catbird.feature.chat.LocalChatCompositionProbe
@@ -96,6 +97,8 @@ import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberChatBubbleStyle
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.rememberMessageHighlightState
+import blue.catbird.feature.moderation.report.ReportWizardSheet
+import blue.catbird.feature.moderation.report.ReportWizardViewModel
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
@@ -112,6 +115,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -134,6 +138,7 @@ fun BskyConversationScreen(
             "pendingEmbedUri" to pendingEmbedUri,
             "pendingText" to pendingText,
         ),
+    reportWizardViewModel: ReportWizardViewModel? = null,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(convoId, saver = LazyListState.Saver) { LazyListState() }
@@ -143,19 +148,18 @@ fun BskyConversationScreen(
     var pendingDestructiveAction by rememberSaveable { mutableStateOf<PendingDestructiveAction?>(null) }
     var showBlockDialog by rememberSaveable { mutableStateOf(false) }
     var showMembersSheet by rememberSaveable { mutableStateOf(false) }
-    var showReportConvoDialog by rememberSaveable { mutableStateOf(false) }
+    var activeReportSubject by rememberSaveable { mutableStateOf<ReportSubject?>(null) }
+    var submittedReportSenderDid by rememberSaveable { mutableStateOf<String?>(null) }
     var showAfterReportDialog by rememberSaveable { mutableStateOf(false) }
 
     var selectedMessageForActionsId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedMessageForReactionsDetailId by rememberSaveable { mutableStateOf<String?>(null) }
-    var selectedMessageForReportId by rememberSaveable { mutableStateOf<String?>(null) }
 
     // Indexed once per message/member list change, not scanned per keystroke or per row.
     val messagesById = remember(uiState.messages) { uiState.messages.associateBy { it.id } }
     val membersByDid = remember(uiState.members) { uiState.members.associateBy { it.did } }
     val selectedMessageForActions = selectedMessageForActionsId?.let { messagesById[it] }
     val selectedMessageForReactionsDetail = selectedMessageForReactionsDetailId?.let { messagesById[it] }
-    val selectedMessageForReport = selectedMessageForReportId?.let { messagesById[it] }
     LocalChatCompositionProbe.current?.let { probe -> SideEffect { probe(ChatCompositionProbe.SCREEN_ROOT) } }
 
     val view = LocalView.current
@@ -178,10 +182,44 @@ fun BskyConversationScreen(
 
         val highlightState = rememberMessageHighlightState()
 
+        val noReportableTargetMessage = stringResource(R.string.chat_report_no_target)
+        val groupReportSelectMessage = stringResource(R.string.chat_report_group_select_message)
+        val reportSelectMessage = stringResource(R.string.chat_report_select_message)
+        val openConversationReport: () -> Unit = {
+            when (val target = viewModel.resolveConversationReportTarget()) {
+                is ConversationReportTarget.Resolved -> activeReportSubject = target.subject
+                ConversationReportTarget.SelectMessage -> {
+                    val guidanceMessage =
+                        if (uiState.isGroup) {
+                            groupReportSelectMessage
+                        } else {
+                            reportSelectMessage
+                        }
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(guidanceMessage)
+                    }
+                }
+                ConversationReportTarget.NoTarget -> {
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(noReportableTargetMessage)
+                    }
+                }
+            }
+        }
+
         LaunchedEffect(uiState.snackbarMessage) {
             uiState.snackbarMessage?.let { msg ->
                 snackbarHostState.showSnackbar(msg)
                 viewModel.clearSnackbar()
+            }
+        }
+
+        LaunchedEffect(uiState.error) {
+            uiState.error?.let { err ->
+                if (err != uiState.snackbarMessage) {
+                    snackbarHostState.showSnackbar(err)
+                }
+                viewModel.clearError()
             }
         }
 
@@ -297,7 +335,7 @@ fun BskyConversationScreen(
                         leadingIcon = { Icon(Icons.Default.Flag, contentDescription = null) },
                         onClick = {
                             dismiss()
-                            showReportConvoDialog = true
+                            openConversationReport()
                         },
                     )
                     ConversationLeaveMenuItem(
@@ -352,7 +390,7 @@ fun BskyConversationScreen(
                             onAccept = { viewModel.accept() },
                             onReject = { pendingDestructiveAction = PendingDestructiveAction.RejectRequest },
                             onBlock = { pendingDestructiveAction = PendingDestructiveAction.BlockAndRejectRequest },
-                            onReport = { showReportConvoDialog = true },
+                            onReport = openConversationReport,
                         )
                     } else if (uiState.blockedByMe || uiState.blockedMe) {
                         BlockedFooter(
@@ -498,7 +536,19 @@ fun BskyConversationScreen(
                     } else {
                         null
                     },
-                onReport = if (!isUnsettled && !msg.isFromMe) ({ selectedMessageForReportId = msg.id }) else null,
+                onReport =
+                    if (!isUnsettled && !msg.isFromMe) {
+                        {
+                            activeReportSubject =
+                                ReportSubject.ConvoMessage(
+                                    convoId = convoId,
+                                    messageId = msg.id,
+                                    senderDid = msg.senderDid,
+                                )
+                        }
+                    } else {
+                        null
+                    },
                 onTranslate = if (!msg.isDeleted) ({ text -> viewModel.translateMessage(msg.id, text) }) else null,
             )
         }
@@ -519,36 +569,47 @@ fun BskyConversationScreen(
             )
         }
 
-        // Report message dialog
-        selectedMessageForReport?.let { msg ->
-            ReportMessageDialog(
-                title = "Report Message",
-                onDismiss = { selectedMessageForReportId = null },
-                onSubmit = { reasonType, details ->
-                    selectedMessageForReportId = null
-                    viewModel.reportMessage(msg.id, reasonType, details)
-                    showAfterReportDialog = true
-                },
-            )
-        }
-
-        // Report conversation dialog
-        if (showReportConvoDialog) {
-            ReportMessageDialog(
-                title = "Report Conversation",
-                onDismiss = { showReportConvoDialog = false },
-                onSubmit = { reasonType, details ->
-                    showReportConvoDialog = false
-                    viewModel.reportConversation(reasonType, details)
-                    showAfterReportDialog = true
-                },
-            )
+        // Unified report wizard sheet for message and conversation reports
+        activeReportSubject?.let { subject ->
+            val onReportSubmitted = {
+                submittedReportSenderDid = (subject as? ReportSubject.ConvoMessage)?.senderDid
+                showAfterReportDialog = true
+            }
+            if (reportWizardViewModel != null) {
+                ReportWizardSheet(
+                    subject = subject,
+                    onDismiss = { activeReportSubject = null },
+                    onReportSubmitted = onReportSubmitted,
+                    viewModel = reportWizardViewModel,
+                )
+            } else {
+                ReportWizardSheet(
+                    subject = subject,
+                    onDismiss = { activeReportSubject = null },
+                    onReportSubmitted = onReportSubmitted,
+                )
+            }
         }
 
         if (showAfterReportDialog) {
+            val reportedSenderDid = submittedReportSenderDid
+            val canBlockReportedPartner =
+                resolveBlockableReportedPartnerDid(
+                    reportedSenderDid = reportedSenderDid,
+                    myDid = viewModel.session.myDid,
+                    uiState = uiState,
+                ) != null
             AfterReportDialog(
-                onDismiss = { showAfterReportDialog = false },
-                onBlock = { viewModel.toggleBlockOtherMember() },
+                onDismiss = {
+                    showAfterReportDialog = false
+                    submittedReportSenderDid = null
+                },
+                onBlock =
+                    if (canBlockReportedPartner) {
+                        { viewModel.blockReportedSender(reportedSenderDid) }
+                    } else {
+                        null
+                    },
                 onLeave = { viewModel.leaveConversation() },
             )
         }

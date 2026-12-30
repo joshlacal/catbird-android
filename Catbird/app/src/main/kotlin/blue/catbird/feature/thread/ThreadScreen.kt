@@ -62,6 +62,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,6 +147,8 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.icons.CatbirdIcons
 import blue.catbird.ui.moderation.ModeratedPostContent
+import blue.catbird.ui.richtext.HashtagUtils
+import blue.catbird.ui.richtext.LocalRichTextAuthorHandle
 import blue.catbird.util.InAppBrowser
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
@@ -981,14 +984,18 @@ private fun RootPostItem(
 
         // Post body
         if (caption.isNotEmpty()) {
-            BluemojiPostText(
-                text = caption,
-                facets = facets,
-                postUri = post.uri.value,
-                mediaUi = mediaUi,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.padding(top = 12.dp),
-            )
+            CompositionLocalProvider(
+                LocalRichTextAuthorHandle provides HashtagUtils.normalizeAuthorHandle(authorHandle),
+            ) {
+                BluemojiPostText(
+                    text = caption,
+                    facets = facets,
+                    postUri = post.uri.value,
+                    mediaUi = mediaUi,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
         }
 
         // Inline translation result if available
@@ -1442,14 +1449,18 @@ private fun ThreadRowItem(
                     }
 
                     if (caption.isNotEmpty()) {
-                        BluemojiPostText(
-                            text = caption,
-                            facets = facets,
-                            postUri = post.uri.value,
-                            mediaUi = mediaUi,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(top = 8.dp),
-                        )
+                        CompositionLocalProvider(
+                            LocalRichTextAuthorHandle provides HashtagUtils.normalizeAuthorHandle(authorHandle),
+                        ) {
+                            BluemojiPostText(
+                                text = caption,
+                                facets = facets,
+                                postUri = post.uri.value,
+                                mediaUi = mediaUi,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(top = 8.dp),
+                            )
+                        }
                     }
 
                     val externalUrlOpener = LocalExternalUrlOpener.current

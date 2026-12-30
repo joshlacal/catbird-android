@@ -252,10 +252,17 @@
     <string name="settings_detail_deleting_your_account_will_permanently_erase">Eliminar tu cuenta borrará permanentemente primero tu historial de chat cifrado, claves de dispositivo y copias de seguridad cifradas de mensajes, y luego tu perfil, publicaciones y datos de cuenta de Bluesky. Esta acción no se puede deshacer.</string>
     <string name="settings_detail_enter_the_verification_code_sent_to">Introduce el código de verificación enviado a tu correo y la contraseña de tu cuenta:</string>
     <string name="settings_detail_confirmation_code">Código de confirmación</string>
+    <string name="settings_detail_resend_code">Reenviar código</string>
     <string name="settings_detail_account_password">Contraseña de la cuenta</string>
+    <string name="settings_detail_password_min_length_error">La contraseña debe tener al menos 8 caracteres.</string>
+    <string name="settings_detail_show_password">Mostrar contraseña</string>
+    <string name="settings_detail_hide_password">Ocultar contraseña</string>
+    <string name="settings_detail_encrypted_chat_erased_first_note">Revisa bien tu código y contraseña. Los datos cifrados de chat se borran antes de eliminar tu cuenta de Bluesky.</string>
     <string name="settings_detail_all_encrypted_mls_chat_data_device">Se borrarán permanentemente todos los datos de chat cifrado, claves de dispositivo, copias de seguridad cifradas y datos de la cuenta.</string>
     <string name="settings_detail_permanently_delete">Eliminar permanentemente</string>
     <string name="settings_detail_deactivate_instead">Desactivar en su lugar</string>
+    <string name="settings_detail_local_wipe_warning_title">Limpieza local incompleta</string>
+    <string name="settings_detail_continue_to_sign_out">Continuar para cerrar sesión</string>
     <string name="settings_detail_verify_email">Verificar correo</string>
     <string name="settings_detail_sending_verification_code">Enviando código de verificación…</string>
     <string name="settings_detail_verification_code">Código de verificación</string>

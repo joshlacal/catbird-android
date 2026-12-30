@@ -141,7 +141,7 @@ fun ReportMessageDialog(
 @Composable
 fun AfterReportDialog(
     onDismiss: () -> Unit,
-    onBlock: () -> Unit,
+    onBlock: (() -> Unit)?,
     onLeave: () -> Unit,
 ) {
     AlertDialog(
@@ -157,18 +157,28 @@ fun AfterReportDialog(
             )
         },
         text = {
-            Text(stringResource(R.string.chat_thank_you_for_submitting_this_report))
+            Text(
+                stringResource(
+                    if (onBlock != null) {
+                        R.string.chat_thank_you_for_submitting_this_report
+                    } else {
+                        R.string.chat_thank_you_for_submitting_this_report_group
+                    },
+                ),
+            )
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = {
-                        onBlock()
-                        onDismiss()
-                    },
-                    shape = androidx.compose.foundation.shape.CircleShape,
-                ) {
-                    Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
+                if (onBlock != null) {
+                    TextButton(
+                        onClick = {
+                            onBlock()
+                            onDismiss()
+                        },
+                        shape = androidx.compose.foundation.shape.CircleShape,
+                    ) {
+                        Text(stringResource(R.string.lists_block), color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 TextButton(
                     onClick = {

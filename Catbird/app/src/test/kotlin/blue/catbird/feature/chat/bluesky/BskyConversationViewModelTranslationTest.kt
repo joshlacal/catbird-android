@@ -8,7 +8,6 @@ import blue.catbird.data.chat.ChatEventBus
 import blue.catbird.data.chat.CurrentConvoTracker
 import blue.catbird.data.chat.MessageDraftStore
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
-import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.PostLookupRepository
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
@@ -50,7 +49,6 @@ class BskyConversationViewModelTranslationTest {
     private val testScope = TestScope(testDispatcher)
 
     private lateinit var fakeRepository: FakeBlueskyConversationRepository
-    private lateinit var moderationRepository: ModerationRepository
     private lateinit var profileRepository: ProfileRepository
     private lateinit var postLookupRepository: PostLookupRepository
     private lateinit var sessionManager: SessionManager
@@ -63,7 +61,6 @@ class BskyConversationViewModelTranslationTest {
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         fakeRepository = FakeBlueskyConversationRepository()
-        moderationRepository = mockk(relaxed = true)
         profileRepository = mockk(relaxed = true)
         postLookupRepository = mockk(relaxed = true)
         sessionManager = mockk(relaxed = true)
@@ -93,7 +90,6 @@ class BskyConversationViewModelTranslationTest {
         val savedState = SavedStateHandle(mapOf("convoId" to convoId))
         return BskyConversationViewModel(
             repository = fakeRepository,
-            moderationRepository = moderationRepository,
             profileRepository = profileRepository,
             postLookupRepository = postLookupRepository,
             chatEventBus = chatEventBus,

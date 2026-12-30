@@ -590,4 +590,158 @@ class OnboardingViewModelTest {
             assertFalse(state.isLoading)
             assertNull(state.error)
         }
+
+    @Test
+    fun `goToStep cancels in-flight step load and blocks delayed response from overwriting state`() =
+        runTest(testDispatcher) {
+            val accountsDeferred = CompletableDeferred<Result<List<ProfileView>>>()
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers {
+                accountsDeferred.await()
+            }
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS (in flight)
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.goToStep(OnboardingStep.INTERESTS)
+            assertEquals(OnboardingStep.INTERESTS, vm.uiState.value.currentStep)
+            assertFalse(vm.uiState.value.isLoading)
+            assertNull(vm.uiState.value.error)
+
+            // Delayed failure from the cancelled accounts call must not overwrite state
+            accountsDeferred.complete(Result.failure(RuntimeException("late accounts failure")))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.INTERESTS, state.currentStep)
+            assertTrue(state.suggestedAccounts.isEmpty())
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
+
+    @Test
+    fun `goToStep to suggested accounts refreshes results and persists revised interests after changing interests`() =
+        runTest(testDispatcher) {
+            val techUser = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+            val musicUser = ProfileView("did:plc:music", "music.bsky.social", "Music", null, null)
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } returns Result.success(listOf(techUser))
+            coEvery { searchRepository.getSuggestedUsersForExplore("music", any()) } returns Result.success(listOf(musicUser))
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep()
+            advanceUntilIdle()
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, vm.uiState.value.currentStep)
+            assertEquals(listOf(techUser), vm.uiState.value.suggestedAccounts)
+
+            vm.goToStep(OnboardingStep.INTERESTS)
+            vm.toggleInterest("tech")
+            vm.toggleInterest("music")
+            val revisedState = vm.uiState.value
+            assertEquals(setOf("music"), revisedState.selectedInterests)
+            assertTrue(revisedState.suggestedAccounts.isEmpty())
+
+            vm.goToStep(OnboardingStep.SUGGESTED_ACCOUNTS)
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, state.currentStep)
+            assertEquals(setOf("music"), state.selectedInterests)
+            assertEquals(listOf(musicUser), state.suggestedAccounts)
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+            coVerify(exactly = 1) { preferencesRepository.setInterests(match { it.toSet() == setOf("tech") }) }
+            coVerify(exactly = 1) { preferencesRepository.setInterests(match { it.toSet() == setOf("music") }) }
+            coVerify(exactly = 1) { searchRepository.getSuggestedUsersForExplore("music", any()) }
+        }
+
+    @Test
+    fun `nextStep after revising interests refreshes suggested accounts and persists revised interests`() =
+        runTest(testDispatcher) {
+            val techUser = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+            val musicUser = ProfileView("did:plc:music", "music.bsky.social", "Music", null, null)
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } returns Result.success(listOf(techUser))
+            coEvery { searchRepository.getSuggestedUsersForExplore("music", any()) } returns Result.success(listOf(musicUser))
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep()
+            advanceUntilIdle()
+            assertEquals(listOf(techUser), vm.uiState.value.suggestedAccounts)
+
+            vm.previousStep()
+            vm.toggleInterest("tech")
+            vm.toggleInterest("music")
+            vm.nextStep()
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, state.currentStep)
+            assertEquals(setOf("music"), state.selectedInterests)
+            assertEquals(listOf(musicUser), state.suggestedAccounts)
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+            coVerify(exactly = 1) { preferencesRepository.setInterests(match { it.toSet() == setOf("music") }) }
+            coVerify(exactly = 1) { searchRepository.getSuggestedUsersForExplore("music", any()) }
+        }
+
+    @Test
+    fun `goToStep to suggested accounts reuses loaded results when interests are unchanged`() =
+        runTest(testDispatcher) {
+            val techUser = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } returns Result.success(listOf(techUser))
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep()
+            advanceUntilIdle()
+            assertEquals(listOf(techUser), vm.uiState.value.suggestedAccounts)
+
+            vm.goToStep(OnboardingStep.INTERESTS)
+            vm.goToStep(OnboardingStep.SUGGESTED_ACCOUNTS)
+            advanceUntilIdle()
+
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, vm.uiState.value.currentStep)
+            assertEquals(setOf("tech"), vm.uiState.value.selectedInterests)
+            assertEquals(listOf(techUser), vm.uiState.value.suggestedAccounts)
+            coVerify(exactly = 1) { searchRepository.getSuggestedUsersForExplore("tech", any()) }
+            coVerify(exactly = 1) { preferencesRepository.setInterests(match { it.toSet() == setOf("tech") }) }
+        }
+
+    @Test
+    fun `goToStep after revising interests cancels prior in-flight load and keeps refreshed results`() =
+        runTest(testDispatcher) {
+            val techDeferred = CompletableDeferred<Result<List<ProfileView>>>()
+            val techUser = ProfileView("did:plc:tech", "tech.bsky.social", "Tech", null, null)
+            val musicUser = ProfileView("did:plc:music", "music.bsky.social", "Music", null, null)
+            coEvery { searchRepository.getSuggestedUsersForExplore("tech", any()) } coAnswers { techDeferred.await() }
+            coEvery { searchRepository.getSuggestedUsersForExplore("music", any()) } returns Result.success(listOf(musicUser))
+
+            val vm = createViewModel()
+            vm.toggleInterest("tech")
+            vm.nextStep() // -> SUGGESTED_ACCOUNTS (tech in flight)
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+
+            vm.goToStep(OnboardingStep.INTERESTS)
+            vm.toggleInterest("tech")
+            vm.toggleInterest("music")
+            vm.goToStep(OnboardingStep.SUGGESTED_ACCOUNTS)
+            advanceUntilIdle()
+
+            assertEquals(listOf(musicUser), vm.uiState.value.suggestedAccounts)
+
+            // Late response from cancelled tech load must not overwrite music results
+            techDeferred.complete(Result.success(listOf(techUser)))
+            advanceUntilIdle()
+
+            val state = vm.uiState.value
+            assertEquals(OnboardingStep.SUGGESTED_ACCOUNTS, state.currentStep)
+            assertEquals(setOf("music"), state.selectedInterests)
+            assertEquals(listOf(musicUser), state.suggestedAccounts)
+            assertFalse(state.isLoading)
+            assertNull(state.error)
+        }
 }
