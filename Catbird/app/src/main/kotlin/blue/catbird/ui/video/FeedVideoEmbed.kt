@@ -34,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -99,7 +100,7 @@ fun FeedVideoEmbed(
             }
         }
     val isActiveFlow = remember(coordinator, key) { coordinator.isActiveFlow(key) }
-    val isActive by isActiveFlow.collectAsStateWithLifecycle(initialValue = coordinator.activeKey.value == key)
+    val isActive by key(isActiveFlow) { isActiveFlow.collectAsStateWithLifecycle(initialValue = false) }
     val muted by coordinator.muted.collectAsStateWithLifecycle()
     val captionsEnabled by coordinator.captionsEnabled.collectAsStateWithLifecycle()
     val videoFeedLauncher = LocalVideoFeedLauncher.current
@@ -439,14 +440,7 @@ private fun VideoRemainingTimeBadge(
                     newPosition: Player.PositionInfo,
                     reason: Int,
                 ) {
-                    when (reason) {
-                        Player.DISCONTINUITY_REASON_SEEK,
-                        Player.DISCONTINUITY_REASON_SEEK_ADJUSTMENT,
-                        Player.DISCONTINUITY_REASON_AUTO_TRANSITION,
-                        Player.DISCONTINUITY_REASON_REMOVE,
-                        Player.DISCONTINUITY_REASON_SKIP,
-                        -> timeLabel = formatRemainingVideoTime(player)
-                    }
+                    timeLabel = formatRemainingVideoTime(player)
                 }
 
                 override fun onTimelineChanged(
