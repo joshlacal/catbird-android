@@ -48,6 +48,7 @@ class ActivityNotificationSettingsViewModel
         val uiState: StateFlow<ActivityNotificationSettingsUiState> = _uiState.asStateFlow()
 
         private var loadJob: Job? = null
+        private var loadGeneration: Long = 0L
 
         init {
             // Observe subscribedPost pref
@@ -70,6 +71,7 @@ class ActivityNotificationSettingsViewModel
 
         private fun loadSubscriptions(isRefresh: Boolean) {
             loadJob?.cancel()
+            val requestGeneration = ++loadGeneration
             loadJob =
                 viewModelScope.launch {
                     _uiState.update {
@@ -83,8 +85,12 @@ class ActivityNotificationSettingsViewModel
                     }
 
                     val declResult = activitySubscriptionRepository.getDeclaration()
+                    currentCoroutineContext().ensureActive()
+                    if (requestGeneration != loadGeneration) return@launch
+
                     val listResult = activitySubscriptionRepository.listSubscriptions(cursor = null, limit = 30)
                     currentCoroutineContext().ensureActive()
+                    if (requestGeneration != loadGeneration) return@launch
 
                     val declaration = declResult.getOrDefault(_uiState.value.declaration)
                     listResult
@@ -97,6 +103,7 @@ class ActivityNotificationSettingsViewModel
                                     declaration = declaration,
                                     isLoading = false,
                                     isRefreshing = false,
+                                    isLoadingMore = false,
                                     loadError = null,
                                     loadMoreError = null,
                                 )
@@ -124,38 +131,43 @@ class ActivityNotificationSettingsViewModel
         fun loadMore() {
             val state = _uiState.value
             val cursor = state.cursor
-            if (!state.canLoadMore() || cursor.isNullOrBlank()) return
+            if (!state.canLoadMore() || cursor.isNullOrBlank() || loadJob?.isActive == true) return
 
-            viewModelScope.launch {
-                _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
-                val result = activitySubscriptionRepository.listSubscriptions(cursor = cursor, limit = 30)
-                result
-                    .onSuccess { (newProfiles, nextCursor) ->
-                        _uiState.update {
-                            it.copy(
-                                subscriptions = (it.subscriptions + newProfiles).distinctBy { profile -> profile.did },
-                                cursor = nextCursor,
-                                hasMore = !nextCursor.isNullOrBlank() && nextCursor != cursor,
-                                isLoadingMore = false,
-                                loadMoreError = null,
-                            )
+            val requestGeneration = ++loadGeneration
+            loadJob =
+                viewModelScope.launch {
+                    _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+                    val result = activitySubscriptionRepository.listSubscriptions(cursor = cursor, limit = 30)
+                    currentCoroutineContext().ensureActive()
+                    if (requestGeneration != loadGeneration) return@launch
+
+                    result
+                        .onSuccess { (newProfiles, nextCursor) ->
+                            _uiState.update {
+                                it.copy(
+                                    subscriptions = (it.subscriptions + newProfiles).distinctBy { profile -> profile.did },
+                                    cursor = nextCursor,
+                                    hasMore = !nextCursor.isNullOrBlank() && nextCursor != cursor,
+                                    isLoadingMore = false,
+                                    loadMoreError = null,
+                                )
+                            }
+                        }.onFailure { err ->
+                            Timber.e(err, "Failed to load more activity subscriptions")
+                            val mapped =
+                                UiErrorMapper.map(
+                                    throwable = err,
+                                    fallbackTitle = "Couldn't load more subscriptions",
+                                    fallbackMessage = "We couldn't load more activity subscriptions right now. Please try again.",
+                                )
+                            _uiState.update {
+                                it.copy(
+                                    isLoadingMore = false,
+                                    loadMoreError = mapped,
+                                )
+                            }
                         }
-                    }.onFailure { err ->
-                        Timber.e(err, "Failed to load more activity subscriptions")
-                        val mapped =
-                            UiErrorMapper.map(
-                                throwable = err,
-                                fallbackTitle = "Couldn't load more subscriptions",
-                                fallbackMessage = "We couldn't load more activity subscriptions right now. Please try again.",
-                            )
-                        _uiState.update {
-                            it.copy(
-                                isLoadingMore = false,
-                                loadMoreError = mapped,
-                            )
-                        }
-                    }
-            }
+                }
         }
 
         fun updateSubscription(

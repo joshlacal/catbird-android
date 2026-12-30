@@ -11,14 +11,18 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -214,5 +218,124 @@ class ActivityNotificationSettingsViewModelTest {
 
             vm.dismissActionError()
             assertNull(vm.uiState.value.actionError)
+        }
+
+    @Test
+    fun `refresh discards superseded loadMore success that resumes after refresh`() =
+        runTest {
+            val stalePageDeferred =
+                CompletableDeferred<Result<Pair<List<ProfileSummary>, String?>>>()
+            coEvery { activityRepo.getDeclaration() } returns Result.success(AllowSubscriptions.FOLLOWERS)
+            coEvery { activityRepo.listSubscriptions(null, any()) } returns
+                Result.success(listOf(sampleProfile("did:plc:1")) to "cursor-old-2")
+            coEvery { activityRepo.listSubscriptions("cursor-old-2", any()) } coAnswers {
+                withContext(NonCancellable) { stalePageDeferred.await() }
+            }
+
+            val vm = ActivityNotificationSettingsViewModel(activityRepo, prefsRepo)
+            advanceUntilIdle()
+
+            vm.loadMore()
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoadingMore)
+
+            coEvery { activityRepo.listSubscriptions(null, any()) } returns
+                Result.success(listOf(sampleProfile("did:plc:fresh")) to "cursor-fresh-2")
+            vm.refresh()
+            runCurrent()
+
+            val refreshedState = vm.uiState.value
+            assertFalse(refreshedState.isRefreshing)
+            assertFalse(refreshedState.isLoadingMore)
+            assertEquals(listOf("did:plc:fresh"), refreshedState.subscriptions.map { it.did })
+            assertEquals("cursor-fresh-2", refreshedState.cursor)
+            assertTrue(refreshedState.hasMore)
+            assertNull(refreshedState.loadError)
+            assertNull(refreshedState.loadMoreError)
+
+            stalePageDeferred.complete(
+                Result.success(listOf(sampleProfile("did:plc:stale")) to "cursor-stale-3"),
+            )
+            advanceUntilIdle()
+
+            val finalState = vm.uiState.value
+            assertEquals(listOf("did:plc:fresh"), finalState.subscriptions.map { it.did })
+            assertEquals("cursor-fresh-2", finalState.cursor)
+            assertTrue(finalState.hasMore)
+            assertFalse(finalState.isLoadingMore)
+            assertNull(finalState.loadError)
+            assertNull(finalState.loadMoreError)
+        }
+
+    @Test
+    fun `refresh discards superseded loadMore error that resumes after refresh`() =
+        runTest {
+            val stalePageDeferred =
+                CompletableDeferred<Result<Pair<List<ProfileSummary>, String?>>>()
+            coEvery { activityRepo.getDeclaration() } returns Result.success(AllowSubscriptions.FOLLOWERS)
+            coEvery { activityRepo.listSubscriptions(null, any()) } returns
+                Result.success(listOf(sampleProfile("did:plc:1")) to "cursor-old-2")
+            coEvery { activityRepo.listSubscriptions("cursor-old-2", any()) } coAnswers {
+                withContext(NonCancellable) { stalePageDeferred.await() }
+            }
+
+            val vm = ActivityNotificationSettingsViewModel(activityRepo, prefsRepo)
+            advanceUntilIdle()
+
+            vm.loadMore()
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoadingMore)
+
+            coEvery { activityRepo.listSubscriptions(null, any()) } returns
+                Result.success(listOf(sampleProfile("did:plc:fresh")) to "cursor-fresh-2")
+            vm.refresh()
+            runCurrent()
+
+            stalePageDeferred.complete(
+                Result.failure(SocketTimeoutException("stale page timeout")),
+            )
+            advanceUntilIdle()
+
+            val finalState = vm.uiState.value
+            assertEquals(listOf("did:plc:fresh"), finalState.subscriptions.map { it.did })
+            assertEquals("cursor-fresh-2", finalState.cursor)
+            assertTrue(finalState.hasMore)
+            assertFalse(finalState.isLoadingMore)
+            assertNull(finalState.loadError)
+            assertNull(finalState.loadMoreError)
+        }
+
+    @Test
+    fun `refresh discards loadMore failure when cancellation returns a Result`() =
+        runTest {
+            val pageDeferred =
+                CompletableDeferred<Pair<List<ProfileSummary>, String?>>()
+            coEvery { activityRepo.getDeclaration() } returns Result.success(AllowSubscriptions.FOLLOWERS)
+            coEvery { activityRepo.listSubscriptions(null, any()) } returns
+                Result.success(listOf(sampleProfile("did:plc:1")) to "cursor-old-2")
+            coEvery { activityRepo.listSubscriptions("cursor-old-2", any()) } coAnswers {
+                runCatching { pageDeferred.await() }
+            }
+
+            val vm = ActivityNotificationSettingsViewModel(activityRepo, prefsRepo)
+            advanceUntilIdle()
+
+            vm.loadMore()
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoadingMore)
+
+            coEvery { activityRepo.listSubscriptions(null, any()) } returns
+                Result.success(listOf(sampleProfile("did:plc:fresh")) to "cursor-fresh-2")
+            vm.refresh()
+            advanceUntilIdle()
+
+            val finalState = vm.uiState.value
+            assertEquals(listOf("did:plc:fresh"), finalState.subscriptions.map { it.did })
+            assertEquals("cursor-fresh-2", finalState.cursor)
+            assertTrue(finalState.hasMore)
+            assertFalse(finalState.isRefreshing)
+            assertFalse(finalState.isLoadingMore)
+            assertNull(finalState.loadError)
+            assertNull(finalState.loadMoreError)
         }
 }
