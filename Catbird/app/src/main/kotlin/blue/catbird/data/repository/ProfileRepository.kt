@@ -231,14 +231,26 @@ class ProfileRepositoryImpl
 
         override suspend fun getProfile(actor: String): Result<ProfileDetailed> =
             runCatching {
+                val requestedActor = normalizeActor(actor)
+                val requestDid = atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
                 val response =
                     atProtoClient.app.bsky.actor.getProfile(
-                        AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(normalizeActor(actor))),
+                        AppBskyActorGetProfileParameters(actor = ATIdentifier.parse(requestedActor)),
                     )
                 if (response.responseCode !in 200..299) {
                     throw IllegalStateException("getProfile failed with HTTP ${response.responseCode}")
                 }
-                response.data?.toDomain() ?: throw IllegalStateException("getProfile returned null body")
+                val profile = response.data?.toDomain() ?: throw IllegalStateException("getProfile returned null body")
+                val matchesRequestedAccount =
+                    !requestedActor.startsWith("did:", ignoreCase = true) ||
+                        MlsSdkManager.canonicalDidEquals(requestedActor, profile.did)
+                if (matchesRequestedAccount &&
+                    !requestDid.isNullOrBlank() &&
+                    MlsSdkManager.canonicalDidEquals(requestDid, profile.did)
+                ) {
+                    followProgressGuideRepository?.syncFollowCount(requestDid, profile.followsCount)
+                }
+                profile
             }
 
         override suspend fun getAuthorFeed(
@@ -411,7 +423,18 @@ class ProfileRepositoryImpl
 
         override suspend fun unfollowUser(followUri: String): Result<Unit> =
             runCatching {
+                val recordOwnerDid =
+                    followUri
+                        .removePrefix("at://")
+                        .split("/")
+                        .firstOrNull()
+                        ?.takeIf { it.startsWith("did:", ignoreCase = true) }
+                        ?.let(MlsSdkManager::stripDidFragment)
+                        ?: atProtoClient.networkService.getDid()?.let(MlsSdkManager::stripDidFragment)
                 deleteRecord(followUri)
+                if (!recordOwnerDid.isNullOrBlank()) {
+                    followProgressGuideRepository?.recordUnfollow(recordOwnerDid)
+                }
             }
 
         override suspend fun blockUser(did: String): Result<String> =

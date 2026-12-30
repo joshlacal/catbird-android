@@ -7,7 +7,7 @@
     <string name="chat_leave_conversation">Leave conversation</string>
     <string name="chat_report_spam">Report spam</string>
     <string name="chat_block_sender">Block sender</string>
-    <string name="chat_end_to_end_encrypted">" End-to-end encrypted"</string>
+    <string name="chat_end_to_end_encrypted">End-to-end encrypted</string>
     <string name="chat_leave_group_2">Leave Group?</string>
     <string name="chat_leave_conversation_2">Leave Conversation?</string>
     <string name="chat_you_ll_no_longer_receive_messages">You\'ll no longer receive messages from this conversation.</string>
@@ -177,6 +177,12 @@
     <string name="chat_recovery_not_set_up">Not set up</string>
     <string name="chat_block_user_confirm_title">Block %1$s?</string>
     <string name="chat_block_user_confirm_body">Blocked accounts cannot message you, reply to your posts, or view your profile.</string>
+    <string name="chat_could_not_send">Could not send</string>
+    <string name="chat_encryption_and_safety_number">Encryption &amp; Safety Number</string>
+    <string name="chat_copy_safety_number">Copy safety number</string>
+    <string name="chat_safety_number_copied">Copied</string>
+    <string name="chat_e2e_summary_body">Messages in this conversation are end-to-end encrypted. Only participants\' approved devices can read them.</string>
+    <string name="chat_loading_safety_number">Loading safety number…</string>
     <string name="chat_more_reactions">More reactions</string>
     <string name="chat_reject_request_title">Reject request from %1$s</string>
     <string name="chat_block_requires_confirmation">Requires confirmation before blocking</string>

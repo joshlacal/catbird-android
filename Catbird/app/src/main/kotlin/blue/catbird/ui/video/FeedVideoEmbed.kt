@@ -34,10 +34,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,8 +54,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -70,7 +73,6 @@ import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.format.DateTimeParseException
 import kotlin.math.abs
-import kotlin.math.max
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -88,6 +90,7 @@ fun FeedVideoEmbed(
     val windowHeightPx = windowSize.height.toFloat()
 
     val key = remember(postUri, video.playlist) { "$postUri/${video.playlist}" }
+    LocalFeedVideoEmbedRecompositionObserver.current?.invoke(key)
     val postDate =
         remember(createdAt) {
             try {
@@ -96,8 +99,8 @@ fun FeedVideoEmbed(
                 null
             }
         }
-    val activeKey by coordinator.activeKey.collectAsStateWithLifecycle()
-    val isActive = activeKey == key
+    val isActiveFlow = remember(coordinator, key) { coordinator.isActiveFlow(key) }
+    val isActive by key(isActiveFlow) { isActiveFlow.collectAsStateWithLifecycle(initialValue = false) }
     val muted by coordinator.muted.collectAsStateWithLifecycle()
     val captionsEnabled by coordinator.captionsEnabled.collectAsStateWithLifecycle()
     val videoFeedLauncher = LocalVideoFeedLauncher.current
@@ -109,7 +112,6 @@ fun FeedVideoEmbed(
     var isBuffering by remember { mutableStateOf(false) }
     var hasError by remember { mutableStateOf(false) }
     var isPlaying by remember { mutableStateOf(false) }
-    var remainingTimeMs by remember { mutableLongStateOf(0L) }
     var captionsAvailable by remember(key) { mutableStateOf(false) }
 
     val shape = RoundedCornerShape(12.dp)
@@ -240,16 +242,6 @@ fun FeedVideoEmbed(
                 }
             }
 
-            // Time polling
-            LaunchedEffect(isActive, isPlaying) {
-                while (isActive) {
-                    val duration = player.duration.coerceAtLeast(0L)
-                    val pos = player.currentPosition.coerceAtLeast(0L)
-                    remainingTimeMs = max(0L, duration - pos)
-                    delay(500)
-                }
-            }
-
             Box(
                 modifier =
                     Modifier
@@ -339,25 +331,10 @@ fun FeedVideoEmbed(
                             iconSize = 18.dp,
                         )
 
-                        if (remainingTimeMs > 0L) {
-                            val totalSeconds = remainingTimeMs / 1000
-                            val minutes = totalSeconds / 60
-                            val seconds = totalSeconds % 60
-                            val timeStr = String.format(java.util.Locale.US, "-%d:%02d", minutes, seconds)
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.Black,
-                                modifier = Modifier.padding(horizontal = 2.dp),
-                            ) {
-                                Text(
-                                    text = timeStr,
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                )
-                            }
-                        }
+                        VideoRemainingTimeBadge(
+                            player = player,
+                            isPlaying = isPlaying,
+                        )
                     }
 
                     // Open this video in the vertical video feed (top-start).
@@ -447,6 +424,90 @@ internal fun FeedVideoBottomEndControls(
         )
     }
 }
+
+@Composable
+private fun VideoRemainingTimeBadge(
+    player: Player,
+    isPlaying: Boolean,
+) {
+    var timeLabel by remember(player) { mutableStateOf<String?>(null) }
+
+    DisposableEffect(player) {
+        val listener =
+            object : Player.Listener {
+                override fun onPositionDiscontinuity(
+                    oldPosition: Player.PositionInfo,
+                    newPosition: Player.PositionInfo,
+                    reason: Int,
+                ) {
+                    timeLabel = formatRemainingVideoTime(player)
+                }
+
+                override fun onTimelineChanged(
+                    timeline: Timeline,
+                    reason: Int,
+                ) {
+                    if (
+                        reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED ||
+                        reason == Player.TIMELINE_CHANGE_REASON_SOURCE_UPDATE
+                    ) {
+                        timeLabel = formatRemainingVideoTime(player)
+                    }
+                }
+
+                override fun onPlaybackStateChanged(playbackState: Int) {
+                    if (playbackState == Player.STATE_READY || playbackState == Player.STATE_ENDED) {
+                        timeLabel = formatRemainingVideoTime(player)
+                    }
+                }
+            }
+        player.addListener(listener)
+        onDispose {
+            player.removeListener(listener)
+        }
+    }
+
+    LaunchedEffect(player, isPlaying) {
+        timeLabel = formatRemainingVideoTime(player)
+        while (isPlaying) {
+            delay(500)
+            timeLabel = formatRemainingVideoTime(player)
+        }
+    }
+
+    val label = timeLabel ?: return
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color.Black,
+        modifier = Modifier.padding(horizontal = 2.dp),
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+        )
+    }
+}
+
+private fun formatRemainingVideoTime(player: Player): String? {
+    val duration = player.duration
+    val remainingMs =
+        if (duration == C.TIME_UNSET || duration <= 0L) {
+            0L
+        } else {
+            (duration - player.currentPosition.coerceAtLeast(0L)).coerceAtLeast(0L)
+        }
+    if (remainingMs <= 0L) return null
+    val totalSeconds = remainingMs / 1000L
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return String.format(java.util.Locale.US, "-%d:%02d", minutes, seconds)
+}
+
+internal val LocalFeedVideoEmbedRecompositionObserver =
+    staticCompositionLocalOf<((String) -> Unit)?> { null }
 
 internal fun clippedViewportVisibleFraction(
     bounds: Rect,

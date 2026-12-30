@@ -260,7 +260,10 @@ class FeedDetailViewModel
 
         fun getShareUrl(): String {
             val gen = _uiState.value.generator ?: return ""
-            val rkey = gen.uri.value.substringAfterLast('/')
-            return "https://bsky.app/profile/${gen.creator.handle}/feed/$rkey"
+            return blue.catbird.util.ShareUtils.feedShareUrl(
+                creatorHandle = gen.creator.handle.toString(),
+                creatorDid = gen.creator.did.toString(),
+                feedUri = gen.uri.value,
+            )
         }
     }
