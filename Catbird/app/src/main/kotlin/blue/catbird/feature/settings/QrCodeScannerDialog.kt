@@ -19,15 +19,17 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
@@ -35,6 +37,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -64,10 +68,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -111,12 +115,6 @@ fun QrCodeScannerDialog(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val containerHeightPx = LocalWindowInfo.current.containerSize.height
-    val windowHeight =
-        with(LocalDensity.current) {
-            if (containerHeightPx > 0) containerHeightPx.toDp() else 640.dp
-        }
-    val cameraPreviewHeight = (windowHeight * 0.25f).coerceIn(160.dp, 240.dp)
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
@@ -156,103 +154,126 @@ fun QrCodeScannerDialog(
 
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties =
+            DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false,
+            ),
     ) {
-        Surface(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .padding(16.dp)
-                    .imePadding()
-                    .testTag("qr_scanner_dialog"),
-            shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 6.dp,
+        BoxWithConstraints(
+            modifier = Modifier.safeDrawingPadding().padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                QrScannerDialogHeader(title = title, onDismiss = onDismiss)
+            val compactVertical = maxHeight < 420.dp || (maxHeight < 520.dp && LocalDensity.current.fontScale > 1.3f)
+            val cameraPreviewHeight = (maxHeight * 0.25f).coerceIn(120.dp, 240.dp)
 
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp)
-                            .padding(bottom = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            Surface(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
+                        .testTag("qr_scanner_dialog"),
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 6.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = if (compactVertical) 16.dp else 20.dp)
+                                .padding(
+                                    top = if (compactVertical) 8.dp else 12.dp,
+                                    bottom = if (compactVertical) 8.dp else 16.dp,
+                                ),
+                        verticalArrangement = Arrangement.spacedBy(if (compactVertical) 8.dp else 12.dp),
+                    ) {
+                        QrScannerDialogHeader(title = title, compact = compactVertical, onDismiss = onDismiss)
 
-                    if (hasCameraPermission) {
-                        CameraQrPreviewBox(
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+
+                        if (hasCameraPermission) {
+                            CameraQrPreviewBox(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(cameraPreviewHeight)
+                                        .heightIn(min = 120.dp, max = 240.dp)
+                                        .clip(RoundedCornerShape(20.dp)),
+                                onQrDetected = onScanned,
+                                onCameraFailure = { msg -> cameraError = msg },
+                            )
+                        } else {
+                            QrScannerPermissionCard(
+                                onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                            )
+                        }
+
+                        cameraError?.let { err ->
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                photoPickerLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                )
+                            },
+                            shape = CircleShape,
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .height(cameraPreviewHeight)
-                                    .heightIn(min = 160.dp, max = 240.dp)
-                                    .clip(RoundedCornerShape(20.dp)),
-                            onQrDetected = onScanned,
-                            onCameraFailure = { msg -> cameraError = msg },
-                        )
-                    } else {
-                        QrScannerPermissionCard(
-                            onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
+                                    .heightIn(min = 48.dp)
+                                    .testTag("qr_scanner_pick_photo_button"),
+                        ) {
+                            Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_detail_scan_qr_from_photo))
+                        }
+
+                        OutlinedTextField(
+                            value = manualInput,
+                            onValueChange = { manualInput = it },
+                            label = { Text(stringResource(R.string.settings_detail_or_paste_pairing_link)) },
+                            placeholder = { Text(stringResource(R.string.settings_detail_pairing_link_placeholder)) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions =
+                                KeyboardActions(
+                                    onDone = {
+                                        if (manualInput.isNotBlank()) {
+                                            onScanned(manualInput.trim())
+                                        }
+                                    },
+                                ),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .testTag("qr_scanner_manual_input"),
                         )
                     }
 
-                    cameraError?.let { err ->
-                        Text(
-                            text = err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
-                    OutlinedButton(
-                        onClick = {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                            )
-                        },
-                        shape = CircleShape,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("qr_scanner_pick_photo_button"),
-                    ) {
-                        Icon(Icons.Default.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.settings_detail_scan_qr_from_photo))
-                    }
-
-                    OutlinedTextField(
-                        value = manualInput,
-                        onValueChange = { manualInput = it },
-                        label = { Text(stringResource(R.string.settings_detail_or_paste_pairing_link)) },
-                        placeholder = { Text(stringResource(R.string.settings_detail_pairing_link_placeholder)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(16.dp),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .testTag("qr_scanner_manual_input"),
+                    QrScannerDialogFooter(
+                        continueEnabled = manualInput.isNotBlank(),
+                        compact = compactVertical,
+                        onDismiss = onDismiss,
+                        onContinue = { onScanned(manualInput.trim()) },
                     )
                 }
-
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-
-                QrScannerDialogFooter(
-                    continueEnabled = manualInput.isNotBlank(),
-                    onDismiss = onDismiss,
-                    onContinue = { onScanned(manualInput.trim()) },
-                )
             }
         }
     }
@@ -261,13 +282,11 @@ fun QrCodeScannerDialog(
 @Composable
 private fun QrScannerDialogHeader(
     title: String,
+    compact: Boolean,
     onDismiss: () -> Unit,
 ) {
     Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -283,7 +302,7 @@ private fun QrScannerDialogHeader(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -332,37 +351,56 @@ private fun QrScannerPermissionCard(onRequestPermission: () -> Unit) {
 @Composable
 private fun QrScannerDialogFooter(
     continueEnabled: Boolean,
+    compact: Boolean,
     onDismiss: () -> Unit,
     onContinue: () -> Unit,
 ) {
+    val buttonContentPadding =
+        if (compact) {
+            PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+        } else {
+            PaddingValues(horizontal = 16.dp, vertical = 8.dp)
+        }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = if (compact) 16.dp else 20.dp, vertical = if (compact) 6.dp else 12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TextButton(
             onClick = onDismiss,
             shape = CircleShape,
+            contentPadding = buttonContentPadding,
             modifier =
                 Modifier
                     .heightIn(min = 48.dp)
                     .testTag("qr_scanner_cancel_button"),
         ) {
-            Text(stringResource(R.string.common_cancel))
+            Text(
+                text = stringResource(R.string.common_cancel),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Button(
             onClick = onContinue,
             enabled = continueEnabled,
             shape = CircleShape,
+            contentPadding = buttonContentPadding,
             modifier =
                 Modifier
                     .heightIn(min = 48.dp)
                     .testTag("qr_scanner_submit_manual_button"),
         ) {
-            Text(stringResource(R.string.onboarding_continue))
+            Text(
+                text = stringResource(R.string.onboarding_continue),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

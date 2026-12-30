@@ -3,8 +3,6 @@ package blue.catbird.feature.auth
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,7 +26,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -38,12 +35,9 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -60,19 +54,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -80,12 +68,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,7 +79,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.settings.PendingStarterPackContext
-import blue.catbird.mls.InitiatorQrState
 import blue.catbird.theme.CatbirdCornerShapes
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.CatbirdMotionTransitions
@@ -105,7 +89,6 @@ import blue.catbird.ui.components.WordmarkVariant
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
-import blue.catbird.util.QrCodeGenerator
 
 @Composable
 fun LoginScreen(
@@ -447,267 +430,6 @@ private fun LoginForm(
                     .testTag("login_create_account_button"),
         ) {
             Text(stringResource(R.string.entry_create_account))
-        }
-    }
-}
-
-private fun qrStateStage(state: InitiatorQrState): Int =
-    when (state) {
-        InitiatorQrState.Idle,
-        InitiatorQrState.CreatingChannel,
-        -> 0
-        is InitiatorQrState.ShowingQr -> 1
-        is InitiatorQrState.ShowingCheckCode -> 2
-        InitiatorQrState.CompletingHandoff,
-        is InitiatorQrState.HandoffComplete,
-        is InitiatorQrState.ContinueWithStandardOAuth,
-        -> 3
-        is InitiatorQrState.Failed -> 4
-    }
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun QrLoginDialog(
-    state: InitiatorQrState,
-    onRetry: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val forwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = true)
-    val backwardTransform = CatbirdMotionTransitions.stepContentTransform(forward = false)
-    val containerHeightPx = LocalWindowInfo.current.containerSize.height
-    val screenHeightDp =
-        with(LocalDensity.current) {
-            if (containerHeightPx > 0) containerHeightPx.toDp() else 640.dp
-        }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("login_qr_dialog"),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { Icon(Icons.Default.QrCode2, contentDescription = null) },
-        title = {
-            Text(
-                text =
-                    when (state) {
-                        is InitiatorQrState.ShowingCheckCode -> stringResource(R.string.misc_confirm_check_code)
-                        is InitiatorQrState.CompletingHandoff,
-                        is InitiatorQrState.HandoffComplete,
-                        is InitiatorQrState.ContinueWithStandardOAuth,
-                        -> stringResource(R.string.misc_signing_you_in)
-                        is InitiatorQrState.Failed -> stringResource(R.string.misc_qr_sign_in_unavailable)
-                        else -> stringResource(R.string.misc_sign_in_with_another_device)
-                    },
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            )
-        },
-        text = {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val heightBound =
-                    if (maxHeight != Dp.Infinity) {
-                        maxHeight * 0.52f
-                    } else {
-                        screenHeightDp * 0.36f
-                    }
-                val widthBound =
-                    if (maxWidth != Dp.Infinity) {
-                        (maxWidth - 36.dp).coerceAtLeast(120.dp)
-                    } else {
-                        220.dp
-                    }
-                val qrSize = minOf(widthBound, heightBound).coerceIn(120.dp, 220.dp)
-
-                Column(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .testTag("login_qr_scroll_container"),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    AnimatedContent(
-                        targetState = state,
-                        contentKey = { qrStateStage(it) },
-                        transitionSpec = {
-                            if (qrStateStage(targetState) >= qrStateStage(initialState)) {
-                                forwardTransform
-                            } else {
-                                backwardTransform
-                            }
-                        },
-                        label = "QR login state transition",
-                    ) { animatedState ->
-                        QrLoginStateBody(
-                            animatedState = animatedState,
-                            qrSize = qrSize,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (state is InitiatorQrState.Failed) {
-                Button(
-                    onClick = onRetry,
-                    shape = CatbirdCornerShapes.pill,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.misc_try_again))
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                shape = CatbirdCornerShapes.pill,
-                modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("login_qr_cancel_button"),
-            ) {
-                Text(stringResource(R.string.common_cancel))
-            }
-        },
-    )
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun QrLoginStateBody(
-    animatedState: InitiatorQrState,
-    qrSize: Dp,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        when (animatedState) {
-            InitiatorQrState.Idle,
-            InitiatorQrState.CreatingChannel,
-            -> {
-                CircularWavyProgressIndicator(
-                    modifier = Modifier.testTag("login_qr_progress"),
-                )
-                Text(
-                    text = stringResource(R.string.misc_preparing_secure_sign_in_qr_code),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            is InitiatorQrState.ShowingQr -> {
-                val qrBitmap =
-                    remember(animatedState.qrJson) {
-                        runCatching { QrCodeGenerator.generate(animatedState.qrJson, sizePx = 560) }.getOrNull()
-                    }
-                if (qrBitmap != null) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(Color.White)
-                                .padding(12.dp)
-                                .testTag("login_qr_quiet_zone"),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Image(
-                            bitmap = qrBitmap.asImageBitmap(),
-                            contentDescription = "Sign-in QR code",
-                            filterQuality = FilterQuality.None,
-                            modifier =
-                                Modifier
-                                    .size(qrSize)
-                                    .testTag("login_qr_image"),
-                        )
-                    }
-                }
-                Text(
-                    text = stringResource(R.string.misc_on_a_device_already_signed_into),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            is InitiatorQrState.ShowingCheckCode -> {
-                Text(
-                    text = stringResource(R.string.misc_enter_this_2_digit_check_code),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.padding(vertical = 4.dp),
-                ) {
-                    Text(
-                        text = animatedState.checkCode,
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.displaySmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier =
-                            Modifier
-                                .padding(horizontal = 28.dp, vertical = 14.dp)
-                                .testTag("login_qr_check_code"),
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text(
-                        text = stringResource(R.string.misc_waiting_for_approval),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-            InitiatorQrState.CompletingHandoff -> {
-                CircularWavyProgressIndicator(
-                    modifier = Modifier.testTag("login_qr_progress"),
-                )
-                Text(
-                    text = stringResource(R.string.misc_signing_you_in),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            is InitiatorQrState.HandoffComplete -> {
-                CircularWavyProgressIndicator(
-                    modifier = Modifier.testTag("login_qr_progress"),
-                )
-                Text(
-                    text =
-                        if (animatedState.appliedPartridgeHandoff) {
-                            stringResource(R.string.misc_completing_sign_in_and_linking_encrypted)
-                        } else {
-                            stringResource(R.string.misc_continuing_browser_sign_in)
-                        },
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            is InitiatorQrState.ContinueWithStandardOAuth -> {
-                CircularWavyProgressIndicator(
-                    modifier = Modifier.testTag("login_qr_progress"),
-                )
-                Text(
-                    text = stringResource(R.string.misc_continuing_browser_sign_in),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            is InitiatorQrState.Failed -> {
-                Text(
-                    text = animatedState.message,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center,
-                )
-            }
         }
     }
 }

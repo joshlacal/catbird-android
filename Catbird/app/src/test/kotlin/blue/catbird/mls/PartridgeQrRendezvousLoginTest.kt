@@ -1,16 +1,16 @@
 package blue.catbird.mls
 
 import android.content.Context
+import android.graphics.Insets
 import android.os.Build
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
+import android.view.View
+import android.view.WindowInsets
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,8 +18,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.AndroidGatewaySessionStore
 import blue.catbird.data.auth.AuthRepository
@@ -50,8 +51,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.abs
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE])
@@ -277,66 +280,188 @@ class PartridgeQrRendezvousLoginTest {
     }
 
     @Test
-    @Config(qualifiers = "w360dp-h640dp")
-    fun `QrLoginDialog scrolls cleanly without clipping on compact viewport with 2x font scale and invokes cancel`() {
+    @Config(qualifiers = "w640dp-h387dp-land-420dpi")
+    fun `QrLoginDialog keeps full QR square and quiet zone unclipped on 1680x1016 at 420dpi and 2x system font scale`() {
+        RuntimeEnvironment.setFontScale(2.0f)
         var dismissed = 0
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 2.0f)) {
-                MaterialTheme {
-                    LoginContent(
-                        uiState =
-                            LoginUiState(
-                                showQrLoginDialog = true,
-                                qrLoginState =
-                                    InitiatorQrState.ShowingQr(
-                                        qrJson = """{"v":1,"r":"https://chat.catbird.blue/rendezvous/abc","k":"def"}""",
-                                        channelUrl = "https://chat.catbird.blue/rendezvous/abc",
-                                        expiresInSeconds = 180L,
-                                    ),
-                            ),
-                        onSubmit = {},
-                        onCancelQrLogin = { dismissed++ },
-                    )
-                }
+            MaterialTheme {
+                LoginContent(
+                    uiState =
+                        LoginUiState(
+                            showQrLoginDialog = true,
+                            qrLoginState =
+                                InitiatorQrState.ShowingQr(
+                                    qrJson = """{"v":1,"r":"https://chat.catbird.blue/rendezvous/abc","k":"def"}""",
+                                    channelUrl = "https://chat.catbird.blue/rendezvous/abc",
+                                    expiresInSeconds = 180L,
+                                ),
+                        ),
+                    onSubmit = {},
+                    onCancelQrLogin = { dismissed++ },
+                )
             }
         }
         composeTestRule.waitForIdle()
+        dispatchWindowInsetsToAllRoots(statusBarTopPx = 63, navBarBottomPx = 63, imeBottomPx = 0)
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("login_qr_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("login_qr_image").performScrollTo().assertIsDisplayed()
-        composeTestRule
-            .onNodeWithTag("login_qr_cancel_button")
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
+        val quietZoneNode = composeTestRule.onNodeWithTag("login_qr_quiet_zone").assertIsDisplayed()
+        val qrImageNode = composeTestRule.onNodeWithTag("login_qr_image").assertIsDisplayed()
+
+        assertUnclippedInRoot("login_qr_quiet_zone", quietZoneNode)
+        assertUnclippedInRoot("login_qr_image", qrImageNode)
+
+        val quietZoneBounds = quietZoneNode.getUnclippedBoundsInRoot()
+        val qrImageBounds = qrImageNode.getUnclippedBoundsInRoot()
+        assertTrue("QR image must remain square", abs(qrImageBounds.width.value - qrImageBounds.height.value) <= 1f)
+        assertTrue("QR image must be at least 112.dp", qrImageBounds.width >= 112.dp)
+        assertTrue("Quiet zone left border must be intact", qrImageBounds.left - quietZoneBounds.left >= 11.dp)
+        assertTrue("Quiet zone right border must be intact", quietZoneBounds.right - qrImageBounds.right >= 11.dp)
+        assertTrue("Quiet zone top border must be intact", qrImageBounds.top - quietZoneBounds.top >= 11.dp)
+        assertTrue("Quiet zone bottom border must be intact", quietZoneBounds.bottom - qrImageBounds.bottom >= 11.dp)
+
+        val cancelNode =
+            composeTestRule
+                .onNodeWithTag("login_qr_cancel_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        assertUnclippedInRoot("login_qr_cancel_button", cancelNode)
+        cancelNode.performClick()
         assertEquals(1, dismissed)
     }
 
     @Test
-    @Config(qualifiers = "w640dp-h360dp-land")
-    fun `QrCodeScannerDialog keeps pinned footer visible and body scrollable in landscape with 2x font scale and IME constraint`() {
-        var submittedPayload: String? = null
+    @Config(qualifiers = "w640dp-h387dp-land-420dpi")
+    fun `QrLoginDialog keeps 2-digit check code visible and unclipped on 1680x1016 at 420dpi and 2x system font scale`() {
+        RuntimeEnvironment.setFontScale(2.0f)
         composeTestRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density = 2f, fontScale = 2.0f)) {
-                MaterialTheme {
-                    Box(modifier = Modifier.size(width = 640.dp, height = 300.dp)) {
-                        QrCodeScannerDialog(
-                            onScanned = { submittedPayload = it },
-                            onDismiss = {},
-                        )
-                    }
-                }
+            MaterialTheme {
+                LoginContent(
+                    uiState =
+                        LoginUiState(
+                            showQrLoginDialog = true,
+                            qrLoginState =
+                                InitiatorQrState.ShowingCheckCode(
+                                    checkCode = "47",
+                                    channelUrl = "https://chat.catbird.blue/rendezvous/abc",
+                                ),
+                        ),
+                    onSubmit = {},
+                )
             }
         }
         composeTestRule.waitForIdle()
+        dispatchWindowInsetsToAllRoots(statusBarTopPx = 63, navBarBottomPx = 63, imeBottomPx = 0)
+        composeTestRule.waitForIdle()
+
+        val checkCodeNode = composeTestRule.onNodeWithTag("login_qr_check_code").assertIsDisplayed()
+        assertUnclippedInRoot("login_qr_check_code", checkCodeNode)
+        val cancelNode =
+            composeTestRule
+                .onNodeWithTag("login_qr_cancel_button")
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        assertUnclippedInRoot("login_qr_cancel_button", cancelNode)
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h387dp-land-420dpi")
+    fun `QrCodeScannerDialog keeps manual input and 48dp Continue unclipped under IME on 1680x1016 at 420dpi and 2x scale`() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        var submittedPayload: String? = null
+        composeTestRule.setContent {
+            MaterialTheme {
+                QrCodeScannerDialog(
+                    onScanned = { submittedPayload = it },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        // Simulate system bars + landscape IME (190dp = 499px at 420dpi) on the actual Dialog window.
+        dispatchWindowInsetsToAllRoots(statusBarTopPx = 63, navBarBottomPx = 63, imeBottomPx = 499)
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("qr_scanner_dialog").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("qr_scanner_pick_photo_button").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("qr_scanner_manual_input").performScrollTo().performTextInput("catbird-pair://v1?s=aabbccdd&c=123456")
-        composeTestRule
-            .onNodeWithTag("qr_scanner_submit_manual_button")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
+        val landscapeDialogBounds =
+            composeTestRule.onNodeWithTag("qr_scanner_dialog").fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Landscape dialog top (${landscapeDialogBounds.top}px) must stay below status bar (63px)",
+            landscapeDialogBounds.top >= 62f,
+        )
+        val manualInputNode =
+            composeTestRule
+                .onNodeWithTag("qr_scanner_manual_input")
+                .performScrollTo()
+        manualInputNode.performTextInput("catbird-pair://v1?s=aabbccdd&c=123456")
+        composeTestRule.waitForIdle()
+
+        manualInputNode.assertIsDisplayed()
+        assertUnclippedInRoot("qr_scanner_manual_input", manualInputNode)
+
+        val continueNode =
+            composeTestRule
+                .onNodeWithTag("qr_scanner_submit_manual_button")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+        assertUnclippedInRoot("qr_scanner_submit_manual_button", continueNode)
+        continueNode.performClick()
+        assertEquals("catbird-pair://v1?s=aabbccdd&c=123456", submittedPayload)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h914dp-port-420dpi")
+    fun `QrCodeScannerDialog stays below status bar with IME open on 1080x2400 at 420dpi and 2x system font scale`() {
+        RuntimeEnvironment.setFontScale(2.0f)
+        var submittedPayload: String? = null
+        composeTestRule.setContent {
+            MaterialTheme {
+                QrCodeScannerDialog(
+                    onScanned = { submittedPayload = it },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        // Simulate Android 15 status bar (48dp = 126px), nav bar (24dp = 63px), and portrait IME (320dp = 840px).
+        val statusBarTopPx = 126
+        val imeBottomPx = 840
+        dispatchWindowInsetsToAllRoots(statusBarTopPx = statusBarTopPx, navBarBottomPx = 63, imeBottomPx = imeBottomPx)
+        composeTestRule.waitForIdle()
+
+        val dialogNode = composeTestRule.onNodeWithTag("qr_scanner_dialog").assertIsDisplayed().fetchSemanticsNode()
+        val dialogBounds = dialogNode.boundsInRoot
+        assertTrue(
+            "Dialog top (${dialogBounds.top}px) must stay below status bar (${statusBarTopPx}px)",
+            dialogBounds.top >= statusBarTopPx - 1f,
+        )
+        val screenHeightPx = 2400f
+        assertTrue(
+            "Dialog bottom (${dialogBounds.bottom}px) must stay above IME (${screenHeightPx - imeBottomPx}px)",
+            dialogBounds.bottom <= screenHeightPx - imeBottomPx + 1f,
+        )
+
+        val manualInputNode =
+            composeTestRule
+                .onNodeWithTag("qr_scanner_manual_input")
+                .performScrollTo()
+        manualInputNode.performTextInput("catbird-pair://v1?s=aabbccdd&c=123456")
+        composeTestRule.waitForIdle()
+
+        manualInputNode.assertIsDisplayed()
+        assertUnclippedInRoot("qr_scanner_manual_input", manualInputNode)
+
+        val continueNode =
+            composeTestRule
+                .onNodeWithTag("qr_scanner_submit_manual_button")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+        assertUnclippedInRoot("qr_scanner_submit_manual_button", continueNode)
+        continueNode.performClick()
         assertEquals("catbird-pair://v1?s=aabbccdd&c=123456", submittedPayload)
     }
 
@@ -364,6 +489,54 @@ class PartridgeQrRendezvousLoginTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertEquals(2, dismissCount)
+    }
+
+    private fun dispatchWindowInsetsToAllRoots(
+        statusBarTopPx: Int,
+        navBarBottomPx: Int,
+        imeBottomPx: Int,
+    ) {
+        val insets =
+            WindowInsets
+                .Builder()
+                .setInsets(WindowInsets.Type.statusBars(), Insets.of(0, statusBarTopPx, 0, 0))
+                .setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navBarBottomPx))
+                .setInsets(WindowInsets.Type.ime(), Insets.of(0, 0, 0, imeBottomPx))
+                .build()
+        composeTestRule.runOnIdle {
+            val wmgClass = Class.forName("android.view.WindowManagerGlobal")
+            val wmg = wmgClass.getMethod("getInstance").invoke(null)
+            val viewsField = wmgClass.getDeclaredField("mViews").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val views = (viewsField.get(wmg) as? List<View>).orEmpty()
+            for (rootView in views) {
+                rootView.dispatchApplyWindowInsets(insets)
+                rootView.requestLayout()
+            }
+        }
+    }
+
+    private fun assertUnclippedInRoot(
+        label: String,
+        node: SemanticsNodeInteraction,
+    ) {
+        val semanticsNode = node.fetchSemanticsNode()
+        val clipped = semanticsNode.boundsInRoot
+        val unclippedDp = node.getUnclippedBoundsInRoot()
+        val density = semanticsNode.layoutInfo.density
+        val unclippedWidthPx = with(density) { unclippedDp.width.toPx() }
+        val unclippedHeightPx = with(density) { unclippedDp.height.toPx() }
+        assertTrue("$label clipped width (${clipped.width}) must be > 0", clipped.width > 0f)
+        assertTrue("$label clipped height (${clipped.height}) must be > 0", clipped.height > 0f)
+        assertTrue(
+            "$label width was clipped: clipped=${clipped.width}px vs unclipped=${unclippedWidthPx}px",
+            clipped.width >= unclippedWidthPx - 2f,
+        )
+        assertTrue(
+            "$label height was clipped: clipped=${clipped.height}px vs unclipped=${unclippedHeightPx}px",
+            clipped.height >= unclippedHeightPx - 2f,
+        )
     }
 
     private fun createMockResponder(): QrRendezvousResponderHandle {
