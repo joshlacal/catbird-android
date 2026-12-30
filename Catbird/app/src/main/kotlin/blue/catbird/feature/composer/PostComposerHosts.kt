@@ -231,6 +231,7 @@ internal fun ComposerFooterHost(
     onOpenLanguages: () -> Unit,
     onOpenLabels: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenCamera: (() -> Unit)? = null,
 ) {
     val footer by viewModel.footerState.collectAsStateWithLifecycle()
     ComposerFooter(
@@ -245,6 +246,7 @@ internal fun ComposerFooterHost(
         postButtonText = footer.postButtonText,
         onAddPost = { viewModel.dispatch(ComposerAction.AddPost) },
         onOpenPhotos = onOpenPhotos,
+        onOpenCamera = onOpenCamera,
         onOpenVideo = onOpenVideo,
         onOpenGif = viewModel::openGifPicker,
         onOpenBluemoji = onOpenBluemoji,
