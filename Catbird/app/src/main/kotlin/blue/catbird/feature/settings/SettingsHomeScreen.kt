@@ -420,12 +420,20 @@ internal fun SettingsHomeContent(
     }
 
     if (showAccountSwitcher) {
+        val knownDisplayNames =
+            uiState.currentProfile
+                ?.let { profile ->
+                    profile.displayName?.takeIf(String::isNotBlank)?.let { name ->
+                        mapOf(profile.did to name)
+                    }
+                }.orEmpty()
         AccountSwitcherSheet(
             onDismiss = { showAccountSwitcher = false },
             onAddAccount = {
                 showAccountSwitcher = false
                 onAddAccount()
             },
+            knownDisplayNames = knownDisplayNames,
         )
     }
 

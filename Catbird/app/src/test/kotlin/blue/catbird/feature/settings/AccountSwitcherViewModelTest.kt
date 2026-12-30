@@ -2,9 +2,12 @@ package blue.catbird.feature.settings
 
 import blue.catbird.data.auth.Account
 import blue.catbird.data.auth.AccountManager
+import blue.catbird.data.auth.AuthRepository
 import blue.catbird.util.MainDispatcherRule
+import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,5 +91,33 @@ class AccountSwitcherViewModelTest {
 
             assertFalse(dismissed)
             assertEquals(AccountSwitcherViewModel.SWITCH_FAILED_MESSAGE, vm.uiState.value.errorMessage)
+        }
+
+    @Test
+    fun `keeps active display name, reuses local names, and performs no remote lookup for inactive accounts`() =
+        runTest(mainDispatcherRule.testDispatcher) {
+            val authRepository = mockk<AuthRepository>(relaxed = true)
+            val vm =
+                AccountSwitcherViewModel(
+                    accountManager = accountManager,
+                    authRepository = authRepository,
+                )
+            backgroundScope.launch { vm.uiState.collect {} }
+
+            // Settings entry supplies the active profile's display name only.
+            vm.rememberDisplayNames(mapOf("did:plc:alice" to "  Alice Lin  ", "did:plc:blank" to "   "))
+            runCurrent()
+
+            assertEquals(mapOf("did:plc:alice" to "Alice Lin"), vm.uiState.value.displayNames)
+            assertNull("Inactive account should not be remotely hydrated", vm.uiState.value.displayNames["did:plc:bob"])
+
+            // Opening from MainActivity / session-expired entry supplies no names, reuses local names,
+            // and still triggers no remote lookups or auth calls.
+            vm.rememberDisplayNames(emptyMap())
+            runCurrent()
+
+            assertEquals(mapOf("did:plc:alice" to "Alice Lin"), vm.uiState.value.displayNames)
+            assertNull(vm.uiState.value.displayNames["did:plc:bob"])
+            verify { authRepository wasNot Called }
         }
 }

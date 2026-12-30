@@ -15,6 +15,7 @@
     <string name="entry_privacy_policy">プライバシーポリシー</string>
     <string name="entry_dismiss_notice">閉じる</string>
     <string name="entry_step_progress">ステップ %1$d / %2$d</string>
+    <string name="onboarding_step_jump">%1$sへ移動</string>
     <string name="onboarding_interests">興味のあるトピックは？</string>
     <string name="onboarding_choose_interests">興味のあるトピックを選んで、フィードとおすすめをカスタマイズしましょう。</string>
     <string name="onboarding_accounts">フォローする人を探す</string>
