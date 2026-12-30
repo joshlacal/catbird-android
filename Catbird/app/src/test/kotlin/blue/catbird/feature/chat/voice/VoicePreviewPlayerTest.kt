@@ -5,12 +5,15 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,11 +22,68 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class VoicePreviewPlayerTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
+
+    private class FakeBufferedTrack(
+        private val bufferCapacityFrames: Int,
+    ) {
+        var writtenFrames: Int = 0
+            private set
+        var playedFrames: Int = 0
+            private set
+        var discardedFrames: Int = 0
+            private set
+        var stopCalled: Boolean = false
+            private set
+        var pauseCalled: Boolean = false
+            private set
+        var flushCalled: Boolean = false
+            private set
+
+        private var queuedFrames: Int = 0
+
+        val audioTrack: AudioTrack =
+            mockk<AudioTrack>(relaxed = true) {
+                every { playbackHeadPosition } answers { playedFrames }
+                every { write(any<ShortArray>(), any(), any(), any()) } answers {
+                    val size = thirdArg<Int>()
+                    writtenFrames += size
+                    queuedFrames += size
+                    if (queuedFrames > bufferCapacityFrames) {
+                        val presented = queuedFrames - bufferCapacityFrames
+                        playedFrames += presented
+                        queuedFrames -= presented
+                    }
+                    size
+                }
+                every { stop() } answers {
+                    stopCalled = true
+                }
+                every { pause() } answers {
+                    pauseCalled = true
+                }
+                every { flush() } answers {
+                    flushCalled = true
+                    discardedFrames += queuedFrames
+                    queuedFrames = 0
+                }
+            }
+
+        fun advancePlayedFrames(frames: Int) {
+            val toPlay = frames.coerceAtMost(queuedFrames)
+            playedFrames += toPlay
+            queuedFrames -= toPlay
+        }
+    }
 
     private fun createSilentPcmFile(
         name: String,
@@ -236,4 +296,241 @@ class VoicePreviewPlayerTest {
 
             player.release()
         }
+
+    @Test
+    fun normalCompletionDrainsBufferedFramesBeforeResettingUi() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val totalSamples = VOICE_SAMPLE_RATE_HZ
+            val bufferedTailFrames = VOICE_SAMPLE_RATE_HZ / 4
+            val pcmFile = createSilentPcmFile("buffered_completion.pcm", durationSeconds = 1)
+            val clip =
+                RecordedVoiceClip(
+                    pcmFile = pcmFile,
+                    sampleRate = VOICE_SAMPLE_RATE_HZ,
+                    durationMs = 1_000L,
+                )
+            val fakeTrack = FakeBufferedTrack(bufferCapacityFrames = bufferedTailFrames)
+            val player =
+                VoicePreviewPlayer(
+                    scope = TestScope(dispatcher),
+                    ioDispatcher = dispatcher,
+                    trackFactory = { fakeTrack.audioTrack },
+                )
+
+            player.togglePlayPause(clip)
+            runCurrent()
+
+            // Final write has returned, but the buffered tail has not finished playing yet.
+            assertEquals(totalSamples, fakeTrack.writtenFrames)
+            assertEquals(totalSamples - bufferedTailFrames, fakeTrack.playedFrames)
+            assertTrue("Normal completion must call stop() to drain queued frames", fakeTrack.stopCalled)
+            assertFalse("Normal completion must not call pause()", fakeTrack.pauseCalled)
+            assertFalse("Normal completion must not call flush()", fakeTrack.flushCalled)
+            assertEquals(0, fakeTrack.discardedFrames)
+            assertTrue(
+                "UI must stay playing while buffered tail frames are still draining",
+                player.state.value.isPlaying,
+            )
+
+            // Half of the buffered tail plays; playback must still be active.
+            fakeTrack.advancePlayedFrames(bufferedTailFrames / 2)
+            advanceTimeBy(16L)
+            runCurrent()
+            assertTrue(player.state.value.isPlaying)
+            assertEquals(0, fakeTrack.discardedFrames)
+
+            // Remaining buffered tail finishes playing; UI now resets cleanly without flushing.
+            fakeTrack.advancePlayedFrames(bufferedTailFrames)
+            advanceTimeBy(16L)
+            runCurrent()
+            assertEquals(totalSamples, fakeTrack.playedFrames)
+            assertEquals(0, fakeTrack.discardedFrames)
+            assertFalse(fakeTrack.pauseCalled)
+            assertFalse(fakeTrack.flushCalled)
+            assertFalse(player.state.value.isPlaying)
+            assertEquals(0f, player.state.value.progress, 0.001f)
+            assertEquals(0L, player.state.value.positionMs)
+            assertEquals(1_000L, player.state.value.durationMs)
+
+            player.release()
+        }
+
+    @Test
+    fun explicitCancelDuringBufferedDrainStopsPromptlyAndDiscardsQueuedFrames() =
+        runTest {
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val bufferedTailFrames = VOICE_SAMPLE_RATE_HZ / 4
+            val pcmFile = createSilentPcmFile("buffered_cancel.pcm", durationSeconds = 1)
+            val clip =
+                RecordedVoiceClip(
+                    pcmFile = pcmFile,
+                    sampleRate = VOICE_SAMPLE_RATE_HZ,
+                    durationMs = 1_000L,
+                )
+
+            // 1. Explicit pause() during drain stops immediately and flushes queued tail.
+            val pauseTrack = FakeBufferedTrack(bufferCapacityFrames = bufferedTailFrames)
+            val pausePlayer =
+                VoicePreviewPlayer(
+                    scope = TestScope(dispatcher),
+                    ioDispatcher = dispatcher,
+                    trackFactory = { pauseTrack.audioTrack },
+                )
+            pausePlayer.togglePlayPause(clip)
+            runCurrent()
+            assertTrue(pausePlayer.state.value.isPlaying)
+            assertTrue(pauseTrack.playedFrames < pauseTrack.writtenFrames)
+
+            pausePlayer.pause()
+            assertFalse("Explicit pause must immediately clear isPlaying", pausePlayer.state.value.isPlaying)
+            assertTrue("Explicit pause must call pause()", pauseTrack.pauseCalled)
+            assertTrue("Explicit pause must call flush()", pauseTrack.flushCalled)
+            assertEquals(bufferedTailFrames, pauseTrack.discardedFrames)
+            advanceUntilIdle()
+            assertFalse(pausePlayer.state.value.isPlaying)
+            pausePlayer.release()
+
+            // 2. Explicit stop() during drain stops immediately and flushes queued tail.
+            val stopTrack = FakeBufferedTrack(bufferCapacityFrames = bufferedTailFrames)
+            val stopPlayer =
+                VoicePreviewPlayer(
+                    scope = TestScope(dispatcher),
+                    ioDispatcher = dispatcher,
+                    trackFactory = { stopTrack.audioTrack },
+                )
+            stopPlayer.togglePlayPause(clip)
+            runCurrent()
+            assertTrue(stopPlayer.state.value.isPlaying)
+            assertTrue(stopTrack.playedFrames < stopTrack.writtenFrames)
+
+            stopPlayer.stop()
+            assertEquals(VoicePreviewPlaybackState(), stopPlayer.state.value)
+            assertTrue("Explicit stop must call pause()", stopTrack.pauseCalled)
+            assertTrue("Explicit stop must call flush()", stopTrack.flushCalled)
+            assertEquals(bufferedTailFrames, stopTrack.discardedFrames)
+            advanceUntilIdle()
+            assertEquals(VoicePreviewPlaybackState(), stopPlayer.state.value)
+            assertTrue("Retained PCM file must stay on disk after stop()", pcmFile.exists())
+        }
+
+    @Test
+    fun cancelledWriteCannotAdvancePositionOfLaterSeek() {
+        val executor = Executors.newFixedThreadPool(2)
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + ioDispatcher)
+        try {
+            val pcmFile = createSilentPcmFile("cancelled_write_seek.pcm", durationSeconds = 2)
+            val totalSamples = 2 * VOICE_SAMPLE_RATE_HZ
+            val clip = RecordedVoiceClip(pcmFile = pcmFile, sampleRate = VOICE_SAMPLE_RATE_HZ, durationMs = 2_000L)
+            val firstWriteEntered = CountDownLatch(1)
+            val allowFirstWriteReturn = CountDownLatch(1)
+            val firstWriteExited = CountDownLatch(1)
+            val shouldBlockWrite = AtomicBoolean(true)
+            val postSeekOffsets = mutableListOf<Int>()
+            val postSeekWriteStarted = CountDownLatch(1)
+            val played = AtomicInteger(0)
+
+            val player =
+                VoicePreviewPlayer(
+                    scope = scope,
+                    ioDispatcher = ioDispatcher,
+                    trackFactory = {
+                        mockk<AudioTrack>(relaxed = true) {
+                            every { playbackHeadPosition } answers { played.get() }
+                            every { write(any<ShortArray>(), any(), any(), any()) } answers {
+                                val offset = secondArg<Int>()
+                                val size = thirdArg<Int>()
+                                if (shouldBlockWrite.compareAndSet(true, false)) {
+                                    firstWriteEntered.countDown()
+                                    allowFirstWriteReturn.await(5, TimeUnit.SECONDS)
+                                    firstWriteExited.countDown()
+                                } else {
+                                    postSeekOffsets.add(offset)
+                                    postSeekWriteStarted.countDown()
+                                    played.addAndGet(size)
+                                }
+                                size
+                            }
+                        }
+                    },
+                )
+
+            player.togglePlayPause(clip)
+            assertTrue("First write must start", firstWriteEntered.await(5, TimeUnit.SECONDS))
+            player.pause()
+            player.seekTo(clip, 0.5f)
+            allowFirstWriteReturn.countDown()
+            assertTrue("Cancelled write must finish returning", firstWriteExited.await(5, TimeUnit.SECONDS))
+            Thread.sleep(50)
+
+            assertFalse(player.state.value.isPlaying)
+            assertEquals(0.5f, player.state.value.progress, 0.001f)
+            assertEquals(1_000L, player.state.value.positionMs)
+
+            player.togglePlayPause(clip)
+            assertTrue("Post-seek write must start", postSeekWriteStarted.await(5, TimeUnit.SECONDS))
+            assertEquals(seekSampleOffset(0.5f, totalSamples), postSeekOffsets.first())
+            player.release()
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun cancelledWriteCannotAdvancePositionOfLaterRetry() {
+        val executor = Executors.newFixedThreadPool(2)
+        val ioDispatcher = executor.asCoroutineDispatcher()
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + ioDispatcher)
+        try {
+            val pcmFile = createSilentPcmFile("cancelled_write_retry.pcm", durationSeconds = 2)
+            val totalSamples = 2 * VOICE_SAMPLE_RATE_HZ
+            val clip = RecordedVoiceClip(pcmFile = pcmFile, sampleRate = VOICE_SAMPLE_RATE_HZ, durationMs = 2_000L)
+            val blockedWriteEntered = CountDownLatch(1)
+            val allowBlockedWriteReturn = CountDownLatch(1)
+            val blockedWriteExited = CountDownLatch(1)
+            val retryCompleted = CountDownLatch(1)
+            val retryTrackOffsets = mutableListOf<Int>()
+            val trackCounter = AtomicInteger(0)
+
+            val player =
+                VoicePreviewPlayer(
+                    scope = scope,
+                    ioDispatcher = ioDispatcher,
+                    trackFactory = {
+                        val currentTrack = trackCounter.incrementAndGet()
+                        val played = AtomicInteger(0)
+                        mockk<AudioTrack>(relaxed = true) {
+                            every { playbackHeadPosition } answers { played.get() }
+                            every { write(any<ShortArray>(), any(), any(), any()) } answers {
+                                val offset = secondArg<Int>()
+                                val size = thirdArg<Int>()
+                                if (currentTrack == 1) {
+                                    blockedWriteEntered.countDown()
+                                    allowBlockedWriteReturn.await(5, TimeUnit.SECONDS)
+                                    blockedWriteExited.countDown()
+                                } else {
+                                    retryTrackOffsets.add(offset)
+                                    played.addAndGet(size)
+                                    if (offset + size >= totalSamples) retryCompleted.countDown()
+                                }
+                                size
+                            }
+                        }
+                    },
+                )
+
+            player.togglePlayPause(clip)
+            assertTrue("Initial write must block", blockedWriteEntered.await(5, TimeUnit.SECONDS))
+            player.stop()
+            player.togglePlayPause(clip)
+            allowBlockedWriteReturn.countDown()
+            assertTrue("Cancelled write must exit", blockedWriteExited.await(5, TimeUnit.SECONDS))
+            assertTrue("Retry playback must complete", retryCompleted.await(5, TimeUnit.SECONDS))
+            assertEquals(0, retryTrackOffsets.first())
+            player.release()
+        } finally {
+            executor.shutdownNow()
+        }
+    }
 }
