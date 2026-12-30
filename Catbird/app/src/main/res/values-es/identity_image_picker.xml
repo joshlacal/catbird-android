@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_image_picker_avatar_title">Foto de perfil</string>
+    <string name="identity_image_picker_banner_title">Banner de perfil</string>
+    <string name="identity_image_picker_list_avatar_title">Avatar de la lista</string>
+    <string name="identity_image_picker_take_photo">Tomar foto</string>
+    <string name="identity_image_picker_choose_from_library">Elegir de la biblioteca</string>
+    <string name="identity_image_picker_remove">Quitar</string>
+    <string name="identity_image_picker_crop_avatar_title">Recortar foto</string>
+    <string name="identity_image_picker_crop_banner_title">Recortar banner</string>
+    <string name="identity_image_picker_camera_permission_denied">Se necesita permiso de cámara para tomar una foto. Aún puedes elegir una foto de tu biblioteca.</string>
+    <string name="identity_image_picker_camera_unavailable">No hay ninguna aplicación de cámara disponible en este dispositivo.</string>
+    <string name="identity_image_picker_crop_failed">No se pudo recortar esa foto. Inténtalo de nuevo.</string>
+</resources>

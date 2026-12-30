@@ -1,9 +1,6 @@
 package blue.catbird.feature.profile
 
 import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,11 +63,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.theme.expressiveTopAppBarTitleStyle
+import blue.catbird.ui.components.IdentityImagePreset
 import blue.catbird.ui.components.MediaOverlayIconBadge
 import blue.catbird.ui.components.MediaOverlayIconButton
+import blue.catbird.ui.components.rememberIdentityImagePicker
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.insets.nestedScaffoldImePadding
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -79,25 +80,29 @@ fun EditProfileScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     var showDiscardDialog by remember { mutableStateOf(false) }
 
-    val avatarLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.PickVisualMedia(),
-        ) { uri ->
-            if (uri != null) {
-                viewModel.onAvatarSelected(uri)
-            }
-        }
-
-    val bannerLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.PickVisualMedia(),
-        ) { uri ->
-            if (uri != null) {
-                viewModel.onBannerSelected(uri)
-            }
-        }
+    val identityImagePicker =
+        rememberIdentityImagePicker(
+            onImageCropped = { preset, uri ->
+                when (preset) {
+                    IdentityImagePreset.USER_AVATAR -> viewModel.onAvatarSelected(uri)
+                    IdentityImagePreset.PROFILE_BANNER -> viewModel.onBannerSelected(uri)
+                    IdentityImagePreset.LIST_AVATAR -> Unit
+                }
+            },
+            onImageRemoved = { preset ->
+                when (preset) {
+                    IdentityImagePreset.USER_AVATAR -> viewModel.clearAvatar()
+                    IdentityImagePreset.PROFILE_BANNER -> viewModel.clearBanner()
+                    IdentityImagePreset.LIST_AVATAR -> Unit
+                }
+            },
+            onError = { message ->
+                scope.launch { snackbarHostState.showSnackbar(message) }
+            },
+        )
 
     LaunchedEffect(state.error) {
         state.error?.let { msg ->
@@ -216,18 +221,19 @@ fun EditProfileScreen(
                             .height(220.dp), // extra height to account for avatar overlap
                 ) {
                     // Banner area
+                    val bannerModel = if (state.bannerCleared) null else (state.bannerUri ?: state.bannerUrl)
                     Box(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .height(180.dp)
                                 .clickable {
-                                    bannerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    identityImagePicker.open(
+                                        preset = IdentityImagePreset.PROFILE_BANNER,
+                                        hasExistingImage = bannerModel != null,
                                     )
                                 },
                     ) {
-                        val bannerModel = if (state.bannerCleared) null else (state.bannerUri ?: state.bannerUrl)
                         if (bannerModel != null) {
                             AsyncImage(
                                 model = bannerModel,
@@ -276,6 +282,7 @@ fun EditProfileScreen(
                     }
 
                     // Avatar overlapping banner bottom
+                    val avatarModel = if (state.avatarCleared) null else (state.avatarUri ?: state.avatarUrl)
                     Box(
                         modifier =
                             Modifier
@@ -291,12 +298,12 @@ fun EditProfileScreen(
                                     .background(MaterialTheme.colorScheme.surface)
                                     .border(3.dp, MaterialTheme.colorScheme.surface, CircleShape)
                                     .clickable {
-                                        avatarLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        identityImagePicker.open(
+                                            preset = IdentityImagePreset.USER_AVATAR,
+                                            hasExistingImage = avatarModel != null,
                                         )
                                     },
                         ) {
-                            val avatarModel = if (state.avatarCleared) null else (state.avatarUri ?: state.avatarUrl)
                             if (avatarModel != null) {
                                 AsyncImage(
                                     model = avatarModel,
@@ -331,7 +338,6 @@ fun EditProfileScreen(
                         }
 
                         // Clear avatar button
-                        val avatarModel = if (state.avatarCleared) null else (state.avatarUri ?: state.avatarUrl)
                         if (avatarModel != null) {
                             MediaOverlayIconButton(
                                 onClick = { viewModel.clearAvatar() },

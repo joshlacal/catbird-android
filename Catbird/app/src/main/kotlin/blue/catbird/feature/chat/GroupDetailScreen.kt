@@ -1,12 +1,8 @@
 package blue.catbird.feature.chat
 
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,53 +67,14 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.Member
+import blue.catbird.ui.components.AspectCropContract
+import blue.catbird.ui.components.AspectCropInput
+import blue.catbird.ui.components.AspectCropResult
+import blue.catbird.ui.components.AspectCropThemeColors
 import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdTopAppBar
-import com.yalantis.ucrop.UCrop
-import java.io.File
-import java.util.UUID
-
-data class SquareCropInput(
-    val sourceUri: Uri,
-    val destinationUri: Uri,
-)
-
-class SquareCropContract : ActivityResultContract<SquareCropInput, Uri?>() {
-    override fun createIntent(
-        context: Context,
-        input: SquareCropInput,
-    ): Intent {
-        val options =
-            UCrop.Options().apply {
-                setCompressionFormat(android.graphics.Bitmap.CompressFormat.JPEG)
-                setCompressionQuality(90)
-                setCircleDimmedLayer(true)
-                setShowCropGrid(false)
-                setHideBottomControls(false)
-            }
-        return UCrop
-            .of(input.sourceUri, input.destinationUri)
-            .withAspectRatio(1f, 1f)
-            .withMaxResultSize(1000, 1000)
-            .withOptions(options)
-            .getIntent(context)
-    }
-
-    override fun parseResult(
-        resultCode: Int,
-        intent: Intent?,
-    ): Uri? {
-        if (resultCode == Activity.RESULT_OK && intent != null) {
-            return UCrop.getOutput(intent)
-        }
-        return null
-    }
-}
-
-fun createSquareCropDestinationUri(context: Context): Uri {
-    val file = File(context.cacheDir, "avatar_crop_${UUID.randomUUID()}.jpg")
-    return Uri.fromFile(file)
-}
+import blue.catbird.ui.components.IdentityImagePreset
+import blue.catbird.ui.components.PendingIdentityCrop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -139,13 +97,21 @@ fun GroupDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var blockTargetDid by remember { mutableStateOf<String?>(null) }
     val isMuted = isMutedNow(uiState.mutedUntil)
+    val colorScheme = MaterialTheme.colorScheme
+    val cropThemeColors = remember(colorScheme) { AspectCropThemeColors.fromColorScheme(colorScheme) }
+    val cropAvatarToolbarTitle = stringResource(IdentityImagePreset.USER_AVATAR.cropTitleRes)
+    var pendingCrop by rememberSaveable(stateSaver = PendingIdentityCrop.Saver) {
+        mutableStateOf(null)
+    }
 
     val cropLauncher =
         rememberLauncherForActivityResult(
-            contract = SquareCropContract(),
-        ) { croppedUri ->
-            if (croppedUri != null) {
-                viewModel.updateGroupAvatar(croppedUri)
+            contract = AspectCropContract(),
+        ) { result ->
+            val crop = pendingCrop
+            pendingCrop = null
+            if (crop != null && crop.accepts(context, result)) {
+                viewModel.updateGroupAvatar((result as AspectCropResult.Success).uri)
             }
         }
 
@@ -154,8 +120,17 @@ fun GroupDetailScreen(
             contract = ActivityResultContracts.PickVisualMedia(),
         ) { sourceUri ->
             if (sourceUri != null) {
-                val destUri = createSquareCropDestinationUri(context)
-                cropLauncher.launch(SquareCropInput(sourceUri, destUri))
+                val crop = PendingIdentityCrop(preset = IdentityImagePreset.USER_AVATAR)
+                pendingCrop = crop
+                cropLauncher.launch(
+                    AspectCropInput(
+                        sourceUri = sourceUri,
+                        destinationUri = Uri.fromFile(crop.destinationFile(context)),
+                        preset = IdentityImagePreset.USER_AVATAR,
+                        themeColors = cropThemeColors,
+                        toolbarTitle = cropAvatarToolbarTitle,
+                    ),
+                )
             }
         }
 

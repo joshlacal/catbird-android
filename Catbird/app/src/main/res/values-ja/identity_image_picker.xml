@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="identity_image_picker_avatar_title">プロフィール写真</string>
+    <string name="identity_image_picker_banner_title">プロフィールバナー</string>
+    <string name="identity_image_picker_list_avatar_title">リストのアバター</string>
+    <string name="identity_image_picker_take_photo">写真を撮る</string>
+    <string name="identity_image_picker_choose_from_library">ライブラリから選択</string>
+    <string name="identity_image_picker_remove">削除</string>
+    <string name="identity_image_picker_crop_avatar_title">写真を切り抜く</string>
+    <string name="identity_image_picker_crop_banner_title">バナーを切り抜く</string>
+    <string name="identity_image_picker_camera_permission_denied">写真を撮るにはカメラの権限が必要です。ライブラリから写真を選択することもできます。</string>
+    <string name="identity_image_picker_camera_unavailable">このデバイスで利用できるカメラアプリがありません。</string>
+    <string name="identity_image_picker_crop_failed">写真を切り抜けませんでした。もう一度お試しください。</string>
+</resources>

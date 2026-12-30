@@ -10,6 +10,7 @@ import blue.catbird.data.repository.badgeState
 import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.petrel.core.types.Blob
 import blue.catbird.services.media.ImageCompressor
+import blue.catbird.ui.components.deleteManagedIdentityImageCacheFile
 import blue.catbird.util.Graphemes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -148,19 +149,33 @@ class EditProfileViewModel
         }
 
         fun onAvatarSelected(uri: Uri) {
+            val previous = _uiState.value.avatarUri
+            if (previous != uri) {
+                deleteManagedIdentityImageCacheFile(context, previous)
+            }
             _uiState.update { it.copy(avatarUri = uri, avatarCleared = false) }
         }
 
         fun onBannerSelected(uri: Uri) {
+            val previous = _uiState.value.bannerUri
+            if (previous != uri) {
+                deleteManagedIdentityImageCacheFile(context, previous)
+            }
             _uiState.update { it.copy(bannerUri = uri, bannerCleared = false) }
         }
 
         fun clearAvatar() {
+            deleteManagedIdentityImageCacheFile(context, _uiState.value.avatarUri)
             _uiState.update { it.copy(avatarUri = null, avatarCleared = true) }
         }
 
         fun clearBanner() {
+            deleteManagedIdentityImageCacheFile(context, _uiState.value.bannerUri)
             _uiState.update { it.copy(bannerUri = null, bannerCleared = true) }
+        }
+
+        override fun onCleared() {
+            cleanupPendingMediaFiles(context, _uiState.value)
         }
 
         fun clearError() {
@@ -216,6 +231,7 @@ class EditProfileViewModel
 
                     val updatedRecord = JsonObject(mutable)
                     profileRepository.updateProfileRecord(updatedRecord, swapRecord = existingCid).getOrThrow()
+                    cleanupPendingMediaFiles(context, currentState)
 
                     // Poll profile up to 5 times (1s apart) to verify commit
                     repeat(5) {
@@ -269,3 +285,11 @@ class EditProfileViewModel
                 null
             }
     }
+
+private fun cleanupPendingMediaFiles(
+    context: Context,
+    state: EditProfileUiState,
+) {
+    deleteManagedIdentityImageCacheFile(context, state.avatarUri)
+    deleteManagedIdentityImageCacheFile(context, state.bannerUri)
+}
