@@ -15,6 +15,7 @@
     <string name="chat_block_sender_2">送信者をブロックしますか？</string>
     <string name="chat_they_will_not_be_able_to">相手はあなたにメッセージを送信できなくなり、共有しているすべての会話から退出します。</string>
     <string name="chat_copy_text">テキストをコピー</string>
+    <string name="chat_translate">翻訳</string>
     <string name="chat_conversation_paused_reset_to_continue">会話は一時停止中です。続行するにはリセットしてください。</string>
     <string name="chat_message">メッセージ</string>
     <string name="chat_this_conversation_is_paused">この会話は一時停止中です</string>

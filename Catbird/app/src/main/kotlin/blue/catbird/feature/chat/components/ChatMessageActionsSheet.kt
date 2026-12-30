@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,6 +63,7 @@ fun ChatMessageActionsSheet(
     onReply: () -> Unit,
     onDeleteForSelf: (() -> Unit)? = null,
     onReport: (() -> Unit)? = null,
+    onTranslate: ((String) -> Unit)? = null,
     emojiPickerContent: @Composable (onEmojiSelected: (String) -> Unit) -> Unit = { onEmojiSelected ->
         ChatEmojiPicker(onEmojiSelected = onEmojiSelected)
     },
@@ -136,6 +138,13 @@ fun ChatMessageActionsSheet(
                                 onDismiss()
                             }
                         },
+                        onTranslate =
+                            onTranslate?.let { callback ->
+                                { text ->
+                                    callback(text)
+                                    onDismiss()
+                                }
+                            },
                     )
                 }
 
@@ -208,6 +217,7 @@ private fun NormalActionsCard(
     textToCopy: String?,
     onReply: () -> Unit,
     onCopy: (String) -> Unit,
+    onTranslate: ((String) -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -236,6 +246,18 @@ private fun NormalActionsCard(
                     title = stringResource(R.string.chat_copy_text),
                     onClick = { onCopy(textToCopy) },
                 )
+                if (onTranslate != null) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 64.dp, end = 16.dp),
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
+                    ChatActionRow(
+                        icon = Icons.Outlined.Translate,
+                        title = stringResource(R.string.chat_translate),
+                        onClick = { onTranslate(textToCopy) },
+                    )
+                }
             }
         }
     }

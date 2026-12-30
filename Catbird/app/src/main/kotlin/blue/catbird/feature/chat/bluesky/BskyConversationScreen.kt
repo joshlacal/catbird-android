@@ -99,17 +99,22 @@ import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.rememberMessageHighlightState
 import blue.catbird.feature.moderation.report.ReportWizardSheet
 import blue.catbird.feature.moderation.report.ReportWizardViewModel
+import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.MentionSuggestion
 import blue.catbird.ui.components.MentionSuggestionsState
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -465,6 +470,15 @@ fun BskyConversationScreen(
                                 }
 
                             val uriHandler = LocalUriHandler.current
+                            val translatableText = message.text.takeIf { !message.isDeleted && it.isNotBlank() }
+                            val translationFlow =
+                                remember(viewModel, message.id, translatableText) {
+                                    if (translatableText != null) {
+                                        viewModel.observeMessageTranslation(message.id)
+                                    } else {
+                                        flowOf(TranslationService.TranslationState.Idle)
+                                    }
+                                }
                             MessageBubble(
                                 message = message,
                                 myDid = viewModel.session.myDid,
@@ -473,6 +487,11 @@ fun BskyConversationScreen(
                                 senderName = senderName,
                                 isHighlighted = highlightState.highlightedMessageId == message.id,
                                 repliedToSenderName = parentSenderName,
+                                translationFlow = translationFlow,
+                                onHideTranslation = { viewModel.clearMessageTranslation(message.id) },
+                                onRetryTranslation = {
+                                    translatableText?.let { text -> viewModel.translateMessage(message.id, text) }
+                                },
                                 onLongPress = { selectedMessageForActionsId = message.id },
                                 onRetrySend = { messageId -> viewModel.retryMessage(messageId) },
                                 onToggleReaction = { emoji -> viewModel.toggleReaction(message.id, emoji) },
@@ -530,6 +549,7 @@ fun BskyConversationScreen(
                     } else {
                         null
                     },
+                onTranslate = if (!msg.isDeleted) ({ text -> viewModel.translateMessage(msg.id, text) }) else null,
             )
         }
 
@@ -903,6 +923,9 @@ private fun MessageBubble(
     senderName: String,
     isHighlighted: Boolean,
     repliedToSenderName: String?,
+    translationFlow: Flow<TranslationService.TranslationState> = emptyFlow(),
+    onHideTranslation: () -> Unit = {},
+    onRetryTranslation: () -> Unit = {},
     onLongPress: () -> Unit,
     onRetrySend: ((String) -> Unit)? = null,
     onToggleReaction: (String) -> Unit,
@@ -940,6 +963,9 @@ private fun MessageBubble(
             surfaceColor = MaterialTheme.colorScheme.onSurface,
         )
     val repliedTo = message.repliedTo
+    val translationState by translationFlow.collectAsStateWithLifecycle(
+        initialValue = TranslationService.TranslationState.Idle,
+    )
 
     ChatMessageBubbleShell(
         isOwn = isOwn,
@@ -958,6 +984,19 @@ private fun MessageBubble(
         timestampMs = message.sentAt.time,
         onRetrySend = onRetrySend?.let { retry -> { retry(message.id) } },
         onLongClick = onLongPress,
+        translation =
+            if (translationState !is TranslationService.TranslationState.Idle) {
+                {
+                    InlinePostTranslation(
+                        state = translationState,
+                        onHide = onHideTranslation,
+                        onRetry = onRetryTranslation,
+                        modifier = Modifier.widthIn(max = maxWidth),
+                    )
+                }
+            } else {
+                null
+            },
         reactions = {
             ReactionChipsRow(
                 message = message,

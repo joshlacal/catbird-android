@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -138,17 +139,22 @@ import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.unsupportedAttachmentLabel
+import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.SentBubble
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
+import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.MentionSuggestionsState
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -672,6 +678,20 @@ fun ConversationDetailScreen(
                                             }
                                     }
                                 }
+                            val translatableText =
+                                if (!message.isSystem && !message.isPlaintextUnavailable) {
+                                    mlsCopyableText(message.parsedMessage)
+                                } else {
+                                    null
+                                }
+                            val translationFlow =
+                                remember(viewModel, message.id, translatableText) {
+                                    if (translatableText != null) {
+                                        viewModel.observeMessageTranslation(message.id)
+                                    } else {
+                                        flowOf(TranslationService.TranslationState.Idle)
+                                    }
+                                }
                             MessageBubble(
                                 message = message,
                                 maxWidth = maxBubbleWidth,
@@ -684,6 +704,11 @@ fun ConversationDetailScreen(
                                 hasReplyRef = replyParentId != null,
                                 replyParentName = replyParentName,
                                 replyParentPreview = replyParentPreview,
+                                translationFlow = translationFlow,
+                                onHideTranslation = { viewModel.clearMessageTranslation(message.id) },
+                                onRetryTranslation = {
+                                    translatableText?.let { text -> viewModel.translateMessage(message.id, text) }
+                                },
                                 onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
                                 onToggleReaction = { emoji ->
                                     viewModel.toggleReaction(message.id, emoji)
@@ -814,6 +839,12 @@ fun ConversationDetailScreen(
                 onReply = { viewModel.setReplyTarget(msg.id) },
                 onDeleteForSelf = null,
                 onReport = null,
+                onTranslate =
+                    if (!msg.isSystem && !msg.isPlaintextUnavailable) {
+                        { text -> viewModel.translateMessage(msg.id, text) }
+                    } else {
+                        null
+                    },
             )
         }
 
@@ -862,6 +893,9 @@ private fun MessageBubble(
     hasReplyRef: Boolean,
     replyParentName: String?,
     replyParentPreview: String?,
+    translationFlow: Flow<TranslationService.TranslationState> = emptyFlow(),
+    onHideTranslation: () -> Unit = {},
+    onRetryTranslation: () -> Unit = {},
     onRetrySend: (String) -> Unit = {},
     onToggleReaction: (String) -> Unit,
     onShowReactionsDetail: () -> Unit = {},
@@ -897,6 +931,9 @@ private fun MessageBubble(
         remember(reactions, ownDid) {
             groupReactionsByEmoji(reactions, ownDid)
         }
+    val translationState by translationFlow.collectAsStateWithLifecycle(
+        initialValue = TranslationService.TranslationState.Idle,
+    )
 
     ChatMessageBubbleShell(
         isOwn = isOwn,
@@ -916,6 +953,19 @@ private fun MessageBubble(
         timestampMs = message.timestamp,
         onRetrySend = { onRetrySend(message.id) },
         onLongClick = onLongPress,
+        translation =
+            if (translationState !is TranslationService.TranslationState.Idle) {
+                {
+                    InlinePostTranslation(
+                        state = translationState,
+                        onHide = onHideTranslation,
+                        onRetry = onRetryTranslation,
+                        modifier = Modifier.widthIn(max = maxWidth),
+                    )
+                }
+            } else {
+                null
+            },
         reactions =
             if (grouped.isNotEmpty()) {
                 {
