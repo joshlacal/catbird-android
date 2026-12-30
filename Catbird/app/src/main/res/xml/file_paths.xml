@@ -6,4 +6,7 @@
     <cache-path
         name="shared_media"
         path="shared_media/" />
+    <cache-path
+        name="shares"
+        path="shares/" />
 </paths>

@@ -4,16 +4,19 @@ import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
 import com.yalantis.ucrop.UCrop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -157,20 +160,61 @@ class IdentityImagePickerTest {
     }
 
     @Test
-    fun `PendingIdentityCapture creates FileProvider content URI under camera_captures`() {
-        val capture = PendingIdentityCapture(preset = IdentityImagePreset.USER_AVATAR)
-        val uri = capture.contentUri(context)
+    fun `FileProvider resolves camera_captures, shared_media, and starter pack QR shares only`() {
+        val authority = "${context.packageName}.fileprovider"
+        val providerInfo =
+            context.packageManager.resolveContentProvider(authority, PackageManager.GET_META_DATA)
+        assertNotNull("Expected FileProvider to be registered for $authority", providerInfo)
+        assertFalse("FileProvider must remain non-exported", providerInfo!!.exported)
+        assertTrue("FileProvider must grant URI permissions", providerInfo.grantUriPermissions)
 
-        assertEquals("content", uri.scheme)
-        assertEquals("${context.packageName}.fileprovider", uri.authority)
-        assertTrue(
-            "Expected URI path to include camera_captures, got ${uri.path}",
-            uri.path?.contains("camera_captures") == true,
-        )
-        assertTrue(
-            "Expected URI path to include capture token, got ${uri.path}",
-            uri.path?.contains(capture.token.toString()) == true,
-        )
+        val capture = PendingIdentityCapture(preset = IdentityImagePreset.USER_AVATAR)
+        val captureFile = capture.file(context).apply { createNewFile() }
+        val starterPackQrFile =
+            File(File(context.cacheDir, "shares").apply { mkdirs() }, "starter_pack_qr.png").apply {
+                createNewFile()
+            }
+        val sharedMediaFile =
+            File(File(context.cacheDir, "shared_media").apply { mkdirs() }, "share_test.jpg").apply {
+                createNewFile()
+            }
+        val unconfiguredFile =
+            File(File(context.cacheDir, "media_share").apply { mkdirs() }, "disallowed.jpg").apply {
+                createNewFile()
+            }
+
+        try {
+            val captureUri = capture.contentUri(context)
+            assertEquals("content", captureUri.scheme)
+            assertEquals(authority, captureUri.authority)
+            assertTrue(
+                "Expected URI path to start with /camera_captures/, got ${captureUri.path}",
+                captureUri.path?.startsWith("/camera_captures/") == true,
+            )
+            assertTrue(
+                "Expected URI path to include capture token, got ${captureUri.path}",
+                captureUri.path?.contains(capture.token.toString()) == true,
+            )
+
+            val starterPackQrUri = FileProvider.getUriForFile(context, authority, starterPackQrFile)
+            assertEquals("content", starterPackQrUri.scheme)
+            assertEquals(authority, starterPackQrUri.authority)
+            assertEquals("/shares/starter_pack_qr.png", starterPackQrUri.path)
+
+            val sharedMediaUri = FileProvider.getUriForFile(context, authority, sharedMediaFile)
+            assertEquals("content", sharedMediaUri.scheme)
+            assertEquals(authority, sharedMediaUri.authority)
+            assertEquals("/shared_media/share_test.jpg", sharedMediaUri.path)
+
+            assertThrows(IllegalArgumentException::class.java) {
+                FileProvider.getUriForFile(context, authority, unconfiguredFile)
+            }
+        } finally {
+            captureFile.delete()
+            starterPackQrFile.delete()
+            sharedMediaFile.delete()
+            unconfiguredFile.delete()
+        }
     }
 
     @Test
