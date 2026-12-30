@@ -247,6 +247,7 @@ class AccountSwitcherViewModel internal constructor(
 fun AccountSwitcherSheet(
     onDismiss: () -> Unit,
     onAddAccount: () -> Unit = {},
+    onAccountSwitched: () -> Unit = {},
     knownDisplayNames: Map<String, String> = emptyMap(),
     viewModel: AccountSwitcherViewModel = hiltViewModel(),
 ) {
@@ -279,13 +280,21 @@ fun AccountSwitcherSheet(
             onSelectAccount = { account ->
                 if (account.did != effectiveUiState.currentDid) {
                     viewModel.switchAccount(account.did) {
+                        onAccountSwitched()
                         onDismiss()
                     }
                 } else {
                     onDismiss()
                 }
             },
-            onRetry = { viewModel.retry(onSwitched = onDismiss) },
+            onRetry = {
+                viewModel.retry(
+                    onSwitched = {
+                        onAccountSwitched()
+                        onDismiss()
+                    },
+                )
+            },
             onAddAccount = {
                 onDismiss()
                 onAddAccount()
