@@ -373,6 +373,8 @@ fun rememberIdentityImagePicker(
     val currentOnImageCropped by rememberUpdatedState(onImageCropped)
     val currentOnImageRemoved by rememberUpdatedState(onImageRemoved)
     val currentOnError by rememberUpdatedState(onError)
+    val cameraPermissionDeniedMessage = stringResource(R.string.identity_image_picker_camera_permission_denied)
+    val currentCameraPermissionDeniedMessage by rememberUpdatedState(cameraPermissionDeniedMessage)
 
     var activeSheetPreset by rememberSaveable(stateSaver = IdentityImagePreset.NullableSaver) {
         mutableStateOf(null)
@@ -421,7 +423,7 @@ fun rememberIdentityImagePicker(
                 if (granted) {
                     launchIdentityCamera(context, preset, takePictureLauncher, { pendingCapture = it }, currentOnError)
                 } else {
-                    currentOnError(context.getString(R.string.identity_image_picker_camera_permission_denied))
+                    currentOnError(currentCameraPermissionDeniedMessage)
                 }
             }
         }

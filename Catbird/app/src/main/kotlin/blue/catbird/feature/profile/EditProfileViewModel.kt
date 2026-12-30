@@ -175,7 +175,6 @@ class EditProfileViewModel
         }
 
         override fun onCleared() {
-            super.onCleared()
             cleanupPendingMediaFiles(context, _uiState.value)
         }
 

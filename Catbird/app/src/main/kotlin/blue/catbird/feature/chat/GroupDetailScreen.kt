@@ -99,6 +99,7 @@ fun GroupDetailScreen(
     val isMuted = isMutedNow(uiState.mutedUntil)
     val colorScheme = MaterialTheme.colorScheme
     val cropThemeColors = remember(colorScheme) { AspectCropThemeColors.fromColorScheme(colorScheme) }
+    val cropAvatarToolbarTitle = stringResource(IdentityImagePreset.USER_AVATAR.cropTitleRes)
     var pendingCrop by rememberSaveable(stateSaver = PendingIdentityCrop.Saver) {
         mutableStateOf(null)
     }
@@ -127,7 +128,7 @@ fun GroupDetailScreen(
                         destinationUri = Uri.fromFile(crop.destinationFile(context)),
                         preset = IdentityImagePreset.USER_AVATAR,
                         themeColors = cropThemeColors,
-                        toolbarTitle = context.getString(IdentityImagePreset.USER_AVATAR.cropTitleRes),
+                        toolbarTitle = cropAvatarToolbarTitle,
                     ),
                 )
             }
