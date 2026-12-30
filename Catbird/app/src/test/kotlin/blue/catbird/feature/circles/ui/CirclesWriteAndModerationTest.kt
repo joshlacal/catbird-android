@@ -234,7 +234,7 @@ class CirclesWriteAndModerationTest {
             coEvery { writer.searchCandidates(ownerDid, "cand", emptySet()) } returns listOf(candA, candB)
             coEvery { writer.checkPeerEligibility(ownerDid, match { it.did == candA.did }, false) } coAnswers {
                 gateA.await()
-                candA.copy(eligibilityStatus = CircleEligibilityStatus.Eligible)
+                candA.copy(eligibilityStatus = CircleEligibilityStatus.Preliminary)
             }
             coEvery { writer.checkPeerEligibility(ownerDid, match { it.did == candB.did }, false) } coAnswers {
                 gateB.await()
@@ -260,7 +260,9 @@ class CirclesWriteAndModerationTest {
             gateA.complete(Unit)
             runCurrent()
             val afterFirst = vm.state.value.candidateResults
-            assertEquals(CircleEligibilityStatus.Eligible, afterFirst[0].eligibilityStatus)
+            assertEquals(CircleEligibilityStatus.Preliminary, afterFirst[0].eligibilityStatus)
+            assertTrue(afterFirst[0].isEncryptedSelectable)
+            assertFalse(afterFirst[0].isEncryptedEligible)
             assertEquals(CircleEligibilityStatus.Checking, afterFirst[1].eligibilityStatus)
 
             gateB.complete(Unit)
@@ -288,7 +290,7 @@ class CirclesWriteAndModerationTest {
                 val idx = cand.did.removePrefix("did:plc:user").toIntOrNull()
                 try {
                     if (idx != null) gates[idx].await()
-                    cand.copy(eligibilityStatus = CircleEligibilityStatus.Eligible)
+                    cand.copy(eligibilityStatus = CircleEligibilityStatus.Preliminary)
                 } finally {
                     active.decrementAndGet()
                 }
@@ -359,9 +361,11 @@ class CirclesWriteAndModerationTest {
             val first = async { repo.checkPeerEligibility(ownerDid, candidate) }
             val second = async { repo.checkPeerEligibility(ownerDid, candidate) }
             val resolved = first.await()
-            assertEquals(CircleEligibilityStatus.Eligible, resolved.eligibilityStatus)
+            assertEquals(CircleEligibilityStatus.Preliminary, resolved.eligibilityStatus)
+            assertTrue(resolved.isEncryptedSelectable)
+            assertFalse(resolved.isEncryptedEligible)
             assertEquals(resolved, second.await())
-            assertTrue(repo.checkPeerEligibility(ownerDid, candidate).isEncryptedEligible)
+            assertTrue(repo.checkPeerEligibility(ownerDid, candidate).isEncryptedSelectable)
 
             coVerify(exactly = 1) { transport.authorPds(peerDid) }
             coVerify(exactly = 1) { transport.mailboxRecord(peerDid, pds, "self") }
@@ -394,7 +398,9 @@ class CirclesWriteAndModerationTest {
             runCurrent()
             val results = vm.state.value.candidateResults
             val candidate = results.single()
-            assertTrue(candidate.isEncryptedEligible)
+            assertEquals(CircleEligibilityStatus.Preliminary, candidate.eligibilityStatus)
+            assertTrue(candidate.isEncryptedSelectable)
+            assertFalse(candidate.isEncryptedEligible)
             verify(exactly = 0) { client.checkCircleKeyRecipient(any()) }
 
             var selectedCalled = false
@@ -404,6 +410,8 @@ class CirclesWriteAndModerationTest {
             val updatedResults = vm.state.value.candidateResults
             val updated = updatedResults.single()
             assertEquals(CircleEligibilityStatus.Ineligible, updated.eligibilityStatus)
+            assertEquals("Encrypted key check: Missing key package", updated.eligibilityNote)
+            assertFalse(updated.isEncryptedSelectable)
             assertFalse(updated.isEncryptedEligible)
 
             repo.checkPeerEligibility(ownerDid, candidate, verifyKeyWrap = true)

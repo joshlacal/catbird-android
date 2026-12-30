@@ -62,7 +62,7 @@ internal fun CandidateMemberRow(
     onToggle: () -> Unit,
 ) {
     val isChecking = requireEncrypted && (candidate.eligibilityStatus == CircleEligibilityStatus.Checking || isVerifying)
-    val enabled = !requireEncrypted || (!isChecking && candidate.isEncryptedEligible)
+    val enabled = !requireEncrypted || (!isChecking && (isSelected || candidate.isEncryptedSelectable))
     Card(
         onClick = { if (enabled) onToggle() },
         enabled = enabled,
@@ -95,7 +95,7 @@ internal fun CandidateMemberRow(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (requireEncrypted) {
-                    CandidateEligibilityLabel(candidate = candidate, isChecking = isChecking)
+                    CandidateEligibilityLabel(candidate = candidate, isVerifying = isVerifying)
                 }
             }
             CandidateTrailingIndicator(isChecking = isChecking, enabled = enabled, isSelected = isSelected)
@@ -106,29 +106,27 @@ internal fun CandidateMemberRow(
 @Composable
 private fun CandidateEligibilityLabel(
     candidate: CircleMemberProfile,
-    isChecking: Boolean,
+    isVerifying: Boolean,
 ) {
     val semantic = LocalCatbirdSemanticColors.current
-    when {
-        isChecking ->
-            Text(
-                stringResource(R.string.misc_checking_encrypted_keys),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        candidate.eligibilityNote != null ->
-            Text(
-                candidate.eligibilityNote,
-                style = MaterialTheme.typography.labelSmall,
-                color = semantic.warning,
-            )
-        else ->
-            Text(
-                stringResource(R.string.misc_encrypted_keys_verified),
-                style = MaterialTheme.typography.labelSmall,
-                color = semantic.encryptionText,
-            )
-    }
+    val (text, color) =
+        when {
+            isVerifying ->
+                stringResource(R.string.misc_verifying_encrypted_keys) to MaterialTheme.colorScheme.onSurfaceVariant
+            candidate.eligibilityStatus == CircleEligibilityStatus.Checking ->
+                stringResource(R.string.misc_checking_encrypted_keys) to MaterialTheme.colorScheme.onSurfaceVariant
+            candidate.isEncryptedEligible ->
+                stringResource(R.string.misc_encrypted_keys_verified) to semantic.encryptionText
+            candidate.isEncryptedSelectable ->
+                stringResource(R.string.misc_select_to_verify_encrypted_keys) to MaterialTheme.colorScheme.onSurfaceVariant
+            else ->
+                (candidate.eligibilityNote ?: stringResource(R.string.misc_encrypted_keys_unavailable)) to semantic.warning
+        }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+    )
 }
 
 @Composable

@@ -460,7 +460,7 @@ private object CircleCandidateSearchOps {
         val writer = vm.writeRepository
         val did = vm.state.value.ownerDid
         if (writer == null || did == null) return
-        val canVerify = candidate.isEncryptedEligible && candidate.did !in vm.state.value.verifyingCandidateDids
+        val canVerify = candidate.isEncryptedSelectable && candidate.did !in vm.state.value.verifyingCandidateDids
         if (!canVerify) return
         vm.verifyJobs.remove(candidate.did)?.cancel()
         vm.mutableState.update { it.copy(verifyingCandidateDids = it.verifyingCandidateDids + candidate.did) }

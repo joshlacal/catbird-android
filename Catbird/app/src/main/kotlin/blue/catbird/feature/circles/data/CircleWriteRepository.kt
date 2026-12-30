@@ -127,10 +127,11 @@ class CircleWriteRepository
                     hasLabyrinthKeys = pdsResult.hasMailbox,
                     eligibilityNote = finalNote,
                     eligibilityStatus =
-                        if (finalNote == null && pdsResult.hasDevice && pdsResult.hasMailbox) {
-                            CircleEligibilityStatus.Eligible
-                        } else {
-                            CircleEligibilityStatus.Ineligible
+                        when {
+                            finalNote != null || !pdsResult.hasDevice || !pdsResult.hasMailbox ->
+                                CircleEligibilityStatus.Ineligible
+                            verifyKeyWrap -> CircleEligibilityStatus.Verified
+                            else -> CircleEligibilityStatus.Preliminary
                         },
                 )
             }
