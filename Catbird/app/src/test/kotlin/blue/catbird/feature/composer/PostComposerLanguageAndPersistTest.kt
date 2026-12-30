@@ -10,6 +10,7 @@ import blue.catbird.data.prefs.model.PreferencesMapper
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.services.posting.PostingService
 import io.mockk.every
 import io.mockk.mockk
@@ -252,5 +253,127 @@ class PostComposerLanguageAndPersistTest {
             runCurrent()
             val afterDebounce = savedStateHandle.get<String>("composerState") ?: ""
             assertTrue(afterDebounce.contains("second debounced draft"))
+        }
+
+    @Test
+    fun `Clear clears existing language suggestion and cancels pending inference`() =
+        runTest(testDispatcher) {
+            var identifyCalls = 0
+            val fakeProvider =
+                object : LanguageIdentifierProvider {
+                    override suspend fun identifyLanguage(text: String): Pair<String, Float>? {
+                        identifyCalls++
+                        return Pair("fr", 0.95f)
+                    }
+                }
+            val vm = createViewModel(fakeProvider)
+            advanceUntilIdle()
+
+            val postId = vm.uiState.value.activePost.id
+            vm.onTextChanged(postId, "bonjour tout le monde", "bonjour tout le monde".length)
+            advanceTimeBy(400)
+            runCurrent()
+            assertEquals(
+                "fr",
+                vm.uiState.value.suggestedLanguage
+                    ?.languageCode,
+            )
+            assertEquals(1, identifyCalls)
+
+            // Queue another debounced inference, then clear the draft before it fires
+            vm.onTextChanged(postId, "bonjour tout le monde encore", "bonjour tout le monde encore".length)
+            advanceTimeBy(100)
+            runCurrent()
+
+            vm.dispatch(ComposerAction.Clear)
+            assertNull(
+                "Clear must immediately clear any existing language suggestion",
+                vm.uiState.value.suggestedLanguage,
+            )
+
+            advanceTimeBy(400)
+            runCurrent()
+            assertEquals("Clear must cancel pending language inference", 1, identifyCalls)
+            assertNull(vm.uiState.value.suggestedLanguage)
+        }
+
+    @Test
+    fun `RestoreFromDraft clears existing language suggestion and cancels pending inference`() =
+        runTest(testDispatcher) {
+            var identifyCalls = 0
+            val fakeProvider =
+                object : LanguageIdentifierProvider {
+                    override suspend fun identifyLanguage(text: String): Pair<String, Float>? {
+                        identifyCalls++
+                        return Pair("fr", 0.95f)
+                    }
+                }
+            val vm = createViewModel(fakeProvider)
+            advanceUntilIdle()
+
+            val postId = vm.uiState.value.activePost.id
+            vm.onTextChanged(postId, "bonjour tout le monde", "bonjour tout le monde".length)
+            advanceTimeBy(400)
+            runCurrent()
+            assertEquals(
+                "fr",
+                vm.uiState.value.suggestedLanguage
+                    ?.languageCode,
+            )
+            assertEquals(1, identifyCalls)
+
+            // Queue another debounced inference, then restore a different draft before it fires
+            vm.onTextChanged(postId, "bonjour tout le monde encore", "bonjour tout le monde encore".length)
+            advanceTimeBy(100)
+            runCurrent()
+
+            vm.dispatch(ComposerAction.RestoreFromDraft(ComposerThreadState()))
+            assertNull(
+                "RestoreFromDraft must immediately clear any existing language suggestion",
+                vm.uiState.value.suggestedLanguage,
+            )
+
+            advanceTimeBy(400)
+            runCurrent()
+            assertEquals("RestoreFromDraft must cancel pending language inference", 1, identifyCalls)
+            assertNull(vm.uiState.value.suggestedLanguage)
+        }
+
+    @Test
+    fun `dismissing during a late inference does not allow delayed result to overwrite dismissal`() =
+        runTest(testDispatcher) {
+            val inferenceStarted = CompletableDeferred<Unit>()
+            val inferenceResult = CompletableDeferred<Pair<String, Float>?>()
+            val fakeProvider =
+                object : LanguageIdentifierProvider {
+                    override suspend fun identifyLanguage(text: String): Pair<String, Float>? {
+                        inferenceStarted.complete(Unit)
+                        return withContext(NonCancellable) {
+                            inferenceResult.await()
+                        }
+                    }
+                }
+            val vm = createViewModel(fakeProvider)
+            advanceUntilIdle()
+
+            val postId = vm.uiState.value.activePost.id
+            val text = "bonjour tout le monde"
+            vm.onTextChanged(postId, text, text.length)
+            advanceTimeBy(400)
+            runCurrent()
+            assertTrue("inference should be in flight", inferenceStarted.isCompleted)
+
+            // User dismisses while inference is in flight without changing text
+            vm.dismissSuggestedLanguage()
+            assertNull(vm.uiState.value.suggestedLanguage)
+
+            // Late inference completes after dismissal
+            inferenceResult.complete(Pair("fr", 0.96f))
+            advanceUntilIdle()
+
+            assertNull(
+                "late inference result must not overwrite dismissal",
+                vm.uiState.value.suggestedLanguage,
+            )
         }
 }

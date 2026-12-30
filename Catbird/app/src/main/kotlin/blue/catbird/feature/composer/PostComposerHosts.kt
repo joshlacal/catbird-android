@@ -20,9 +20,7 @@ internal fun ComposerVideoPlaybackGuard(
     activeVideoPostId: String?,
     onClearActiveVideo: () -> Unit,
 ) {
-    val guard by viewModel.videoGuardState.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.toVideoGuardState(),
-    )
+    val guard by viewModel.videoGuardState.collectAsStateWithLifecycle()
     LaunchedEffect(guard.isPosting, guard.videoPostIds, activeVideoPostId) {
         if (guard.isPosting) {
             onClearActiveVideo()
@@ -37,9 +35,7 @@ internal fun ComposerOpenGalleryEffect(
     viewModel: PostComposerViewModel,
     onLaunchPhotoPicker: () -> Unit,
 ) {
-    val openGallery by viewModel.openGalleryOnStart.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.openGalleryOnStart,
-    )
+    val openGallery by viewModel.openGalleryOnStart.collectAsStateWithLifecycle()
     LaunchedEffect(openGallery) {
         if (openGallery) {
             viewModel.beginPhotoPicker()
@@ -55,9 +51,7 @@ internal fun ComposerBackHandlerHost(
     gestureReturnSpec: AnimationSpec<Float>,
     onShowCancelPrompt: () -> Unit,
 ) {
-    val requiresConfirmation by viewModel.requiresCloseConfirmation.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.requiresCloseConfirmation(),
-    )
+    val requiresConfirmation by viewModel.requiresCloseConfirmation.collectAsStateWithLifecycle()
     PredictiveBackHandler(enabled = requiresConfirmation) { progress ->
         try {
             progress.collect { backEvent ->
@@ -77,9 +71,7 @@ internal fun ComposerTopBarHost(
     onRetrySaveDraft: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val topBar by viewModel.topBarState.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.toTopBarState(),
-    )
+    val topBar by viewModel.topBarState.collectAsStateWithLifecycle()
     ComposerTopBar(
         title = topBar.title,
         postLabel = topBar.postLabel,
@@ -95,9 +87,7 @@ internal fun ComposerTopBarHost(
 
 @Composable
 internal fun ComposerInlinePublishButtonHost(viewModel: PostComposerViewModel) {
-    val topBar by viewModel.topBarState.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.toTopBarState(),
-    )
+    val topBar by viewModel.topBarState.collectAsStateWithLifecycle()
     PublishButton(topBar.postLabel, topBar.canPost, topBar.isPosting, viewModel::publish)
 }
 
@@ -106,9 +96,7 @@ internal fun ComposerMentionStripHost(
     viewModel: PostComposerViewModel,
     isLandscape: Boolean,
 ) {
-    val mention by viewModel.mentionState.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.toMentionState(),
-    )
+    val mention by viewModel.mentionState.collectAsStateWithLifecycle()
     if (mention.suggestions.isNotEmpty() || mention.queryActive) {
         MentionSuggestionsStrip(
             suggestions = mention.suggestions,
@@ -241,9 +229,7 @@ internal fun ComposerFooterHost(
     onOpenLabels: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val footer by viewModel.footerState.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.toFooterState(),
-    )
+    val footer by viewModel.footerState.collectAsStateWithLifecycle()
     ComposerFooter(
         activePost = footer.activePostMeta,
         threadState = footer.threadStateMeta,

@@ -47,9 +47,7 @@ internal fun ComposerContextCardsHost(
     viewModel: PostComposerViewModel,
     onSaveDraftFromError: () -> Unit,
 ) {
-    val banners by viewModel.bannersState.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.toBannersState(),
-    )
+    val banners by viewModel.bannersState.collectAsStateWithLifecycle()
     banners.error?.let { errorMessage ->
         ComposerErrorBannerCard(
             errorMessage = errorMessage,
@@ -321,9 +319,7 @@ internal fun ComposerOverlaysHost(
     showSelfLabelSheet: Boolean,
     onDismissSelfLabelSheet: () -> Unit,
 ) {
-    val overlayTriggers by viewModel.overlayTriggerState.collectAsStateWithLifecycle(
-        initialValue = viewModel.uiState.value.toOverlayTriggerState(),
-    )
+    val overlayTriggers by viewModel.overlayTriggerState.collectAsStateWithLifecycle()
 
     ComposerPrimaryDialogsHost(
         viewModel = viewModel,

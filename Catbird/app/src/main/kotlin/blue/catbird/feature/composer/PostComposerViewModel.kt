@@ -76,6 +76,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -88,6 +89,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -306,29 +308,29 @@ class PostComposerViewModel
             )
         val postIds: StateFlow<List<String>> = _postIds.asStateFlow()
 
-        internal val topBarState: Flow<ComposerTopBarState> =
-            uiState.map { it.toTopBarState() }.distinctUntilChanged()
+        private val _topBarState = MutableStateFlow(_uiState.value.toTopBarState())
+        internal val topBarState: StateFlow<ComposerTopBarState> = _topBarState.asStateFlow()
 
-        internal val bannersState: Flow<ComposerBannersState> =
-            uiState.map { it.toBannersState() }.distinctUntilChanged()
+        private val _bannersState = MutableStateFlow(_uiState.value.toBannersState())
+        internal val bannersState: StateFlow<ComposerBannersState> = _bannersState.asStateFlow()
 
-        internal val mentionState: Flow<ComposerMentionState> =
-            uiState.map { it.toMentionState() }.distinctUntilChanged()
+        private val _mentionState = MutableStateFlow(_uiState.value.toMentionState())
+        internal val mentionState: StateFlow<ComposerMentionState> = _mentionState.asStateFlow()
 
-        internal val footerState: Flow<ComposerFooterState> =
-            uiState.map { it.toFooterState() }.distinctUntilChanged()
+        private val _footerState = MutableStateFlow(_uiState.value.toFooterState())
+        internal val footerState: StateFlow<ComposerFooterState> = _footerState.asStateFlow()
 
-        internal val requiresCloseConfirmation: Flow<Boolean> =
-            uiState.map { it.requiresCloseConfirmation() }.distinctUntilChanged()
+        private val _requiresCloseConfirmation = MutableStateFlow(_uiState.value.requiresCloseConfirmation())
+        internal val requiresCloseConfirmation: StateFlow<Boolean> = _requiresCloseConfirmation.asStateFlow()
 
-        internal val openGalleryOnStart: Flow<Boolean> =
-            uiState.map { it.openGalleryOnStart }.distinctUntilChanged()
+        private val _openGalleryOnStart = MutableStateFlow(_uiState.value.openGalleryOnStart)
+        internal val openGalleryOnStart: StateFlow<Boolean> = _openGalleryOnStart.asStateFlow()
 
-        internal val videoGuardState: Flow<ComposerVideoGuardState> =
-            uiState.map { it.toVideoGuardState() }.distinctUntilChanged()
+        private val _videoGuardState = MutableStateFlow(_uiState.value.toVideoGuardState())
+        internal val videoGuardState: StateFlow<ComposerVideoGuardState> = _videoGuardState.asStateFlow()
 
-        internal val overlayTriggerState: Flow<ComposerOverlayTriggerState> =
-            uiState.map { it.toOverlayTriggerState() }.distinctUntilChanged()
+        private val _overlayTriggerState = MutableStateFlow(_uiState.value.toOverlayTriggerState())
+        internal val overlayTriggerState: StateFlow<ComposerOverlayTriggerState> = _overlayTriggerState.asStateFlow()
 
         fun observePostText(postId: String): Flow<String> =
             uiState
@@ -362,6 +364,14 @@ class PostComposerViewModel
             if (_postIds.value != ids) {
                 _postIds.value = ids
             }
+            _topBarState.value = state.toTopBarState()
+            _bannersState.value = state.toBannersState()
+            _mentionState.value = state.toMentionState()
+            _footerState.value = state.toFooterState()
+            _requiresCloseConfirmation.value = state.requiresCloseConfirmation()
+            _openGalleryOnStart.value = state.openGalleryOnStart
+            _videoGuardState.value = state.toVideoGuardState()
+            _overlayTriggerState.value = state.toOverlayTriggerState()
         }
 
         private var searchJob: Job? = null
@@ -982,25 +992,48 @@ class PostComposerViewModel
         }
 
         override fun onCleared() {
-            languageSuggestionJob?.cancel()
-            languageSuggestionJob = null
+            cancelLanguageSuggestion()
             flushPendingStatePersistence()
-            super.onCleared()
         }
 
-        fun dispatch(action: ComposerAction) {
-            if (action is ComposerAction.Clear || action is ComposerAction.RestoreFromDraft) selections.clear()
+        private fun cancelLanguageSuggestion() {
+            languageSuggestionJob?.cancel()
+            languageSuggestionJob = null
+        }
+
+        private fun prepareAction(action: ComposerAction): Boolean =
             when (action) {
                 is ComposerAction.SetThreadgate,
                 is ComposerAction.SetQuotesDisabled,
-                is ComposerAction.RestoreFromDraft,
-                -> hasEditedInteractionSettings = true
-                is ComposerAction.Clear -> hasEditedInteractionSettings = false
-                else -> Unit
+                -> {
+                    hasEditedInteractionSettings = true
+                    false
+                }
+                is ComposerAction.RestoreFromDraft -> {
+                    selections.clear()
+                    cancelLanguageSuggestion()
+                    hasEditedInteractionSettings = true
+                    true
+                }
+                is ComposerAction.Clear -> {
+                    selections.clear()
+                    cancelLanguageSuggestion()
+                    hasEditedInteractionSettings = false
+                    true
+                }
+                else -> false
             }
+
+        fun dispatch(action: ComposerAction) {
+            val resetsDraft = prepareAction(action)
             val previousState = _uiState.value.threadState
             val next = composerReduce(previousState, action)
-            updateUiState { it.copy(threadState = next) }
+            updateUiState {
+                it.copy(
+                    threadState = next,
+                    suggestedLanguage = if (resetsDraft) null else it.suggestedLanguage,
+                )
+            }
             if (action is ComposerAction.UpdateText) {
                 scheduleDebouncedPersistState()
             } else {
@@ -1378,7 +1411,13 @@ class PostComposerViewModel
                 } else {
                     composerReduce(_uiState.value.threadState, ComposerAction.RestoreFromDraft(restored))
                 }
-            updateUiState { it.copy(threadState = nextThread, pendingCursorSelection = null) }
+            updateUiState {
+                it.copy(
+                    threadState = nextThread,
+                    pendingCursorSelection = null,
+                    suggestedLanguage = null,
+                )
+            }
             persistState(nextThread)
             // Restored videos come back Idle with no job; without this Post waits forever.
             reconcileVideoUploads()
@@ -1969,7 +2008,10 @@ class PostComposerViewModel
             languageSuggestionJob?.cancel()
             languageSuggestionJob =
                 viewModelScope.launch {
+                    val currentJob = coroutineContext[Job]
                     delay(LANGUAGE_SUGGESTION_DEBOUNCE_MS)
+                    ensureActive()
+                    if (languageSuggestionJob !== currentJob) return@launch
                     val activeBeforeInference = _uiState.value.activePost
                     if (activeBeforeInference.id != postId || activeBeforeInference.text != text) {
                         return@launch
@@ -1986,6 +2028,8 @@ class PostComposerViewModel
                             currentLanguages = _uiState.value.threadState.languages,
                             deviceLocales = deviceLocales,
                         )
+                    ensureActive()
+                    if (!isActive || languageSuggestionJob !== currentJob) return@launch
                     val activeAfterInference = _uiState.value.activePost
                     if (activeAfterInference.id != postId || activeAfterInference.text != text) {
                         return@launch
