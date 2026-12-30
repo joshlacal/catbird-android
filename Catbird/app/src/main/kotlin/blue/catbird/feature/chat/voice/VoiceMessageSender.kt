@@ -9,40 +9,44 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * Encodes a recorded 16-bit LE mono PCM file to Ogg/Opus via `MlsSdkManager.prepareVoiceMessage`,
  * uploads it once via `uploadConversationAttachment` (no double encryption), and sends the
- * encrypted MLS audio embed message. Callers retain ownership of [pcmFile] so failed sends can
- * be retried without re-recording.
+ * encrypted MLS audio embed message. Callers retain ownership of [RecordedVoiceClip.pcmFile] so
+ * failed sends can be retried without re-recording.
  */
-@Suppress("LongParameterList")
 suspend fun sendEncryptedVoiceMessage(
     sdkManager: MlsSdkManager,
     mlsClient: MLSClient,
     conversationId: String,
-    pcmFile: File,
-    sampleRate: Int,
+    clip: RecordedVoiceClip,
+    verifyActiveOwner: () -> Boolean,
     replyTo: MLSReplyRef? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    verifyActiveOwner: () -> Boolean = { true },
 ): MessageEntity =
     withContext(ioDispatcher) {
-        if (!verifyActiveOwner()) throw StaleVoiceClipOwnerException()
+        fun verifyOwnerStillMatches(): Boolean =
+            verifyActiveOwner() &&
+                clip.belongsTo(
+                    accountDid = sdkManager.currentDidOrNull().orEmpty(),
+                    conversationId = conversationId,
+                )
+
+        if (!verifyOwnerStillMatches()) throw StaleVoiceClipOwnerException()
         val prepared =
             sdkManager.prepareVoiceMessage(
-                pcmPath = pcmFile.absolutePath,
-                sampleRate = sampleRate.toUInt(),
+                pcmPath = clip.pcmFile.absolutePath,
+                sampleRate = clip.sampleRate.toUInt(),
             )
-        if (!verifyActiveOwner()) throw StaleVoiceClipOwnerException()
+        if (!verifyOwnerStillMatches()) throw StaleVoiceClipOwnerException()
         val uploaded =
             sdkManager.uploadConversationAttachment(
                 conversationId = conversationId,
                 plaintext = prepared.opusData,
                 mimeType = VOICE_CONTENT_TYPE,
             )
-        if (!verifyActiveOwner()) throw StaleVoiceClipOwnerException()
+        if (!verifyOwnerStillMatches()) throw StaleVoiceClipOwnerException()
         val embed =
             MLSAudioEmbedData(
                 blobId = uploaded.locator,
@@ -60,16 +64,15 @@ suspend fun sendEncryptedVoiceMessage(
         )
     }
 
-@Suppress("TooGenericExceptionCaught", "LongParameterList")
+@Suppress("TooGenericExceptionCaught")
 suspend fun sendVoiceMessageResult(
     sdkManager: MlsSdkManager,
     mlsClient: MLSClient,
     conversationId: String,
-    pcmFile: File,
-    sampleRate: Int,
+    clip: RecordedVoiceClip,
     replyTo: MLSReplyRef?,
     ioDispatcher: CoroutineDispatcher,
-    verifyActiveOwner: () -> Boolean = { true },
+    verifyActiveOwner: () -> Boolean,
 ): Result<MessageEntity> =
     try {
         Result.success(
@@ -77,11 +80,10 @@ suspend fun sendVoiceMessageResult(
                 sdkManager = sdkManager,
                 mlsClient = mlsClient,
                 conversationId = conversationId,
-                pcmFile = pcmFile,
-                sampleRate = sampleRate,
+                clip = clip,
+                verifyActiveOwner = verifyActiveOwner,
                 replyTo = replyTo,
                 ioDispatcher = ioDispatcher,
-                verifyActiveOwner = verifyActiveOwner,
             ),
         )
     } catch (cancel: CancellationException) {

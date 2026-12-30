@@ -27,6 +27,7 @@ import blue.catbird.feature.chat.voice.VoicePlaybackState
 import blue.catbird.feature.chat.voice.VoiceRecordingState
 import blue.catbird.feature.chat.voice.VoiceSendController
 import blue.catbird.feature.chat.voice.VoiceSendOutcome
+import blue.catbird.feature.chat.voice.resolveActiveVoiceAccountDid
 import blue.catbird.feature.chat.voice.sendVoiceMessageResult
 import blue.catbird.mls.ConversationSecurityNotice
 import blue.catbird.mls.EncryptedChatCopy
@@ -255,6 +256,12 @@ class ConversationDetailViewModel
         val uiState: StateFlow<ConversationDetailUiState> = _uiState
 
         val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
+        val activeVoiceAccountDid: String
+            get() =
+                resolveActiveVoiceAccountDid(
+                    sessionDid = sessionManager.getSession()?.did,
+                    chatClientDid = mlsSdkManager.currentDidOrNull(),
+                )
         private val mentionController = LocalMentionController(selfDidProvider = ::currentUserDid)
         val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
 
@@ -272,7 +279,7 @@ class ConversationDetailViewModel
             VoiceSendController(
                 scope = viewModelScope,
                 conversationId = conversationId,
-                currentAccountDid = ::currentUserDid,
+                currentAccountDid = ::activeVoiceAccountDid,
                 performSend = ::executeVoiceSend,
             )
         val voiceSendState: StateFlow<VoiceRecordingState> get() = voiceSendController.state
@@ -939,6 +946,10 @@ class ConversationDetailViewModel
             voiceSendController.discardIfOwnerChanged()
         }
 
+        fun clearVoiceSendError() {
+            voiceSendController.clearError()
+        }
+
         private suspend fun executeVoiceSend(clip: RecordedVoiceClip): VoiceSendOutcome {
             val s = _uiState.value
             val blocked =
@@ -948,7 +959,7 @@ class ConversationDetailViewModel
                     else -> null
                 }
             return when {
-                !clip.belongsTo(currentUserDid, conversationId) -> VoiceSendOutcome.Discarded
+                !clip.belongsTo(activeVoiceAccountDid, conversationId) -> VoiceSendOutcome.Discarded
                 blocked != null -> {
                     _uiState.update { it.copy(error = blocked) }
                     VoiceSendOutcome.Blocked
@@ -965,14 +976,13 @@ class ConversationDetailViewModel
             val res =
                 try {
                     sendVoiceMessageResult(
-                        mlsSdkManager,
-                        mlsClient,
-                        conversationId,
-                        clip.pcmFile,
-                        clip.sampleRate,
-                        reply?.let { MLSReplyRef(it.messageId) },
-                        ioDispatcher,
-                        verifyActiveOwner = { clip.belongsTo(currentUserDid, conversationId) },
+                        sdkManager = mlsSdkManager,
+                        mlsClient = mlsClient,
+                        conversationId = conversationId,
+                        clip = clip,
+                        replyTo = reply?.let { MLSReplyRef(it.messageId) },
+                        ioDispatcher = ioDispatcher,
+                        verifyActiveOwner = { clip.belongsTo(activeVoiceAccountDid, conversationId) },
                     )
                 } catch (cancel: CancellationException) {
                     _uiState.update { it.copy(isSending = false) }
@@ -984,7 +994,7 @@ class ConversationDetailViewModel
                     VoiceSendOutcome.Sent
                 },
                 onFailure = { e ->
-                    if (e is StaleVoiceClipOwnerException || !clip.belongsTo(currentUserDid, conversationId)) {
+                    if (e is StaleVoiceClipOwnerException || !clip.belongsTo(activeVoiceAccountDid, conversationId)) {
                         _uiState.update { it.copy(isSending = false) }
                         VoiceSendOutcome.Discarded
                     } else {

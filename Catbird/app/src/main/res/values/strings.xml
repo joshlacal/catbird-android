@@ -67,6 +67,7 @@
     <string name="voice_permission_denied">Microphone permission is required to record voice messages.</string>
     <string name="voice_recording_too_short">Recording is too short. Hold or record a moment longer.</string>
     <string name="voice_recorder_unavailable">Couldn\'t access the microphone.</string>
+    <string name="voice_account_changed_discarded">Account changed. Voice message was discarded.</string>
 
     <!-- Common labels used in Lists & Starter Packs -->
     <string name="common_back">Back</string>

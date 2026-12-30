@@ -208,21 +208,22 @@ fun ConversationDetailScreen(
         val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
         val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
         val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
+        val voiceAccountChangedText = stringResource(R.string.voice_account_changed_discarded)
         val voiceRecorder =
             remember(context, conversationId) {
                 VoiceMessageRecorder(
                     context = context,
                     scope = coroutineScope,
                     conversationId = conversationId,
-                    activeAccountDidProvider = { viewModel.currentUserDid },
+                    activeAccountDidProvider = { viewModel.activeVoiceAccountDid },
                 )
             }
         val voicePreviewPlayer =
             remember(conversationId) {
                 VoicePreviewPlayer(scope = coroutineScope)
             }
-        val activeAccountDid = viewModel.currentUserDid
-        LaunchedEffect(activeAccountDid, conversationId) {
+        val activeVoiceAccountDid = viewModel.activeVoiceAccountDid
+        LaunchedEffect(activeVoiceAccountDid, conversationId) {
             voicePreviewPlayer.stop()
             voiceRecorder.discardIfOwnerChanged()
             viewModel.discardStaleVoiceMessage()
@@ -262,9 +263,11 @@ fun ConversationDetailScreen(
                     VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
                     VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
                     VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
+                    VoiceRecorderErrorReason.ACCOUNT_CHANGED -> voiceAccountChangedText
                     VoiceRecorderErrorReason.SEND_FAILED -> null
                 }
             voiceRecorder.clearError()
+            viewModel.clearVoiceSendError()
             if (message != null) {
                 snackbarHostState.showSnackbar(message)
             }
@@ -580,7 +583,7 @@ fun ConversationDetailScreen(
                             voicePreviewState = voicePreviewState,
                             onRecordVoice =
                                 startVoiceRecording.takeIf {
-                                    !uiState.isPendingDeviceAccess && viewModel.currentUserDid.isNotBlank()
+                                    !uiState.isPendingDeviceAccess && viewModel.activeVoiceAccountDid.isNotBlank()
                                 },
                             onCancelVoiceRecording = {
                                 voicePreviewPlayer.stop()

@@ -56,6 +56,7 @@ class VoiceMessageClipRetentionTest {
             val uploaded = sampleUploadedAttachment()
             val deliveredMessage = mockk<MessageEntity>(relaxed = true)
 
+            every { sdkManager.currentDidOrNull() } returns "did:plc:me"
             every { sdkManager.prepareVoiceMessage(any(), any()) } throws IOException("Opus encode failed")
             assertTrue(sendOnce(sdkManager, mlsClient, pcmFile, dispatcher).isFailure)
             assertTrue("PCM file must be retained after prepareVoiceMessage failure", pcmFile.exists())
@@ -359,10 +360,16 @@ class VoiceMessageClipRetentionTest {
                 advanceUntilIdle()
 
                 assertEquals("Retry after switching to account B must not call prepareVoiceMessage", 1, prepareCalls)
-                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertEquals(
+                    VoiceRecordingState.Error(VoiceRecorderErrorReason.ACCOUNT_CHANGED),
+                    viewModel.voiceSendState.value,
+                )
+                assertFalse(viewModel.voiceSendState.value.showsRecorderBar)
                 assertEquals(0L, viewModel.voiceMessageSentCount.value)
                 assertNull(viewModel.retainedFailedVoiceClip())
                 assertFalse("Stale PCM clip must be deleted when account switches", pcmFile.exists())
+                viewModel.clearVoiceSendError()
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
             } finally {
                 Dispatchers.resetMain()
             }
@@ -408,10 +415,16 @@ class VoiceMessageClipRetentionTest {
                 advanceUntilIdle()
 
                 assertEquals("Retry after sign-out must not call prepareVoiceMessage", 1, prepareCalls)
-                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
+                assertEquals(
+                    VoiceRecordingState.Error(VoiceRecorderErrorReason.ACCOUNT_CHANGED),
+                    viewModel.voiceSendState.value,
+                )
+                assertFalse(viewModel.voiceSendState.value.showsRecorderBar)
                 assertEquals(0L, viewModel.voiceMessageSentCount.value)
                 assertNull(viewModel.retainedFailedVoiceClip())
                 assertFalse("Stale PCM clip must be deleted after sign-out", pcmFile.exists())
+                viewModel.clearVoiceSendError()
+                assertEquals(VoiceRecordingState.Idle, viewModel.voiceSendState.value)
             } finally {
                 Dispatchers.resetMain()
             }
@@ -478,7 +491,12 @@ class VoiceMessageClipRetentionTest {
                 var activeAccountDid: String? = "did:plc:account-b"
                 val sdkManager = mockk<MlsSdkManager>(relaxed = true)
                 val viewModel =
-                    createConversationViewModel(sdkManager, mockk(relaxed = true), dispatcher) { activeAccountDid }
+                    createConversationViewModel(
+                        sdkManager = sdkManager,
+                        mlsClient = mockk(relaxed = true),
+                        dispatcher = dispatcher,
+                        activeAccountDidProvider = { activeAccountDid },
+                    )
                 advanceUntilIdle()
 
                 var prepareCalls = 0
@@ -536,7 +554,12 @@ class VoiceMessageClipRetentionTest {
                 val sdkManager = mockk<MlsSdkManager>(relaxed = true)
                 val mlsClient = mockk<MLSClient>(relaxed = true)
                 val viewModel =
-                    createConversationViewModel(sdkManager, mlsClient, dispatcher) { activeAccountDid }
+                    createConversationViewModel(
+                        sdkManager = sdkManager,
+                        mlsClient = mlsClient,
+                        dispatcher = dispatcher,
+                        activeAccountDidProvider = { activeAccountDid },
+                    )
                 advanceUntilIdle()
 
                 var prepareCalls = 0
@@ -590,22 +613,32 @@ class VoiceMessageClipRetentionTest {
         mlsClient: MLSClient,
         pcmFile: File,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
-    ): Result<MessageEntity> =
-        sendVoiceMessageResult(
+    ): Result<MessageEntity> {
+        val clip =
+            RecordedVoiceClip(
+                pcmFile = pcmFile,
+                sampleRate = VOICE_SAMPLE_RATE_HZ,
+                durationMs = 2_000L,
+                ownerAccountDid = "did:plc:me",
+                conversationId = "convo-1",
+            )
+        return sendVoiceMessageResult(
             sdkManager = sdkManager,
             mlsClient = mlsClient,
             conversationId = "convo-1",
-            pcmFile = pcmFile,
-            sampleRate = VOICE_SAMPLE_RATE_HZ,
+            clip = clip,
             replyTo = null,
             ioDispatcher = dispatcher,
+            verifyActiveOwner = { clip.belongsTo("did:plc:me", "convo-1") },
         )
+    }
 
     private fun createConversationViewModel(
         sdkManager: MlsSdkManager,
         mlsClient: MLSClient,
         dispatcher: kotlinx.coroutines.CoroutineDispatcher,
         activeAccountDidProvider: () -> String? = { "did:plc:me" },
+        chatClientDidProvider: () -> String? = activeAccountDidProvider,
     ): ConversationDetailViewModel {
         val sessionManager = mockk<SessionManager>(relaxed = true)
         every { sessionManager.getSession() } answers {
@@ -616,6 +649,7 @@ class VoiceMessageClipRetentionTest {
                 }
             }
         }
+        every { sdkManager.currentDidOrNull() } answers { chatClientDidProvider() }
         every { sdkManager.observeMessages(any()) } returns emptyFlow()
         every { sdkManager.observeConversation(any()) } returns emptyFlow()
         every { sdkManager.observeReactions(any()) } returns emptyFlow()

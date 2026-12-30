@@ -63,6 +63,7 @@
     <string name="voice_permission_denied">ボイスメッセージを録音するにはマイクの権限が必要です。</string>
     <string name="voice_recording_too_short">録音が短すぎます。もう少し長く録音してください。</string>
     <string name="voice_recorder_unavailable">マイクにアクセスできませんでした。</string>
+    <string name="voice_account_changed_discarded">アカウントが変更されたため、ボイスメッセージを破棄しました。</string>
 
     <!-- 共通ラベル -->
     <string name="common_back">戻る</string>

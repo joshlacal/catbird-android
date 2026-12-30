@@ -63,6 +63,7 @@
     <string name="voice_permission_denied">Se necesita permiso del micrófono para grabar mensajes de voz.</string>
     <string name="voice_recording_too_short">La grabación es demasiado corta. Graba un momento más.</string>
     <string name="voice_recorder_unavailable">No se pudo acceder al micrófono.</string>
+    <string name="voice_account_changed_discarded">La cuenta cambió. Se descartó el mensaje de voz.</string>
 
     <!-- Etiquetas comunes -->
     <string name="common_back">Atrás</string>

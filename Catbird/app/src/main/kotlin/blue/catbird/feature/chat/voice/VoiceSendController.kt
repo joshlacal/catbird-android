@@ -1,5 +1,6 @@
 package blue.catbird.feature.chat.voice
 
+import blue.catbird.mls.MlsSdkManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -89,7 +90,14 @@ class VoiceSendController(
             if (!canAccept || boundClip == null) {
                 filesToDeleteBeforeLaunch += clip.pcmFile
                 if (boundClip == null && !existingRunning) {
-                    discardStaleOwnedLocked(activeDid, clip.pcmFile, filesToDeleteBeforeLaunch)
+                    val staleOwned = ownedClip
+                    if (staleOwned != null && !staleOwned.belongsTo(activeDid, conversationId)) {
+                        if (staleOwned.pcmFile != clip.pcmFile) {
+                            filesToDeleteBeforeLaunch += staleOwned.pcmFile
+                        }
+                        ownedClip = null
+                        _state.value = VoiceRecordingState.Idle
+                    }
                 }
                 accepted = false
                 launchedClip = null
@@ -114,74 +122,17 @@ class VoiceSendController(
         return accepted
     }
 
-    private fun discardStaleOwnedLocked(
-        activeDid: String,
-        excludeFile: File,
-        filesToDelete: MutableList<File>,
-    ) {
-        val staleOwned = ownedClip ?: return
-        if (!staleOwned.belongsTo(activeDid, conversationId)) {
-            if (staleOwned.pcmFile != excludeFile) {
-                filesToDelete += staleOwned.pcmFile
-            }
-            ownedClip = null
-            _state.value = VoiceRecordingState.Idle
-        }
-    }
-
     /**
      * Retries the retained clip from [VoiceRecordingState.SendFailed] only if the active account
      * and conversation still match the clip's owner. Discards stale clips safely without invoking
      * [performSend].
      */
     fun retry(): Boolean {
-        val fileToClean: File?
-        val jobToCancel: Job?
-        val launchedClip: RecordedVoiceClip?
-        val launchedJob: Job?
-        synchronized(lock) {
-            val clip = ownedClip
-            val activeDid = currentAccountDid()
-            val runningJob = activeSendJob?.takeIf { it.isActive }
-            when {
-                clip != null && !clip.belongsTo(activeDid, conversationId) -> {
-                    if (runningJob != null) {
-                        jobToCancel = runningJob
-                        fileToClean = null
-                    } else {
-                        jobToCancel = null
-                        fileToClean = clip.pcmFile
-                        ownedClip = null
-                        _state.value = VoiceRecordingState.Idle
-                    }
-                    launchedClip = null
-                    launchedJob = null
-                }
-                isCleared || runningJob != null || _state.value !is VoiceRecordingState.SendFailed || clip == null -> {
-                    jobToCancel = null
-                    fileToClean = null
-                    launchedClip = null
-                    launchedJob = null
-                }
-                !clip.pcmFile.exists() || clip.pcmFile.length() <= 0L -> {
-                    jobToCancel = null
-                    ownedClip = null
-                    _state.value = VoiceRecordingState.Idle
-                    fileToClean = clip.pcmFile
-                    launchedClip = null
-                    launchedJob = null
-                }
-                else -> {
-                    jobToCancel = null
-                    fileToClean = null
-                    launchedClip = clip
-                    _state.value = VoiceRecordingState.Processing
-                    launchedJob = launchSendLocked(clip)
-                }
-            }
-        }
-        jobToCancel?.cancel()
-        fileToClean?.let(::cleanupTempVoiceFile)
+        val action = synchronized(lock) { planRetryLocked() }
+        action.jobToCancel?.cancel()
+        action.fileToClean?.let(::cleanupTempVoiceFile)
+        val launchedJob = action.launchedJob
+        val launchedClip = action.launchedClip
         if (launchedJob != null && launchedClip != null) {
             launchedJob.invokeOnCompletion { cause ->
                 if (cause != null) {
@@ -191,6 +142,33 @@ class VoiceSendController(
             return true
         }
         return false
+    }
+
+    private fun planRetryLocked(): RetryAction {
+        val clip = ownedClip
+        val activeDid = currentAccountDid()
+        val runningJob = activeSendJob?.takeIf { it.isActive }
+        return when {
+            clip != null && !clip.belongsTo(activeDid, conversationId) ->
+                if (runningJob != null) {
+                    RetryAction(jobToCancel = runningJob)
+                } else {
+                    ownedClip = null
+                    _state.value = staleDiscardState(isRetry = true, isCleared = isCleared)
+                    RetryAction(fileToClean = clip.pcmFile)
+                }
+            isCleared || runningJob != null || _state.value !is VoiceRecordingState.SendFailed || clip == null ->
+                RetryAction()
+            !clip.pcmFile.exists() || clip.pcmFile.length() <= 0L -> {
+                ownedClip = null
+                _state.value = VoiceRecordingState.Idle
+                RetryAction(fileToClean = clip.pcmFile)
+            }
+            else -> {
+                _state.value = VoiceRecordingState.Processing
+                RetryAction(launchedClip = clip, launchedJob = launchSendLocked(clip, isRetry = true))
+            }
+        }
     }
 
     /**
@@ -242,6 +220,14 @@ class VoiceSendController(
         fileToDelete?.let(::cleanupTempVoiceFile)
     }
 
+    fun clearError() {
+        synchronized(lock) {
+            if (_state.value is VoiceRecordingState.Error) {
+                _state.value = VoiceRecordingState.Idle
+            }
+        }
+    }
+
     /**
      * Releases ownership on ViewModel clearance: cancels any in-flight send (whose completion
      * handler deletes the file once execution exits) and immediately deletes any retained
@@ -267,7 +253,10 @@ class VoiceSendController(
         fileToDelete?.let(::cleanupTempVoiceFile)
     }
 
-    private fun launchSendLocked(clip: RecordedVoiceClip): Job {
+    private fun launchSendLocked(
+        clip: RecordedVoiceClip,
+        isRetry: Boolean = false,
+    ): Job {
         val job =
             scope.launch {
                 var outcome: VoiceSendOutcome? = null
@@ -279,7 +268,8 @@ class VoiceSendController(
                             VoiceSendOutcome.Discarded
                         }
                 } finally {
-                    finalizeSend(clip, outcome)
+                    val fileToDelete = synchronized(lock) { applyFinalizeLocked(clip, outcome, isRetry) }
+                    fileToDelete?.let(::cleanupTempVoiceFile)
                 }
             }
         if (ownedClip === clip && job.isActive) {
@@ -288,47 +278,63 @@ class VoiceSendController(
         return job
     }
 
-    private fun finalizeSend(
+    private fun applyFinalizeLocked(
         clip: RecordedVoiceClip,
         outcome: VoiceSendOutcome?,
-    ) {
-        val fileToDelete: File?
-        synchronized(lock) {
-            if (ownedClip !== clip) {
-                return
-            }
-            activeSendJob = null
-            when (outcome) {
-                VoiceSendOutcome.Sent -> {
-                    ownedClip = null
-                    _state.value = VoiceRecordingState.Idle
-                    _sentCount.value += 1L
-                    fileToDelete = clip.pcmFile
-                }
-                VoiceSendOutcome.Blocked, VoiceSendOutcome.Discarded, null -> {
-                    ownedClip = null
-                    _state.value = VoiceRecordingState.Idle
-                    fileToDelete = clip.pcmFile
-                }
-                is VoiceSendOutcome.Failed -> {
-                    if (isCleared || !clip.belongsTo(currentAccountDid(), conversationId)) {
-                        ownedClip = null
-                        _state.value = VoiceRecordingState.Idle
-                        fileToDelete = clip.pcmFile
-                    } else {
-                        _state.value =
-                            VoiceRecordingState.SendFailed(
-                                durationMs = clip.durationMs,
-                                waveformSamples = clip.waveformSamples,
-                                errorMessage = outcome.errorMessage,
-                            )
-                        fileToDelete = null
-                    }
-                }
-            }
+        isRetry: Boolean,
+    ): File? {
+        if (ownedClip !== clip) {
+            return null
         }
-        fileToDelete?.let(::cleanupTempVoiceFile)
+        activeSendJob = null
+        val ownerMatches = clip.belongsTo(currentAccountDid(), conversationId)
+        return when (outcome) {
+            VoiceSendOutcome.Sent -> {
+                ownedClip = null
+                _state.value = VoiceRecordingState.Idle
+                if (!isCleared && ownerMatches) {
+                    _sentCount.value += 1L
+                }
+                clip.pcmFile
+            }
+            VoiceSendOutcome.Discarded -> {
+                ownedClip = null
+                _state.value = staleDiscardState(isRetry = isRetry, isCleared = isCleared)
+                clip.pcmFile
+            }
+            VoiceSendOutcome.Blocked, null -> {
+                ownedClip = null
+                _state.value = VoiceRecordingState.Idle
+                clip.pcmFile
+            }
+            is VoiceSendOutcome.Failed ->
+                if (isCleared || !ownerMatches) {
+                    ownedClip = null
+                    _state.value =
+                        if (!ownerMatches) {
+                            staleDiscardState(isRetry = isRetry, isCleared = isCleared)
+                        } else {
+                            VoiceRecordingState.Idle
+                        }
+                    clip.pcmFile
+                } else {
+                    _state.value =
+                        VoiceRecordingState.SendFailed(
+                            durationMs = clip.durationMs,
+                            waveformSamples = clip.waveformSamples,
+                            errorMessage = outcome.errorMessage,
+                        )
+                    null
+                }
+        }
     }
+
+    private data class RetryAction(
+        val jobToCancel: Job? = null,
+        val fileToClean: File? = null,
+        val launchedClip: RecordedVoiceClip? = null,
+        val launchedJob: Job? = null,
+    )
 
     private fun finalizeCancelledIfStillOwned(clip: RecordedVoiceClip) {
         val fileToDelete: File?
@@ -345,19 +351,32 @@ class VoiceSendController(
     }
 }
 
+private fun staleDiscardState(
+    isRetry: Boolean,
+    isCleared: Boolean,
+): VoiceRecordingState =
+    if (isRetry && !isCleared) {
+        VoiceRecordingState.Error(VoiceRecorderErrorReason.ACCOUNT_CHANGED)
+    } else {
+        VoiceRecordingState.Idle
+    }
+
 private fun resolveClipForCurrentOwner(
     clip: RecordedVoiceClip,
     activeAccountDid: String,
     activeConversationId: String,
 ): RecordedVoiceClip? {
-    val hasOwnerContext = activeAccountDid.isNotBlank() && activeConversationId.isNotBlank()
-    val accountMismatch = clip.ownerAccountDid.isNotBlank() && clip.ownerAccountDid != activeAccountDid
+    val canonicalActiveDid = MlsSdkManager.stripDidFragment(activeAccountDid)
+    val hasOwnerContext = canonicalActiveDid.isNotBlank() && activeConversationId.isNotBlank()
+    val accountMismatch =
+        clip.ownerAccountDid.isNotBlank() &&
+            !MlsSdkManager.canonicalDidEquals(clip.ownerAccountDid, canonicalActiveDid)
     val conversationMismatch = clip.conversationId.isNotBlank() && clip.conversationId != activeConversationId
     return if (!hasOwnerContext || accountMismatch || conversationMismatch) {
         null
     } else {
         clip.copy(
-            ownerAccountDid = activeAccountDid,
+            ownerAccountDid = canonicalActiveDid,
             conversationId = activeConversationId,
         )
     }

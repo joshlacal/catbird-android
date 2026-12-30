@@ -5,6 +5,7 @@ import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import blue.catbird.mls.MlsSdkManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -35,11 +36,20 @@ data class RecordedVoiceClip(
         accountDid: String,
         conversationId: String,
     ): Boolean =
-        accountDid.isNotBlank() &&
-            conversationId.isNotBlank() &&
-            ownerAccountDid == accountDid &&
-            this.conversationId == conversationId
+        conversationId.isNotBlank() &&
+            this.conversationId == conversationId &&
+            MlsSdkManager.canonicalDidEquals(ownerAccountDid, accountDid)
 }
+
+internal fun resolveActiveVoiceAccountDid(
+    sessionDid: String?,
+    chatClientDid: String?,
+): String =
+    if (!sessionDid.isNullOrBlank() && MlsSdkManager.canonicalDidEquals(sessionDid, chatClientDid)) {
+        MlsSdkManager.stripDidFragment(sessionDid)
+    } else {
+        ""
+    }
 
 /**
  * Captures 16-bit LE mono PCM audio using Android [AudioRecord] directly to a temporary
@@ -229,7 +239,7 @@ class VoiceMessageRecorder(
         val recordingStale =
             isRecordingFlag.get() &&
                 activeOwnerAccountDid.isNotBlank() &&
-                activeAccountDidProvider() != activeOwnerAccountDid
+                !MlsSdkManager.canonicalDidEquals(activeAccountDidProvider(), activeOwnerAccountDid)
         val retainedStale = retainedClip?.let { !isClipOwnedByActiveAccount(it) } == true
         if (recordingStale || retainedStale) {
             discard()
@@ -372,7 +382,7 @@ class VoiceMessageRecorder(
         val currentDid = activeAccountDidProvider()
         val accountMatches =
             clip.ownerAccountDid.isBlank() ||
-                (currentDid.isNotBlank() && clip.ownerAccountDid == currentDid)
+                MlsSdkManager.canonicalDidEquals(clip.ownerAccountDid, currentDid)
         val conversationMatches =
             clip.conversationId.isBlank() ||
                 conversationId.isBlank() ||

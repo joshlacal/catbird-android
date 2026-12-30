@@ -36,6 +36,7 @@ enum class VoiceRecorderErrorReason {
     RECORDING_TOO_SHORT,
     RECORDER_UNAVAILABLE,
     SEND_FAILED,
+    ACCOUNT_CHANGED,
 }
 
 sealed interface VoiceSendOutcome {
