@@ -1,15 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths xmlns:android="http://schemas.android.com/apk/res/android">
+<paths>
     <cache-path
         name="camera_captures"
         path="camera_captures/" />
     <cache-path
-        name="shares"
-        path="shares/" />
-    <cache-path
         name="shared_media"
         path="shared_media/" />
     <cache-path
-        name="media_share"
-        path="media_share/" />
+        name="shares"
+        path="shares/" />
 </paths>

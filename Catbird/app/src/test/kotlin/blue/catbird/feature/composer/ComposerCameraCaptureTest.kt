@@ -218,8 +218,12 @@ class ComposerCameraCaptureTest {
         }
 
     @Test
-    fun `FileProvider resolves URIs for camera_captures, shares, and shared_media cache directories`() {
+    fun `FileProvider is non-exported and resolves only camera_captures, shares, and shared_media`() {
         val authority = "${context.packageName}.fileprovider"
+        val providerInfo = requireNotNull(context.packageManager.resolveContentProvider(authority, 0))
+        assertFalse(providerInfo.exported)
+        assertTrue(providerInfo.grantUriPermissions)
+
         val cameraTarget = context.createCameraCaptureTarget()
         try {
             assertEquals("content", cameraTarget.uri.scheme)
@@ -229,16 +233,26 @@ class ComposerCameraCaptureTest {
             deleteCameraCaptureFile(cameraTarget.file.absolutePath)
         }
 
-        val shareFile = File(File(context.cacheDir, "shares").apply { mkdirs() }, "qr.png").apply { createNewFile() }
-        val mediaShareFile = File(File(context.cacheDir, "shared_media").apply { mkdirs() }, "m.jpg").apply { createNewFile() }
+        val shareDir = File(context.cacheDir, "shares").apply { mkdirs() }
+        val shareFile = File(shareDir, "starter_pack_qr.png").apply { createNewFile() }
+        val mediaShareDir = File(context.cacheDir, "shared_media").apply { mkdirs() }
+        val mediaShareFile = File(mediaShareDir, "m.jpg").apply { createNewFile() }
+        val unconfiguredDir = File(context.cacheDir, "media_share").apply { mkdirs() }
+        val unconfiguredFile = File(unconfiguredDir, "unused.jpg").apply { createNewFile() }
         try {
             val shareUri = FileProvider.getUriForFile(context, authority, shareFile)
             val mediaUri = FileProvider.getUriForFile(context, authority, mediaShareFile)
+            assertEquals("content", shareUri.scheme)
             assertEquals(authority, shareUri.authority)
+            assertEquals("content", mediaUri.scheme)
             assertEquals(authority, mediaUri.authority)
+
+            val rejected = runCatching { FileProvider.getUriForFile(context, authority, unconfiguredFile) }
+            assertTrue(rejected.exceptionOrNull() is IllegalArgumentException)
         } finally {
             shareFile.delete()
             mediaShareFile.delete()
+            unconfiguredFile.delete()
         }
     }
 
