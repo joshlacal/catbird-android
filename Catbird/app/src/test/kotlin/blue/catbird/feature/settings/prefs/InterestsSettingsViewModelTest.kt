@@ -2,6 +2,7 @@ package blue.catbird.feature.settings.prefs
 
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.data.prefs.AccountPreferencesSnapshot
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.BskyPreferences
 import blue.catbird.data.prefs.model.FeedViewPrefs
@@ -37,6 +38,7 @@ class InterestsSettingsViewModelTest {
     private val preferencesRepository = mockk<PreferencesRepository>(relaxed = true)
     private val authRepository = mockk<AuthRepository>(relaxed = true)
     private lateinit var preferencesFlow: MutableStateFlow<BskyPreferences>
+    private lateinit var preferencesSnapshotFlow: MutableStateFlow<AccountPreferencesSnapshot?>
     private lateinit var authStateFlow: MutableStateFlow<AuthState>
 
     private fun createPreferences(interests: List<String> = emptyList()): BskyPreferences =
@@ -60,12 +62,25 @@ class InterestsSettingsViewModelTest {
             passthrough = emptyList(),
         )
 
+    private fun emitAccountPreferences(
+        did: String,
+        interests: List<String>,
+    ) {
+        val prefs = createPreferences(interests = interests)
+        preferencesFlow.value = prefs
+        preferencesSnapshotFlow.value = AccountPreferencesSnapshot(accountDid = did, preferences = prefs)
+    }
+
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
-        preferencesFlow = MutableStateFlow(createPreferences())
+        val initialPrefs = createPreferences()
+        preferencesFlow = MutableStateFlow(initialPrefs)
+        preferencesSnapshotFlow =
+            MutableStateFlow(AccountPreferencesSnapshot(accountDid = ALICE_DID, preferences = initialPrefs))
         authStateFlow = MutableStateFlow(AuthState.Authenticated(ALICE_DID))
         every { preferencesRepository.preferences } returns preferencesFlow
+        every { preferencesRepository.preferencesSnapshot } returns preferencesSnapshotFlow
         every { authRepository.authState } returns authStateFlow
     }
 
@@ -77,13 +92,14 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `initial load reflects saved interests from preferences`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("tech", "science", "music"))
+            emitAccountPreferences(ALICE_DID, listOf("tech", "science", "music"))
 
             val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
             backgroundScope.launch { vm.uiState.collect {} }
             advanceUntilIdle()
 
             assertEquals(setOf("tech", "science", "music"), vm.uiState.value.selectedInterests)
+            assertFalse(vm.uiState.value.isLoading)
             assertTrue(
                 vm.uiState.value.legacyInterests
                     .isEmpty(),
@@ -95,9 +111,9 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `toggle updates optimistic state immediately and debounces setInterests by 1500ms`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            emitAccountPreferences(ALICE_DID, listOf("news"))
             coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(secondArg() ?: ALICE_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -135,7 +151,7 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `failure rolls back optimistic state and emits toast event`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            emitAccountPreferences(ALICE_DID, listOf("news"))
             coEvery { preferencesRepository.setInterests(any(), any()) } returns
                 Result.failure(RuntimeException("network error"))
 
@@ -159,9 +175,9 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `clearing all interests saves empty list`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("books"))
+            emitAccountPreferences(ALICE_DID, listOf("books"))
             coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(secondArg() ?: ALICE_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -191,9 +207,9 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `preserves unrecognized legacy tags when toggling canonical tags and allows removing them`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("travel", "news"))
+            emitAccountPreferences(ALICE_DID, listOf("travel", "news"))
             coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(secondArg() ?: ALICE_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -236,9 +252,9 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `flushPendingSave persists debounced changes immediately on fast navigation away`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("music"))
+            emitAccountPreferences(ALICE_DID, listOf("music"))
             coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(secondArg() ?: ALICE_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -274,7 +290,7 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `account switch during pending debounce discards stale edit and does not write to new account`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            emitAccountPreferences(ALICE_DID, listOf("news"))
             coEvery { preferencesRepository.setInterests(any(), any()) } returns Result.success(Unit)
 
             val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
@@ -288,7 +304,7 @@ class InterestsSettingsViewModelTest {
             // Switch to Bob before the 1500ms debounce timer fires
             advanceTimeBy(500L)
             authStateFlow.value = AuthState.Authenticated(BOB_DID)
-            preferencesFlow.value = createPreferences(interests = listOf("art"))
+            emitAccountPreferences(BOB_DID, listOf("art"))
             runCurrent()
 
             assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
@@ -304,7 +320,7 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `account switch during queued disposal flush discards stale write before execution`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("music"))
+            emitAccountPreferences(ALICE_DID, listOf("music"))
             coEvery { preferencesRepository.setInterests(any(), any()) } returns Result.success(Unit)
 
             val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, this)
@@ -320,7 +336,7 @@ class InterestsSettingsViewModelTest {
 
             // Switch to Bob before the queued flush coroutine executes
             authStateFlow.value = AuthState.Authenticated(BOB_DID)
-            preferencesFlow.value = createPreferences(interests = listOf("books"))
+            emitAccountPreferences(BOB_DID, listOf("books"))
 
             advanceUntilIdle()
 
@@ -332,7 +348,7 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `account switch during delayed completion ignores stale success and failure for new account`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            emitAccountPreferences(ALICE_DID, listOf("news"))
             val inFlightSave = CompletableDeferred<Result<Unit>>()
             coEvery {
                 preferencesRepository.setInterests(listOf("news", "tech"), expectedDid = ALICE_DID)
@@ -353,7 +369,7 @@ class InterestsSettingsViewModelTest {
 
             // Switch to Bob while Alice's save is still suspended in flight
             authStateFlow.value = AuthState.Authenticated(BOB_DID)
-            preferencesFlow.value = createPreferences(interests = listOf("science"))
+            emitAccountPreferences(BOB_DID, listOf("science"))
             runCurrent()
 
             assertFalse(vm.uiState.value.saving)
@@ -371,7 +387,7 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `account switch during delayed success completion does not overwrite new account state`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("news"))
+            emitAccountPreferences(ALICE_DID, listOf("news"))
             val inFlightSave = CompletableDeferred<Result<Unit>>()
             coEvery {
                 preferencesRepository.setInterests(listOf("news", "tech"), expectedDid = ALICE_DID)
@@ -381,7 +397,7 @@ class InterestsSettingsViewModelTest {
             coEvery {
                 preferencesRepository.setInterests(listOf("science", "art"), expectedDid = BOB_DID)
             } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(BOB_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -396,7 +412,7 @@ class InterestsSettingsViewModelTest {
 
             // Switch to Bob and start a local edit for Bob while Alice's save is still in flight
             authStateFlow.value = AuthState.Authenticated(BOB_DID)
-            preferencesFlow.value = createPreferences(interests = listOf("science"))
+            emitAccountPreferences(BOB_DID, listOf("science"))
             runCurrent()
             vm.toggleInterest("art")
             runCurrent()
@@ -419,7 +435,7 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `failed flushPendingSave reconciles optimistic UI state and emits error toast`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("music"))
+            emitAccountPreferences(ALICE_DID, listOf("music"))
             coEvery {
                 preferencesRepository.setInterests(listOf("music", "dev"), expectedDid = ALICE_DID)
             } returns Result.failure(RuntimeException("flush network error"))
@@ -448,9 +464,9 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `delayed account switch load ignores edits until new account preferences arrive on timed save path`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("sports"))
+            emitAccountPreferences(ALICE_DID, listOf("sports"))
             coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(secondArg() ?: BOB_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -460,7 +476,7 @@ class InterestsSettingsViewModelTest {
             assertEquals(setOf("sports"), vm.uiState.value.selectedInterests)
             assertFalse(vm.uiState.value.isLoading)
 
-            // Switch to Bob while preferencesFlow still holds Alice's snapshot
+            // Switch to Bob while preferencesFlow and snapshot still hold Alice's data
             authStateFlow.value = AuthState.Authenticated(BOB_DID)
             runCurrent()
 
@@ -480,7 +496,7 @@ class InterestsSettingsViewModelTest {
             )
 
             // Emit Bob's preferences containing art, then advance the save timer
-            preferencesFlow.value = createPreferences(interests = listOf("art"))
+            emitAccountPreferences(BOB_DID, listOf("art"))
             runCurrent()
             assertFalse(vm.uiState.value.isLoading)
             assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
@@ -506,9 +522,9 @@ class InterestsSettingsViewModelTest {
     @Test
     fun `delayed account switch load ignores edits on explicit flushPendingSave path`() =
         runTest(testDispatcher) {
-            preferencesFlow.value = createPreferences(interests = listOf("sports"))
+            emitAccountPreferences(ALICE_DID, listOf("sports"))
             coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(secondArg() ?: BOB_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -516,7 +532,7 @@ class InterestsSettingsViewModelTest {
             backgroundScope.launch { vm.uiState.collect {} }
             runCurrent()
 
-            // Switch to Bob without emitting Bob's preferences yet
+            // Switch to Bob without emitting Bob's snapshot yet
             authStateFlow.value = AuthState.Authenticated(BOB_DID)
             vm.toggleInterest("music")
             vm.flushPendingSave()
@@ -529,8 +545,8 @@ class InterestsSettingsViewModelTest {
                     .isEmpty(),
             )
 
-            // Emit Bob's preferences and verify subsequent toggle + explicit flush writes Bob's list
-            preferencesFlow.value = createPreferences(interests = listOf("art"))
+            // Emit Bob's snapshot and verify subsequent toggle + explicit flush writes Bob's list
+            emitAccountPreferences(BOB_DID, listOf("art"))
             runCurrent()
             assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
 
@@ -545,14 +561,11 @@ class InterestsSettingsViewModelTest {
         }
 
     @Test
-    fun `delayed account switch load unlocks editing when loadedAccountDid confirms identical preferences`() =
+    fun `delayed account switch load unlocks editing when snapshot confirms identical preferences`() =
         runTest(testDispatcher) {
-            val loadedDidFlow = MutableStateFlow<String?>(ALICE_DID)
-            every { preferencesRepository.loadedAccountDid } returns loadedDidFlow
-            every { preferencesRepository.currentLoadedAccountDid() } answers { loadedDidFlow.value }
-            preferencesFlow.value = createPreferences(interests = listOf("sports"))
+            emitAccountPreferences(ALICE_DID, listOf("sports"))
             coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
-                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                emitAccountPreferences(secondArg() ?: BOB_DID, firstArg())
                 Result.success(Unit)
             }
 
@@ -561,8 +574,8 @@ class InterestsSettingsViewModelTest {
             runCurrent()
             assertEquals(setOf("sports"), vm.uiState.value.selectedInterests)
 
-            // Switch to Bob while Bob's cache is loading (loadedAccountDid clears to null)
-            loadedDidFlow.value = null
+            // Switch to Bob while Bob's cache is loading (snapshot clears to null)
+            preferencesSnapshotFlow.value = null
             authStateFlow.value = AuthState.Authenticated(BOB_DID)
             runCurrent()
             assertTrue(vm.uiState.value.isLoading)
@@ -576,8 +589,8 @@ class InterestsSettingsViewModelTest {
             advanceUntilIdle()
             coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
 
-            // Bob's preferences happen to be identical ([sports]), confirmed via loadedAccountDid
-            loadedDidFlow.value = BOB_DID
+            // Bob's preferences happen to be identical ([sports]), confirmed via Bob's snapshot
+            emitAccountPreferences(BOB_DID, listOf("sports"))
             runCurrent()
             assertFalse(vm.uiState.value.isLoading)
             assertEquals(setOf("sports"), vm.uiState.value.selectedInterests)
@@ -588,6 +601,179 @@ class InterestsSettingsViewModelTest {
             coVerify(exactly = 1) {
                 preferencesRepository.setInterests(listOf("sports", "music"), expectedDid = BOB_DID)
             }
+        }
+
+    @Test
+    fun `fresh screen opened during account switch stays disabled on immediate flush until new account snapshot arrives`() =
+        runTest(testDispatcher) {
+            // Start with A's preferences containing sports
+            emitAccountPreferences(ALICE_DID, listOf("sports"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
+                emitAccountPreferences(secondArg() ?: BOB_DID, firstArg())
+                Result.success(Unit)
+            }
+
+            // Authenticate B and clear the snapshot while leaving the unverified preferences flow on A
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            preferencesSnapshotFlow.value = null
+
+            // Open the interests screen for the first time during the switch
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, this)
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Tapping music and flushing immediately must not write [sports, music] for B
+            vm.toggleInterest("music")
+            vm.flushPendingSave()
+            advanceUntilIdle()
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // A changed unverified preferences flow alone must not establish ownership for B
+            preferencesFlow.value = createPreferences(interests = listOf("tech"))
+            runCurrent()
+            vm.toggleInterest("music")
+            vm.flushPendingSave()
+            advanceUntilIdle()
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Once B's snapshot arrives with art, display unlocks and subsequent edits write [art, music]
+            emitAccountPreferences(BOB_DID, listOf("art"))
+            runCurrent()
+            assertFalse(vm.uiState.value.isLoading)
+            assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
+
+            vm.toggleInterest("music")
+            vm.flushPendingSave()
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("art", "music"), expectedDid = BOB_DID)
+            }
+            assertEquals(setOf("art", "music"), vm.uiState.value.selectedInterests)
+        }
+
+    @Test
+    fun `fresh screen opened during account switch stays disabled on timer expiry until new account snapshot arrives`() =
+        runTest(testDispatcher) {
+            // Start with A's preferences containing sports
+            emitAccountPreferences(ALICE_DID, listOf("sports"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
+                emitAccountPreferences(secondArg() ?: BOB_DID, firstArg())
+                Result.success(Unit)
+            }
+
+            // Authenticate B and clear the snapshot while leaving preferencesFlow on A
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            preferencesSnapshotFlow.value = null
+
+            // Open the interests screen for the first time during the switch
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Tap music and let the debounce timer expire before B's preferences arrive
+            vm.toggleInterest("music")
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Emit B's snapshot with art and advance timer again — still no stale write
+            emitAccountPreferences(BOB_DID, listOf("art"))
+            runCurrent()
+            assertFalse(vm.uiState.value.isLoading)
+            assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
+
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+
+            // Subsequent edit for B writes [art, music]
+            vm.toggleInterest("music")
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("art", "music"), expectedDid = BOB_DID)
+            }
+            assertEquals(setOf("art", "music"), vm.uiState.value.selectedInterests)
+        }
+
+    @Test
+    fun `fresh screen opened with stale previous-account snapshot stays disabled until identical new-account snapshot arrives`() =
+        runTest(testDispatcher) {
+            // Snapshot still belongs to Alice with sports while Bob is authenticated
+            emitAccountPreferences(ALICE_DID, listOf("sports"))
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
+                emitAccountPreferences(secondArg() ?: BOB_DID, firstArg())
+                Result.success(Unit)
+            }
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, this)
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+            vm.toggleInterest("music")
+            vm.flushPendingSave()
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Bob's snapshot arrives with identical [sports] choices
+            emitAccountPreferences(BOB_DID, listOf("sports"))
+            runCurrent()
+            assertFalse(vm.uiState.value.isLoading)
+            assertEquals(setOf("sports"), vm.uiState.value.selectedInterests)
+
+            vm.toggleInterest("music")
+            vm.flushPendingSave()
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("sports", "music"), expectedDid = BOB_DID)
+            }
+            assertEquals(setOf("sports", "music"), vm.uiState.value.selectedInterests)
         }
 
     companion object {

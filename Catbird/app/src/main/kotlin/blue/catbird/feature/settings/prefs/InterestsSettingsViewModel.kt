@@ -4,8 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.AuthState
+import blue.catbird.data.prefs.AccountPreferencesSnapshot
 import blue.catbird.data.prefs.PreferencesRepository
-import blue.catbird.data.prefs.model.BskyPreferences
 import blue.catbird.data.prefs.model.InterestCatalog
 import blue.catbird.di.ApplicationScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,11 +32,6 @@ data class InterestsSettingsUiState(
     val isLoading: Boolean = false,
 )
 
-private data class ScopedInterestsSnapshot(
-    val accountDid: String,
-    val interests: List<String>,
-)
-
 private data class ScopedInterestsEdit(
     val accountDid: String,
     val tags: List<String>,
@@ -51,18 +46,6 @@ class InterestsSettingsViewModel
         @ApplicationScope private val applicationScope: CoroutineScope,
     ) : ViewModel() {
         private var activeAccountDid: String? = currentAuthenticatedDid()
-        private var lastObservedPreferences: BskyPreferences = preferencesRepository.preferences.value
-        private var staleAccountPreferences: BskyPreferences? = null
-
-        private val loadedSnapshot =
-            MutableStateFlow(
-                activeAccountDid?.let { did ->
-                    ScopedInterestsSnapshot(
-                        accountDid = did,
-                        interests = lastObservedPreferences.interests.distinct(),
-                    )
-                },
-            )
         private val localInterestsOverride = MutableStateFlow<ScopedInterestsEdit?>(null)
         private val isSaving = MutableStateFlow(false)
 
@@ -85,64 +68,47 @@ class InterestsSettingsViewModel
             }
 
             viewModelScope.launch {
-                preferencesRepository.preferences.collect { prefs ->
-                    onPreferencesReceived(prefs)
-                }
-            }
-
-            viewModelScope.launch {
-                preferencesRepository.loadedAccountDid.collect { loadedDid ->
-                    if (loadedDid != null) {
-                        onLoadedAccountDidReceived(loadedDid)
-                    }
+                preferencesRepository.preferencesSnapshot.collect { snapshot ->
+                    onSnapshotReceived(snapshot)
                 }
             }
         }
 
         val uiState: StateFlow<InterestsSettingsUiState> =
             combine(
-                loadedSnapshot,
+                preferencesRepository.preferencesSnapshot,
                 authRepository.authState,
                 localInterestsOverride,
                 isSaving,
             ) { snapshot, authState, override, saving ->
-                val activeDid = (authState as? AuthState.Authenticated)?.did
-                val activeSnapshot = snapshot?.takeIf { activeDid != null && it.accountDid == activeDid }
-                if (activeSnapshot == null) {
-                    InterestsSettingsUiState(
-                        selectedInterests = emptySet(),
-                        legacyInterests = emptyList(),
-                        saving = false,
-                        isLoading = activeDid != null,
-                    )
-                } else {
-                    val effectiveOverride = override?.takeIf { it.accountDid == activeDid }?.tags
-                    val activeList = (effectiveOverride ?: activeSnapshot.interests).distinct()
-                    val activeSet = activeList.toCollection(linkedSetOf())
-                    val legacy = activeList.filter { it !in InterestCatalog.CANONICAL_TAG_IDS }
-                    InterestsSettingsUiState(
-                        selectedInterests = activeSet,
-                        legacyInterests = legacy,
-                        saving = saving,
-                        isLoading = false,
-                    )
-                }
+                buildUiState(
+                    snapshot = snapshot,
+                    authState = authState,
+                    override = override,
+                    saving = saving,
+                )
             }.stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(5000),
-                initialValue = InterestsSettingsUiState(),
+                initialValue =
+                    buildUiState(
+                        snapshot = preferencesRepository.preferencesSnapshot.value,
+                        authState = authRepository.authState.value,
+                        override = null,
+                        saving = false,
+                    ),
             )
 
         fun toggleInterest(tag: String) {
             val currentDid = currentAuthenticatedDid() ?: return
             handleAccountChange(currentDid)
 
-            val snapshot = resolveLoadedSnapshot(currentDid) ?: return
+            val snapshot = activeLoadedSnapshot(currentDid) ?: return
             val currentOverride = localInterestsOverride.value?.takeIf { it.accountDid == currentDid }
             if (currentOverride == null) {
                 lastCommittedEdit = null
             }
-            val current = (currentOverride?.tags ?: snapshot.interests).distinct()
+            val current = (currentOverride?.tags ?: snapshot.preferences.interests).distinct()
             val updated =
                 if (tag in current) {
                     current.filterNot { it == tag }
@@ -170,7 +136,7 @@ class InterestsSettingsViewModel
             debounceJob?.cancel()
             debounceJob = null
 
-            if (currentAuthenticatedDid() != edit.accountDid || loadedSnapshot.value?.accountDid != edit.accountDid) {
+            if (currentAuthenticatedDid() != edit.accountDid || activeLoadedSnapshot(edit.accountDid) == null) {
                 if (localInterestsOverride.value == edit) {
                     localInterestsOverride.value = null
                 }
@@ -189,11 +155,40 @@ class InterestsSettingsViewModel
 
         private fun currentAuthenticatedDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
 
+        private fun activeLoadedSnapshot(accountDid: String): AccountPreferencesSnapshot? =
+            preferencesRepository.preferencesSnapshot.value?.takeIf { it.accountDid == accountDid }
+
+        private fun buildUiState(
+            snapshot: AccountPreferencesSnapshot?,
+            authState: AuthState,
+            override: ScopedInterestsEdit?,
+            saving: Boolean,
+        ): InterestsSettingsUiState {
+            val activeDid = (authState as? AuthState.Authenticated)?.did
+            val activeSnapshot = snapshot?.takeIf { activeDid != null && it.accountDid == activeDid }
+            if (activeSnapshot == null) {
+                return InterestsSettingsUiState(
+                    selectedInterests = emptySet(),
+                    legacyInterests = emptyList(),
+                    saving = false,
+                    isLoading = true,
+                )
+            }
+            val effectiveOverride = override?.takeIf { it.accountDid == activeDid }?.tags
+            val activeList = (effectiveOverride ?: activeSnapshot.preferences.interests).distinct()
+            val activeSet = activeList.toCollection(linkedSetOf())
+            val legacy = activeList.filter { it !in InterestCatalog.CANONICAL_TAG_IDS }
+            return InterestsSettingsUiState(
+                selectedInterests = activeSet,
+                legacyInterests = legacy,
+                saving = saving,
+                isLoading = false,
+            )
+        }
+
         private fun handleAccountChange(newDid: String?) {
             if (newDid == activeAccountDid) return
             activeAccountDid = newDid
-            staleAccountPreferences = lastObservedPreferences
-            loadedSnapshot.value = null
             saveGeneration++
             debounceJob?.cancel()
             debounceJob = null
@@ -203,68 +198,25 @@ class InterestsSettingsViewModel
             isSaving.value = false
         }
 
-        private fun onPreferencesReceived(prefs: BskyPreferences) {
+        private fun onSnapshotReceived(snapshot: AccountPreferencesSnapshot?) {
             val currentDid = currentAuthenticatedDid()
             if (currentDid != activeAccountDid) {
                 handleAccountChange(currentDid)
             }
-            if (currentDid == null) {
-                lastObservedPreferences = prefs
-                loadedSnapshot.value = null
-                return
-            }
-            val stalePrefs = staleAccountPreferences
-            if (stalePrefs != null && prefs == stalePrefs && preferencesRepository.currentLoadedAccountDid() != currentDid) {
-                return
-            }
-            acceptLoadedSnapshot(currentDid, prefs)
-        }
+            if (currentDid == null || snapshot == null || snapshot.accountDid != currentDid) return
 
-        private fun onLoadedAccountDidReceived(loadedDid: String) {
-            val currentDid = currentAuthenticatedDid()
-            if (currentDid != activeAccountDid) {
-                handleAccountChange(currentDid)
-            }
-            if (currentDid == null || loadedDid != currentDid) return
-            acceptLoadedSnapshot(currentDid, preferencesRepository.preferences.value)
-        }
-
-        private fun resolveLoadedSnapshot(currentDid: String): ScopedInterestsSnapshot? =
-            loadedSnapshot.value?.takeIf { it.accountDid == currentDid } ?: run {
-                val latestPrefs = preferencesRepository.preferences.value
-                val repoLoadedForCurrent = preferencesRepository.currentLoadedAccountDid() == currentDid
-                val prefsChangedSinceStale = staleAccountPreferences == null || latestPrefs != staleAccountPreferences
-                if (repoLoadedForCurrent || prefsChangedSinceStale) {
-                    acceptLoadedSnapshot(currentDid, latestPrefs)
-                } else {
-                    null
-                }
-            }
-
-        private fun acceptLoadedSnapshot(
-            accountDid: String,
-            prefs: BskyPreferences,
-        ): ScopedInterestsSnapshot {
-            lastObservedPreferences = prefs
-            staleAccountPreferences = null
-            val snapshot =
-                ScopedInterestsSnapshot(
-                    accountDid = accountDid,
-                    interests = prefs.interests.distinct(),
-                )
-            loadedSnapshot.value = snapshot
             val currentOverride = localInterestsOverride.value
-            val matchesOverride =
-                currentOverride?.accountDid == accountDid &&
-                    currentOverride.tags == snapshot.interests
-            if (pendingEdit == null && matchesOverride) {
+            val snapshotInterests = snapshot.preferences.interests.distinct()
+            if (pendingEdit == null &&
+                currentOverride?.accountDid == currentDid &&
+                currentOverride.tags == snapshotInterests
+            ) {
                 localInterestsOverride.value = null
             }
-            return snapshot
         }
 
         private suspend fun persistInterests(edit: ScopedInterestsEdit) {
-            if (currentAuthenticatedDid() != edit.accountDid || loadedSnapshot.value?.accountDid != edit.accountDid) {
+            if (currentAuthenticatedDid() != edit.accountDid || activeLoadedSnapshot(edit.accountDid) == null) {
                 if (localInterestsOverride.value == edit) {
                     localInterestsOverride.value = null
                 }
@@ -293,7 +245,7 @@ class InterestsSettingsViewModel
             if (result.isSuccess) {
                 lastCommittedEdit = edit
                 if (localInterestsOverride.value == edit &&
-                    loadedSnapshot.value?.takeIf { it.accountDid == edit.accountDid }?.interests == edit.tags
+                    activeLoadedSnapshot(edit.accountDid)?.preferences?.interests?.distinct() == edit.tags
                 ) {
                     localInterestsOverride.value = null
                 }

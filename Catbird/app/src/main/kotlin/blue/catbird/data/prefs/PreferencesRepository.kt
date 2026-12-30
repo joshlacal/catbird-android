@@ -30,7 +30,6 @@ import blue.catbird.util.Tid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -52,6 +51,11 @@ class PreferencesAccountChangedException(
     message: String = "Active account changed during preferences update",
 ) : IllegalStateException(message)
 
+data class AccountPreferencesSnapshot(
+    val accountDid: String,
+    val preferences: BskyPreferences,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class PreferencesRepository
@@ -67,10 +71,8 @@ class PreferencesRepository
         private val _preferences = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
         val preferences: StateFlow<BskyPreferences> = _preferences.asStateFlow()
 
-        private val _loadedAccountDid = MutableStateFlow<String?>(null)
-        val loadedAccountDid: Flow<String?> = _loadedAccountDid.asStateFlow()
-
-        fun currentLoadedAccountDid(): String? = _loadedAccountDid.value
+        private val _preferencesSnapshot = MutableStateFlow<AccountPreferencesSnapshot?>(null)
+        val preferencesSnapshot: StateFlow<AccountPreferencesSnapshot?> = _preferencesSnapshot.asStateFlow()
 
         private val writeMutex = Mutex()
         private val prefs: SharedPreferences = context.getSharedPreferences("catbird_preferences_meta", Context.MODE_PRIVATE)
@@ -89,13 +91,13 @@ class PreferencesRepository
                     .distinctUntilChanged()
                     .collectLatest { did ->
                         if (did != null) {
-                            if (_loadedAccountDid.value != did) {
-                                _loadedAccountDid.value = null
+                            if (_preferencesSnapshot.value?.accountDid != did) {
+                                _preferencesSnapshot.value = null
                             }
                             loadCachedPreferences(did)
                             refresh()
                         } else {
-                            _loadedAccountDid.value = null
+                            _preferencesSnapshot.value = null
                             _preferences.value = PreferencesMapper.LOGGED_OUT_DEFAULTS
                         }
                     }
@@ -109,8 +111,9 @@ class PreferencesRepository
                 val cached = dao.get(did)
                 if (cached != null && currentAuthenticatedDid() == did) {
                     val raw = json.decodeFromString<List<AppBskyActorDefsPreferencesPreferencesUnion>>(cached.rawJson)
-                    _preferences.value = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
-                    _loadedAccountDid.value = did
+                    val parsed = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
+                    _preferences.value = parsed
+                    _preferencesSnapshot.value = AccountPreferencesSnapshot(accountDid = did, preferences = parsed)
                 }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to load cached preferences for $did")
@@ -188,7 +191,7 @@ class PreferencesRepository
         ) {
             val parsed = withLocalThreadView(did, decoded)
             _preferences.value = parsed
-            _loadedAccountDid.value = did
+            _preferencesSnapshot.value = AccountPreferencesSnapshot(accountDid = did, preferences = parsed)
             try {
                 val rawJson = json.encodeToString(raw)
                 dao.put(PreferencesCacheEntity(ownerDid = did, rawJson = rawJson, fetchedAtMs = System.currentTimeMillis()))
@@ -309,7 +312,7 @@ class PreferencesRepository
                     atProtoClient.app.bsky.actor.putPreferences(
                         AppBskyActorPutPreferencesInput(preferences = updatedRaw),
                     )
-                if (resp.responseCode in 200..299) {
+                if (resp.responseCode in 200..299 && currentAuthenticatedDid() == did) {
                     publish(did, updatedRaw, migrated)
                     prefs.edit { putBoolean(migrationKey, true) }
                     migrated
@@ -371,7 +374,12 @@ class PreferencesRepository
                     (authRepository.authState.value as? AuthState.Authenticated)?.did
                         ?: return Result.failure(IllegalStateException("User is not authenticated"))
                 prefs.edit { putBoolean(treeViewKey(did), treeViewEnabled) }
-                _preferences.value = withLocalThreadView(did, _preferences.value)
+                val updated = withLocalThreadView(did, _preferences.value)
+                _preferences.value = updated
+                val currentSnapshot = _preferencesSnapshot.value
+                if (currentSnapshot != null && currentSnapshot.accountDid == did) {
+                    _preferencesSnapshot.value = currentSnapshot.copy(preferences = updated)
+                }
             }
             // Tree view is local-only; only a sort change needs a server write.
             return if (sort == null) {
