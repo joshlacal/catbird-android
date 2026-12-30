@@ -121,13 +121,10 @@ internal fun ComposerPostTextField(
 
 private const val IMAGE_MIME_PREFIX = "image/"
 private const val IMAGE_MIME_WILDCARD = "image/*"
-private val SUPPORTED_IMAGE_URI_SCHEMES =
-    setOf(
-        ContentResolver.SCHEME_CONTENT,
-        ContentResolver.SCHEME_FILE,
-        ContentResolver.SCHEME_ANDROID_RESOURCE,
-    )
 
+// Only content:// URIs are accepted from external clipboard, keyboard, and drag-and-drop sources,
+// matching ShareIntentParser.kt; file:// and android.resource:// from untrusted callers could
+// reference app-private files inside Catbird's sandbox.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun rememberComposerReceiveContentListener(onPasteImages: (List<Uri>) -> Unit): ReceiveContentListener {
@@ -180,31 +177,20 @@ private fun isImageContentUri(
     contentResolver: ContentResolver,
     allowUnknownContentUriFallback: Boolean,
 ): Boolean {
-    val scheme = uri.scheme?.lowercase(Locale.US)
-    return if (scheme == null || scheme !in SUPPORTED_IMAGE_URI_SCHEMES) {
-        false
-    } else {
-        val explicitMimeType =
-            resolveContentResolverMimeType(uri, scheme, contentResolver)
-                ?: resolveExtensionMimeType(uri)
-        when {
-            explicitMimeType != null -> explicitMimeType.startsWith(IMAGE_MIME_PREFIX, ignoreCase = true)
-            scheme == ContentResolver.SCHEME_CONTENT && allowUnknownContentUriFallback -> true
-            else -> false
-        }
+    if (!uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) {
+        return false
     }
+    val explicitMimeType =
+        resolveContentResolverMimeType(uri, contentResolver)
+            ?: resolveExtensionMimeType(uri)
+    return explicitMimeType?.startsWith(IMAGE_MIME_PREFIX, ignoreCase = true)
+        ?: allowUnknownContentUriFallback
 }
 
 private fun resolveContentResolverMimeType(
     uri: Uri,
-    scheme: String,
     contentResolver: ContentResolver,
-): String? =
-    if (scheme != ContentResolver.SCHEME_CONTENT && scheme != ContentResolver.SCHEME_ANDROID_RESOURCE) {
-        null
-    } else {
-        queryContentResolverType(uri, contentResolver) ?: queryImageStreamType(uri, contentResolver)
-    }
+): String? = queryContentResolverType(uri, contentResolver) ?: queryImageStreamType(uri, contentResolver)
 
 private fun queryContentResolverType(
     uri: Uri,

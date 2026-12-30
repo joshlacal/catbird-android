@@ -416,4 +416,37 @@ class PostComposerSharedMediaTest {
                 }
             }
         }
+
+    @Test
+    fun `pasteImages ignores unsupported file and android resource schemes`() =
+        runTest {
+            val vm = createViewModel(SavedStateHandle())
+            val contentUri = Uri.parse("content://clipboard/image/allowed.png")
+            val fileUri = Uri.parse("file:///storage/emulated/0/Pictures/private.png")
+            val resourceUri = Uri.parse("android.resource://blue.catbird/drawable/sample.png")
+            mockkStatic(Context::processAndSaveImage)
+            try {
+                every { context.processAndSaveImage(contentUri, contentResolver) } returns
+                    Triple(File("/cache/pasted_allowed.jpg"), 100, 100)
+
+                vm.pasteImages(listOf(fileUri, resourceUri), contentResolver)
+                advanceUntilIdle()
+                assertTrue(
+                    vm.uiState.value.activePost.images
+                        .isEmpty(),
+                )
+
+                vm.pasteImages(listOf(fileUri, contentUri, resourceUri), contentResolver)
+                advanceUntilIdle()
+                assertEquals(
+                    1,
+                    vm.uiState.value.activePost.images.size,
+                )
+                io.mockk.verify(exactly = 1) { context.processAndSaveImage(contentUri, contentResolver) }
+                io.mockk.verify(exactly = 0) { context.processAndSaveImage(fileUri, contentResolver) }
+                io.mockk.verify(exactly = 0) { context.processAndSaveImage(resourceUri, contentResolver) }
+            } finally {
+                unmockkStatic(Context::processAndSaveImage)
+            }
+        }
 }

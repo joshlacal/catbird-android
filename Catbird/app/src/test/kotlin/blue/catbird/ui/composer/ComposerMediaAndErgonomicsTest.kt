@@ -535,9 +535,9 @@ class ComposerMediaAndErgonomicsTest {
         val input = composeTestRule.onNodeWithTag("composer_input")
         input.performClick()
 
-        val imageUri = Uri.parse("file:///storage/emulated/0/Pictures/sunset.png")
+        val imageUri = Uri.parse("content://blue.catbird.test.provider/images/sunset.png")
         val linkUri = Uri.parse("https://bsky.app/profile/alice.bsky.social/post/3k2")
-        val pdfUri = Uri.parse("file:///storage/emulated/0/Documents/notes.pdf")
+        val pdfUri = Uri.parse("content://blue.catbird.test.provider/documents/notes.pdf")
         val mixedClip =
             ClipData(
                 ClipDescription(
@@ -567,5 +567,67 @@ class ComposerMediaAndErgonomicsTest {
         assertEquals(listOf(linkUri, pdfUri), preservedItems.mapNotNull { it.uri })
         assertEquals(listOf("Sunset caption"), preservedItems.mapNotNull { it.text?.toString() })
         assertEquals("Sunset caption", draft.text)
+    }
+
+    @Test
+    fun composerPostCard_contentReceiverRejectsFileAndResourceUrisAndPreservesText() {
+        var draft by mutableStateOf(ComposerPostDraft(id = "p1", text = ""))
+        val pastedBatches = mutableListOf<List<Uri>>()
+        var remainingClip: ClipData? = null
+        setPasteablePostCard(
+            draftProvider = { draft },
+            onTextChange = { text -> draft = draft.copy(text = text) },
+            onPasteImages = { uris -> pastedBatches += uris },
+            onRemainingClip = { clip -> remainingClip = clip },
+        )
+
+        val clipboard =
+            ApplicationProvider
+                .getApplicationContext<Context>()
+                .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val input = composeTestRule.onNodeWithTag("composer_input")
+        input.performClick()
+
+        val fileImageUri = Uri.parse("file:///storage/emulated/0/Pictures/private.png")
+        val resourceImageUri = Uri.parse("android.resource://blue.catbird/drawable/sample.png")
+        val unsupportedClip =
+            ClipData(
+                ClipDescription("unsupported-schemes", arrayOf("image/png", ClipDescription.MIMETYPE_TEXT_PLAIN)),
+                ClipData.Item(fileImageUri),
+            ).apply {
+                addItem(ClipData.Item(resourceImageUri))
+                addItem(ClipData.Item("Caption only"))
+            }
+        clipboard.setPrimaryClip(unsupportedClip)
+        input.performSemanticsAction(SemanticsActions.PasteText)
+        composeTestRule.waitForIdle()
+
+        assertTrue("Unsupported file:// and android.resource:// URIs must not reach image importer", pastedBatches.isEmpty())
+        val preservedItems =
+            requireNotNull(remainingClip).let { clip ->
+                (0 until clip.itemCount).map { clip.getItemAt(it) }
+            }
+        assertEquals(listOf(fileImageUri, resourceImageUri), preservedItems.mapNotNull { it.uri })
+        assertEquals("Caption only", draft.text)
+
+        clipboard.setPrimaryClip(
+            ClipData(
+                ClipDescription("single-file", arrayOf("image/png")),
+                ClipData.Item(fileImageUri),
+            ),
+        )
+        input.performSemanticsAction(SemanticsActions.PasteText)
+        composeTestRule.waitForIdle()
+
+        clipboard.setPrimaryClip(
+            ClipData(
+                ClipDescription("single-resource", arrayOf("image/png")),
+                ClipData.Item(resourceImageUri),
+            ),
+        )
+        input.performSemanticsAction(SemanticsActions.PasteText)
+        composeTestRule.waitForIdle()
+
+        assertTrue("Single-item file:// and android.resource:// clips must also stay outside importer", pastedBatches.isEmpty())
     }
 }

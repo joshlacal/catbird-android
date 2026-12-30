@@ -1998,9 +1998,10 @@ class PostComposerViewModel
             contentResolver: ContentResolver,
             postId: String = _uiState.value.activePost.id,
         ) {
+            val contentUris = uris.filter { it.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true) }
             val ui = _uiState.value
             val post =
-                if (uris.isEmpty() || ui.isPosting) {
+                if (contentUris.isEmpty() || ui.isPosting) {
                     null
                 } else {
                     ui.threadState.posts.firstOrNull { it.id == postId }
@@ -2017,7 +2018,7 @@ class PostComposerViewModel
                     _events.emit(ComposerEvent.ShowToastRes(blockedMessageRes))
                 }
             } else {
-                addImages(uris, contentResolver, postId)
+                addImages(contentUris, contentResolver, postId)
             }
         }
 
