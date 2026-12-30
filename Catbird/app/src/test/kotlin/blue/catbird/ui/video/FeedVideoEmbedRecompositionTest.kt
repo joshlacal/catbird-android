@@ -9,11 +9,18 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.test.core.app.ApplicationProvider
 import blue.catbird.data.settings.SettingsRepository
@@ -35,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [Build.VERSION_CODES.UPSIDE_DOWN_CAKE], qualifiers = "w360dp-h640dp-xxhdpi", application = android.app.Application::class)
 class FeedVideoEmbedRecompositionTest {
@@ -299,6 +307,89 @@ class FeedVideoEmbedRecompositionTest {
         assertTrue((counts[keys[1]] ?: 0) > baseline.getValue(keys[1]))
         assertEquals(0, (counts[keys[2]] ?: 0) - baseline.getValue(keys[2]))
         assertEquals(0, (counts[keys[3]] ?: 0) - baseline.getValue(keys[3]))
+        coordinator.release()
+    }
+
+    private fun captionedTracks(): Tracks =
+        Tracks(
+            listOf(
+                Tracks.Group(
+                    TrackGroup(Format.Builder().setSampleMimeType(MimeTypes.TEXT_VTT).build()),
+                    false,
+                    intArrayOf(C.FORMAT_HANDLED),
+                    booleanArrayOf(false),
+                ),
+            ),
+        )
+
+    private fun deliverSeek(listeners: List<Player.Listener>) {
+        val oldPosition = mockk<Player.PositionInfo>(relaxed = true)
+        val newPosition = mockk<Player.PositionInfo>(relaxed = true)
+        composeTestRule.runOnUiThread {
+            listeners.toList().forEach {
+                it.onPositionDiscontinuity(oldPosition, newPosition, Player.DISCONTINUITY_REASON_SEEK)
+            }
+        }
+    }
+
+    @Test
+    fun captionsAvailableAndUnavailable_preservesControlsAndIsolatedCountdown() {
+        var positionMs = 0L
+        var positionReads = 0
+        var currentTracks = Tracks.EMPTY
+        val listeners = mutableListOf<Player.Listener>()
+        val player =
+            createControllablePlayer({ 10_500L }, { positionReads++.let { positionMs } }, listeners).apply {
+                every { getCurrentTracks() } answers { currentTracks }
+            }
+        val coordinator = createCoordinatorWithMockPlayer(player)
+        val video = sampleVideo("https://example.com/captions-embed.m3u8")
+        val postUri = "at://did:plc:test/app.bsky.feed.post/captions"
+        val key = "$postUri/${video.playlist}"
+        coordinator.requestActivation(key)
+
+        val counts = mutableMapOf<String, Int>()
+        setVideoContent(coordinator, listOf(postUri to video), counts)
+        composeTestRule.waitForIdle()
+        setPlaying(listeners, true)
+
+        // Captions unavailable: CC control hidden, countdown isolated from root.
+        composeTestRule.onNodeWithContentDescription("Turn captions on").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Turn captions off").assertDoesNotExist()
+        val rootCountWithNoCaptions = counts[key] ?: 0
+        positionMs = 1_000L
+        composeTestRule.mainClock.advanceTimeBy(500)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("-0:09").assertIsDisplayed()
+        assertEquals(0, (counts[key] ?: 0) - rootCountWithNoCaptions)
+
+        // Captions become available: CC control appears and toggles persisted preference.
+        currentTracks = captionedTracks()
+        composeTestRule.runOnUiThread { listeners.toList().forEach { it.onTracksChanged(currentTracks) } }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription("Turn captions on").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(coordinator.captionsEnabled.value)
+        composeTestRule.onNodeWithContentDescription("Turn captions off").assertIsDisplayed()
+
+        // Countdown ticks and paused seek remain isolated from root with captions enabled.
+        val rootCountWithCaptions = counts[key] ?: 0
+        positionMs = 2_000L
+        composeTestRule.mainClock.advanceTimeBy(500)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("-0:08").assertIsDisplayed()
+        assertEquals(0, (counts[key] ?: 0) - rootCountWithCaptions)
+
+        setPlaying(listeners, false)
+        val rootCountAfterPause = counts[key] ?: 0
+        val readsAfterPause = positionReads
+        positionMs = 4_000L
+        deliverSeek(listeners)
+        composeTestRule.mainClock.advanceTimeBy(550)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("-0:06").assertIsDisplayed()
+        assertEquals(0, (counts[key] ?: 0) - rootCountAfterPause)
+        assertEquals(readsAfterPause + 1, positionReads)
         coordinator.release()
     }
 }
