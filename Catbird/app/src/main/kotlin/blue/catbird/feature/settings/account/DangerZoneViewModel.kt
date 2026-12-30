@@ -203,20 +203,26 @@ class DangerZoneViewModel
                 )
         }
 
-        private suspend fun eraseHostedEncryptedChatData(did: String): String? =
+        private suspend fun eraseEncryptedChatDataBeforeDeletion(did: String): Boolean =
             try {
                 authRepository.deleteEncryptedChatDataBeforeAccountDeletion(did)
-                null
+                true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Timber.e(e, "Failed to erase hosted encrypted chat data after account deletion")
-                UiErrorMapper
-                    .map(
+                Timber.e(e, "Failed to erase encrypted chat data before account deletion")
+                val mapped =
+                    UiErrorMapper.map(
                         throwable = e,
-                        fallbackTitle = "Account deleted with cleanup warning",
-                        fallbackMessage = "Your account was deleted, but some hosted encrypted chat data could not be erased.",
-                    ).message
+                        fallbackTitle = "Couldn't erase encrypted chat data",
+                        fallbackMessage = "We couldn't erase your encrypted chat data before account deletion. Please try again.",
+                    )
+                _uiState.value =
+                    _uiState.value.copy(
+                        deletePending = false,
+                        error = mapped.message,
+                    )
+                false
             }
 
         fun confirmDelete(
@@ -238,12 +244,13 @@ class DangerZoneViewModel
                     localWipeWarning = null,
                 )
             viewModelScope.launch {
+                if (!eraseEncryptedChatDataBeforeDeletion(did)) return@launch
+
                 when (val result = accountRepository.deleteAccount(did, password, code)) {
                     is AccountResult.Success -> {
-                        val hostedCleanupWarning = eraseHostedEncryptedChatData(did)
                         // The purge signs the account out as well; see deactivate.
                         val purge = authRepository.purgeLocalAccountData(did)
-                        val warning = localWipeWarning(purge) ?: hostedCleanupWarning
+                        val warning = localWipeWarning(purge)
                         if (warning != null) {
                             _uiState.value =
                                 _uiState.value.copy(
@@ -263,6 +270,15 @@ class DangerZoneViewModel
                         }
                     }
                     is AccountResult.Failure -> {
+                        // The encrypted chat data was erased above, but the account still exists
+                        // and stays signed in: let the chat layer work out where that leaves it.
+                        try {
+                            authRepository.refreshMLSEligibility(did)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.w(e, "Could not re-check encrypted chat eligibility after a failed account deletion")
+                        }
                         _uiState.value =
                             _uiState.value.copy(
                                 deletePending = false,

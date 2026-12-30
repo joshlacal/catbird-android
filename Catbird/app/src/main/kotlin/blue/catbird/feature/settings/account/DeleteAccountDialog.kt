@@ -194,7 +194,7 @@ fun DeleteAccountDialog(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Text(
-                            text = stringResource(R.string.settings_detail_encrypted_chat_erased_after_confirmation),
+                            text = stringResource(R.string.settings_detail_encrypted_chat_erased_first_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

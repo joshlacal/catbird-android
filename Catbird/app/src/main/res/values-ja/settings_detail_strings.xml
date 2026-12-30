@@ -250,7 +250,7 @@
     <string name="settings_detail_deactivating">無効化中…</string>
     <string name="settings_detail_deactivate">無効化</string>
     <string name="settings_detail_delete_account_2">アカウントを削除</string>
-    <string name="settings_detail_deleting_your_account_will_permanently_erase">アカウントを削除すると、Bluesky のプロフィール・投稿・アカウントデータが完全に削除され、続いて暗号化チャット履歴、デバイス鍵、暗号化されたメッセージバックアップが消去されます。この操作は取り消せません。</string>
+    <string name="settings_detail_deleting_your_account_will_permanently_erase">アカウントを削除すると、まず暗号化チャット履歴、デバイス鍵、暗号化されたメッセージバックアップが完全に消去され、続いて Bluesky のプロフィール・投稿・アカウントデータが削除されます。この操作は取り消せません。</string>
     <string name="settings_detail_enter_the_verification_code_sent_to">メールに送信された確認コードとアカウントのパスワードを入力してください:</string>
     <string name="settings_detail_confirmation_code">確認コード</string>
     <string name="settings_detail_resend_code">コードを再送信</string>
@@ -258,7 +258,7 @@
     <string name="settings_detail_password_min_length_error">パスワードは8文字以上である必要があります。</string>
     <string name="settings_detail_show_password">パスワードを表示</string>
     <string name="settings_detail_hide_password">パスワードを隠す</string>
-    <string name="settings_detail_encrypted_chat_erased_after_confirmation">暗号化されたチャットデータは、アカウント削除が確定された後にのみ消去されます。</string>
+    <string name="settings_detail_encrypted_chat_erased_first_note">確認コードとパスワードをよく確認してください。Bluesky アカウントを削除する前に、暗号化チャットデータが消去されます。</string>
     <string name="settings_detail_all_encrypted_mls_chat_data_device">すべての暗号化チャットデータ、デバイス鍵、暗号化バックアップ、およびアカウントデータが完全に消去されます。</string>
     <string name="settings_detail_permanently_delete">完全に削除</string>
     <string name="settings_detail_deactivate_instead">代わりに無効化する</string>

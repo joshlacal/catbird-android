@@ -173,7 +173,7 @@ class DangerZoneViewModelTest {
         }
 
     @Test
-    fun `confirmDelete failure does not erase encrypted chat data, returns to verify step, and sets error`() =
+    fun `confirmDelete failure returns to verify step and sets error`() =
         runTest {
             coEvery { accountRepository.deleteAccount("did:plc:alice", "password123", "ABCDE") } returns
                 AccountResult.Failure(AccountError.INVALID_TOKEN, "Invalid token")
@@ -189,14 +189,27 @@ class DangerZoneViewModelTest {
             assertFalse(done)
             assertEquals(DeleteStep.VERIFY_CODE, vm.uiState.value.deleteStep)
             assertNotNull(vm.uiState.value.error)
-            coVerify(exactly = 0) { authRepository.deleteEncryptedChatDataBeforeAccountDeletion(any()) }
             coVerify(exactly = 0) { authRepository.purgeLocalAccountData(any()) }
             coVerify(exactly = 0) { authRepository.logout() }
-            coVerify(exactly = 0) { authRepository.refreshMLSEligibility(any()) }
         }
 
     @Test
-    fun `delete names the signed-in account, deletes on PDS before erasing chat data, and does not sign out after purge`() =
+    fun `failed PDS deletion re-checks encrypted chat eligibility`() =
+        runTest {
+            // By this point the account's encrypted chat data has been erased, but the account
+            // itself still exists and stays signed in.
+            coEvery { accountRepository.deleteAccount("did:plc:alice", "password123", "ABCDE") } returns
+                AccountResult.Failure(AccountError.INVALID_TOKEN, "Invalid token")
+
+            val vm = DangerZoneViewModel(accountRepository, authRepository)
+            vm.confirmDelete("ABCDE", "password123", onDone = {})
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) { authRepository.refreshMLSEligibility("did:plc:alice") }
+        }
+
+    @Test
+    fun `delete names the signed-in account, erases chat data before the PDS deletion, and does not sign out after the purge`() =
         runTest {
             every { accountRepository.accountInfo } returns
                 MutableStateFlow(
@@ -213,8 +226,8 @@ class DangerZoneViewModelTest {
 
             assertTrue(done)
             coVerifyOrder {
-                accountRepository.deleteAccount("did:plc:alice", "password123", "ABCDE")
                 authRepository.deleteEncryptedChatDataBeforeAccountDeletion("did:plc:alice")
+                accountRepository.deleteAccount("did:plc:alice", "password123", "ABCDE")
                 authRepository.purgeLocalAccountData("did:plc:alice")
             }
             coVerify(exactly = 0) { authRepository.logout() }
@@ -222,14 +235,11 @@ class DangerZoneViewModelTest {
         }
 
     @Test
-    fun `confirmDelete still runs local purge and surfaces warning when hosted chat cleanup throws after PDS deletion`() =
+    fun `confirmDelete aborts PDS deletion when encrypted chat data wipe fails`() =
         runTest {
-            coEvery { accountRepository.deleteAccount("did:plc:alice", "password123", "ABCDE") } returns
-                AccountResult.Success(Unit)
             coEvery {
                 authRepository.deleteEncryptedChatDataBeforeAccountDeletion("did:plc:alice")
             } throws IllegalStateException("mls-ds unreachable")
-            coEvery { authRepository.purgeLocalAccountData("did:plc:alice") } returns LocalWipeOutcome.Complete
 
             val vm = DangerZoneViewModel(accountRepository, authRepository)
             var done = false
@@ -237,9 +247,10 @@ class DangerZoneViewModelTest {
             advanceUntilIdle()
 
             assertFalse(done)
-            assertEquals(DeleteStep.LOCAL_WIPE_WARNING, vm.uiState.value.deleteStep)
-            assertNotNull(vm.uiState.value.localWipeWarning)
-            coVerify(exactly = 1) { authRepository.purgeLocalAccountData("did:plc:alice") }
+            val errorMessage = vm.uiState.value.error ?: ""
+            assertTrue(errorMessage.contains("encrypted chat data"))
+            coVerify(exactly = 0) { accountRepository.deleteAccount(any(), any(), any()) }
+            coVerify(exactly = 0) { authRepository.purgeLocalAccountData(any()) }
         }
 
     @Test

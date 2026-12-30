@@ -49,8 +49,9 @@ class DangerZoneDialogsTest {
         composeTestRule.onNodeWithText("Password must be at least 8 characters.").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Continue").assertIsNotEnabled()
         composeTestRule
-            .onNodeWithText("Your encrypted chat data is only erased after your account deletion is confirmed.")
-            .performScrollTo()
+            .onNodeWithText(
+                "Double-check your code and password. Encrypted chat data is erased before your Bluesky account is deleted.",
+            ).performScrollTo()
             .assertIsDisplayed()
 
         composeTestRule

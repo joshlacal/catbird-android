@@ -254,7 +254,7 @@
     <string name="settings_detail_deactivating">Deactivating…</string>
     <string name="settings_detail_deactivate">Deactivate</string>
     <string name="settings_detail_delete_account_2">Delete Account</string>
-    <string name="settings_detail_deleting_your_account_will_permanently_erase">Deleting your account will permanently delete your Bluesky profile, posts, and account data, then erase your encrypted chat history, device keys, and encrypted message backups. This action cannot be undone.</string>
+    <string name="settings_detail_deleting_your_account_will_permanently_erase">Deleting your account will permanently erase your encrypted chat history, device keys, and encrypted message backups first, then delete your Bluesky profile, posts, and account data. This action cannot be undone.</string>
     <string name="settings_detail_enter_the_verification_code_sent_to">Enter the verification code sent to your email and your account password:</string>
     <string name="settings_detail_confirmation_code">Confirmation Code</string>
     <string name="settings_detail_resend_code">Resend code</string>
@@ -262,7 +262,7 @@
     <string name="settings_detail_password_min_length_error">Password must be at least 8 characters.</string>
     <string name="settings_detail_show_password">Show password</string>
     <string name="settings_detail_hide_password">Hide password</string>
-    <string name="settings_detail_encrypted_chat_erased_after_confirmation">Your encrypted chat data is only erased after your account deletion is confirmed.</string>
+    <string name="settings_detail_encrypted_chat_erased_first_note">Double-check your code and password. Encrypted chat data is erased before your Bluesky account is deleted.</string>
     <string name="settings_detail_all_encrypted_mls_chat_data_device">All encrypted chat data, device keys, encrypted backups, and account data will be permanently wiped.</string>
     <string name="settings_detail_permanently_delete">Permanently Delete</string>
     <string name="settings_detail_deactivate_instead">Deactivate instead</string>
