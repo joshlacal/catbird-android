@@ -170,6 +170,12 @@ data class PostCardData(
     val moderationMediaUi: ModerationUi? = null,
     val verification: VerificationState? = null,
     val authorLiveStatus: LiveStatus? = null,
+    /**
+     * Whether both the original post and its author are known to be publicly visible
+     * (no active `!no-unauthenticated` label). `null` indicates unknown visibility, which
+     * suppresses external actions such as opening Google Translate.
+     */
+    val isPubliclyVisible: Boolean? = null,
 ) {
     val uri: String get() = postUri
 }
@@ -810,10 +816,32 @@ fun PostCard(
                         val translationState by translationFlow.collectAsStateWithLifecycle(
                             initialValue = translationService.currentState(post.postUri),
                         )
+                        val externalUrlOpener = LocalExternalUrlOpener.current
+                        val translatableText =
+                            resolveGoogleTranslateSourceText(
+                                primaryText = post.text,
+                                fallbackCaption = caption,
+                                isPubliclyVisible = post.isPubliclyVisible,
+                            )
                         InlinePostTranslation(
                             state = translationState,
                             onHide = { translationService.clear(post.postUri) },
                             onRetry = { postActionController.translate(post.toPostMenuTarget()) },
+                            onOpenGoogleTranslate =
+                                translatableText?.let { sourceText ->
+                                    {
+                                        val url = translationService.googleTranslateUrl(sourceText)
+                                        if (externalUrlOpener != null) {
+                                            externalUrlOpener(url)
+                                        } else {
+                                            InAppBrowser.openUrl(
+                                                context,
+                                                url,
+                                                PostCardServicesCache.settings(context).useInAppBrowser,
+                                            )
+                                        }
+                                    }
+                                },
                         )
                     }
                 }
@@ -1043,6 +1071,7 @@ fun FeedPost.toPostCardData(): PostCardData {
         facets = facets,
         verification = author.verification,
         authorLiveStatus = author.status,
+        isPubliclyVisible = isPubliclyVisibleForExternalTranslation(),
     )
 }
 

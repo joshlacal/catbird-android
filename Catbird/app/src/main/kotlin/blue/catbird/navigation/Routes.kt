@@ -36,7 +36,7 @@ object Routes {
     const val PROFILE_FOLLOWING = "profile/{did}/following"
     const val PROFILE_KNOWN_FOLLOWERS = "profile/{did}/known_followers"
     const val CONVERSATION_DETAIL = "conversation/{conversationId}"
-    const val BSKY_CONVERSATION = "bsky_conversation/{convoId}?pendingEmbedUri={pendingEmbedUri}"
+    const val BSKY_CONVERSATION = "bsky_conversation/{convoId}?pendingEmbedUri={pendingEmbedUri}&pendingText={pendingText}"
     const val NEW_CONVERSATION = "new_conversation"
     const val NEW_CONVERSATION_ROUTE = "new_conversation?recipientDid={recipientDid}"
     const val GROUP_DETAIL = "group_detail/{conversationId}"
@@ -148,12 +148,20 @@ object Routes {
     fun bskyConversation(
         convoId: String,
         pendingEmbedUri: String? = null,
+        pendingText: String? = null,
     ): String {
         val encodedConvoId = encodePathSegment(convoId)
-        return if (pendingEmbedUri != null) {
-            "bsky_conversation/$encodedConvoId?pendingEmbedUri=${URLEncoder.encode(pendingEmbedUri, "UTF-8")}"
-        } else {
+        val params = mutableListOf<String>()
+        if (pendingEmbedUri != null) {
+            params.add("pendingEmbedUri=${URLEncoder.encode(pendingEmbedUri, "UTF-8")}")
+        }
+        if (pendingText != null) {
+            params.add("pendingText=${URLEncoder.encode(pendingText, "UTF-8")}")
+        }
+        return if (params.isEmpty()) {
             "bsky_conversation/$encodedConvoId"
+        } else {
+            "bsky_conversation/$encodedConvoId?${params.joinToString("&")}"
         }
     }
 

@@ -7,7 +7,7 @@
     <string name="chat_leave_conversation">会話を退出</string>
     <string name="chat_report_spam">スパムを通報</string>
     <string name="chat_block_sender">送信者をブロック</string>
-    <string name="chat_end_to_end_encrypted">" エンドツーエンド暗号化"</string>
+    <string name="chat_end_to_end_encrypted">エンドツーエンド暗号化</string>
     <string name="chat_leave_group_2">グループを退出しますか？</string>
     <string name="chat_leave_conversation_2">会話を退出しますか？</string>
     <string name="chat_you_ll_no_longer_receive_messages">この会話からのメッセージは届かなくなります。</string>
@@ -175,6 +175,12 @@
     <string name="chat_recovery_not_set_up">未設定</string>
     <string name="chat_block_user_confirm_title">%1$sさんをブロックしますか？</string>
     <string name="chat_block_user_confirm_body">ブロックしたアカウントは、あなたへのメッセージ送信、投稿への返信、プロフィールの閲覧ができなくなります。</string>
+    <string name="chat_could_not_send">送信できませんでした</string>
+    <string name="chat_encryption_and_safety_number">暗号化と安全番号</string>
+    <string name="chat_copy_safety_number">安全番号をコピー</string>
+    <string name="chat_safety_number_copied">コピーしました</string>
+    <string name="chat_e2e_summary_body">この会話のメッセージはエンドツーエンドで暗号化されています。参加者の承認済みデバイスのみが閲覧できます。</string>
+    <string name="chat_loading_safety_number">安全番号を読み込み中…</string>
     <string name="chat_more_reactions">その他のリアクション</string>
     <string name="chat_reject_request_title">%1$s からのリクエストを拒否</string>
     <string name="chat_block_requires_confirmation">ブロックする前に確認が必要です</string>

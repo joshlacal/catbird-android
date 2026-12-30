@@ -452,6 +452,12 @@ class SettingsRepository(
 
     fun observeAutoplayDisabled(): Flow<Boolean> = observeKey(KEY_AUTOPLAY_DISABLED) { autoplayDisabled }
 
+    var captionsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CAPTIONS_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(KEY_CAPTIONS_ENABLED, value) }
+
+    fun observeCaptionsEnabled(): Flow<Boolean> = observeKey(KEY_CAPTIONS_ENABLED) { captionsEnabled }
+
     var largeAltBadgeEnabled: Boolean
         get() = prefs.getBoolean(KEY_LARGE_ALT_BADGE, false)
         set(value) = prefs.edit { putBoolean(KEY_LARGE_ALT_BADGE, value) }
@@ -630,6 +636,24 @@ class SettingsRepository(
     fun observeFollowProgressDismissed(did: String?): Flow<Boolean> {
         val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_DISMISSED, did)
         return observeKey(key) { isFollowProgressDismissed(did) }
+    }
+
+    fun isFollowProgressHydrated(did: String?): Boolean {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_HYDRATED, did)
+        return prefs.getBoolean(key, false)
+    }
+
+    fun setFollowProgressHydrated(
+        did: String?,
+        hydrated: Boolean,
+    ) {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_HYDRATED, did)
+        prefs.edit { putBoolean(key, hydrated) }
+    }
+
+    fun observeFollowProgressHydrated(did: String?): Flow<Boolean> {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_HYDRATED, did)
+        return observeKey(key) { isFollowProgressHydrated(did) }
     }
 
     private fun scopedKey(
@@ -852,6 +876,7 @@ class SettingsRepository(
 
         private const val KEY_EXTERNAL_EMBED_PREFIX = "external_embed_"
         private const val KEY_AUTOPLAY_DISABLED = "autoplay_disabled"
+        private const val KEY_CAPTIONS_ENABLED = "captions_enabled"
         private const val KEY_LARGE_ALT_BADGE = "large_alt_badge"
         private const val KEY_CONTENT_LANGUAGES = "content_languages"
         private const val KEY_TRENDING_TOPICS_DISABLED = "trending_topics_disabled"
@@ -879,6 +904,7 @@ class SettingsRepository(
         private const val KEY_NUX_SNOOZE_UNTIL = "nux_snooze_until"
         private const val KEY_FOLLOW_PROGRESS_COUNT = "follow_progress_count"
         private const val KEY_FOLLOW_PROGRESS_DISMISSED = "follow_progress_dismissed"
+        private const val KEY_FOLLOW_PROGRESS_HYDRATED = "follow_progress_hydrated"
         const val MAX_POST_LANGUAGE_HISTORY = 6
         const val MAX_POST_LANGUAGES = blue.catbird.domain.model.MAX_POST_LANGUAGES
     }

@@ -3,15 +3,22 @@ package blue.catbird.services.posting
 import java.net.URI
 
 class LinkCardSuggester {
-    data class DetectedLink(val url: String, val byteEnd: Int, val textAfter: String)
-
-    private val urlRegex = Regex(
-        "^https?://(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,}(?::\\d+)?(?:/[^\\s]*)?$",
-        RegexOption.IGNORE_CASE
+    data class DetectedLink(
+        val url: String,
+        val byteEnd: Int,
+        val textAfter: String,
     )
 
+    companion object {
+        private val URL_REGEX =
+            Regex(
+                """^https?://(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}(?::\d+)?(?:/[^\s]*)?$""",
+                RegexOption.IGNORE_CASE,
+            )
+    }
+
     fun isValidUrlAndDomain(value: String): Boolean {
-        if (!urlRegex.matches(value)) return false
+        if (!URL_REGEX.matches(value)) return false
         return try {
             val uri = URI(value)
             val host = uri.host ?: return false
@@ -40,13 +47,20 @@ class LinkCardSuggester {
         prev: List<DetectedLink>,
         pastSuggested: MutableSet<String>,
     ): String? {
+        if (next.isEmpty()) {
+            pastSuggested.clear()
+            return null
+        }
+
         // Re-arm URLs that have vanished from text
-        val currentUrls = next.map { it.url }.toSet()
-        pastSuggested.retainAll(currentUrls)
+        if (pastSuggested.isNotEmpty()) {
+            val currentUrls = next.mapTo(HashSet(next.size)) { it.url }
+            pastSuggested.retainAll(currentUrls)
+        }
 
         if (immediate) {
             for (link in next) {
-                if (isValidUrlAndDomain(link.url) && !pastSuggested.contains(link.url)) {
+                if (!pastSuggested.contains(link.url) && isValidUrlAndDomain(link.url)) {
                     pastSuggested.add(link.url)
                     return link.url
                 }
@@ -54,22 +68,32 @@ class LinkCardSuggester {
             return null
         }
 
+        val prevByUrl =
+            if (prev.isEmpty()) {
+                emptyMap()
+            } else {
+                HashMap<String, DetectedLink>(prev.size).apply {
+                    for (link in prev) {
+                        putIfAbsent(link.url, link)
+                    }
+                }
+            }
+
         // Typing heuristic
         for (nextLink in next) {
-            if (!isValidUrlAndDomain(nextLink.url) || pastSuggested.contains(nextLink.url)) {
+            if (pastSuggested.contains(nextLink.url) || !isValidUrlAndDomain(nextLink.url)) {
                 continue
             }
 
-            val prevLink = prev.find { it.url == nextLink.url }
-            val isStable = when {
-                // User typed whitespace after the link
-                nextLink.textAfter.isNotEmpty() && nextLink.textAfter.contains(Regex("\\s")) -> true
-                // User typed punctuation followed by space/newline or ended with space
-                nextLink.textAfter.startsWith(" ") || nextLink.textAfter.startsWith("\n") -> true
-                // Text after didn't change across strokes -> user typed elsewhere
-                prevLink != null && prevLink.textAfter == nextLink.textAfter && prevLink.textAfter.isNotEmpty() -> true
-                else -> false
-            }
+            val prevLink = prevByUrl[nextLink.url]
+            val isStable =
+                when {
+                    // User typed whitespace after the link (covers space, newline, tab, etc.)
+                    nextLink.textAfter.any { it.isWhitespace() } -> true
+                    // Text after didn't change across strokes -> user typed elsewhere
+                    prevLink != null && prevLink.textAfter == nextLink.textAfter && prevLink.textAfter.isNotEmpty() -> true
+                    else -> false
+                }
 
             if (isStable) {
                 pastSuggested.add(nextLink.url)

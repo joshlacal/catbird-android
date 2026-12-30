@@ -548,4 +548,103 @@ class BskyConversationViewModelTest {
             assertEquals(blockUri, state.blockUri)
             assertFalse(state.blockedMe)
         }
+
+    @Test
+    fun `pendingText seeds empty draft and persists to draftStore`() =
+        runTest {
+            val sharedUrl = "https://bsky.app/profile/alice.bsky.social"
+            val savedState =
+                SavedStateHandle(
+                    mapOf(
+                        "convoId" to "convo-1",
+                        "pendingText" to sharedUrl,
+                    ),
+                )
+            val vm =
+                BskyConversationViewModel(
+                    repository = fakeRepository,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = savedState,
+                )
+
+            assertEquals(sharedUrl, vm.getDraft())
+            assertEquals(sharedUrl, draftStore.get("convo-1"))
+        }
+
+    @Test
+    fun `pendingText appends on new line without clobbering existing draft`() =
+        runTest {
+            draftStore.set("convo-1", "Check out this feed:")
+            val sharedUrl = "https://bsky.app/profile/alice.bsky.social/feed/whats-hot"
+            val savedState =
+                SavedStateHandle(
+                    mapOf(
+                        "convoId" to "convo-1",
+                        "pendingText" to sharedUrl,
+                    ),
+                )
+            val vm =
+                BskyConversationViewModel(
+                    repository = fakeRepository,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = savedState,
+                )
+
+            val expected = "Check out this feed:\n$sharedUrl"
+            assertEquals(expected, vm.getDraft())
+            assertEquals(expected, draftStore.get("convo-1"))
+        }
+
+    @Test
+    fun `pendingText is consumed once and does not duplicate on recreation`() =
+        runTest {
+            val sharedUrl = "https://bsky.app/profile/did:plc:bob/lists/3klist"
+            val savedState =
+                SavedStateHandle(
+                    mapOf(
+                        "convoId" to "convo-1",
+                        "pendingText" to sharedUrl,
+                    ),
+                )
+            val firstVm =
+                BskyConversationViewModel(
+                    repository = fakeRepository,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = savedState,
+                )
+            assertEquals(sharedUrl, firstVm.getDraft())
+
+            val recreatedVm =
+                BskyConversationViewModel(
+                    repository = fakeRepository,
+                    moderationRepository = moderationRepository,
+                    profileRepository = profileRepository,
+                    postLookupRepository = postLookupRepository,
+                    chatEventBus = chatEventBus,
+                    draftStore = draftStore,
+                    currentConvoTracker = currentConvoTracker,
+                    atProtoClient = atProtoClient,
+                    savedStateHandle = savedState,
+                )
+            assertEquals(sharedUrl, recreatedVm.getDraft())
+            assertEquals(sharedUrl, draftStore.get("convo-1"))
+        }
 }

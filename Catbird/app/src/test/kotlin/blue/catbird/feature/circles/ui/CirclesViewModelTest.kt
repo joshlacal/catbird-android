@@ -9,10 +9,13 @@ import blue.catbird.feature.circles.data.CircleAvailability
 import blue.catbird.feature.circles.data.CircleInfo
 import blue.catbird.feature.circles.data.CirclePage
 import blue.catbird.feature.circles.data.CircleReadRepository
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
+import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancel
@@ -81,5 +84,14 @@ class CirclesViewModelTest {
             runCurrent()
             assertEquals(listOf(first), model.state.value.circles)
             assertNull(model.state.value.nextCursor)
+        }
+
+    @Test fun refreshInvalidatesVolatilePublicCaches() =
+        runTest(dispatcher) {
+            every { repository.invalidateCapabilities(any()) } just Runs
+            runCurrent()
+            model.refresh()
+            runCurrent()
+            verify(atLeast = 1) { repository.invalidateCapabilities(null) }
         }
 }

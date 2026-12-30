@@ -1,8 +1,8 @@
 package blue.catbird.feature.video
 
-import androidx.media3.common.C
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
+import blue.catbird.ui.video.VideoCaptions
 import java.util.Locale
 
 /**
@@ -48,17 +48,8 @@ object VideoFeedSeek {
 
 object VideoFeedCaptions {
     /** True when the stream exposes at least one playable text (caption/subtitle) track. */
-    fun available(tracks: Tracks): Boolean = firstTextGroup(tracks) != null
+    fun available(tracks: Tracks): Boolean = VideoCaptions.available(tracks)
 
     /** Override that selects the first playable caption track, or null when there is none. */
-    fun override(tracks: Tracks): TrackSelectionOverride? =
-        firstTextGroup(tracks)?.let { group ->
-            val index = (0 until group.length).firstOrNull { group.isTrackSupported(it) } ?: return null
-            TrackSelectionOverride(group.mediaTrackGroup, index)
-        }
-
-    private fun firstTextGroup(tracks: Tracks): Tracks.Group? =
-        tracks.groups.firstOrNull { group ->
-            group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { group.isTrackSupported(it) }
-        }
+    fun override(tracks: Tracks): TrackSelectionOverride? = VideoCaptions.override(tracks)
 }

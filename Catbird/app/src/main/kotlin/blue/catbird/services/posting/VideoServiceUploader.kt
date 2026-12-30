@@ -9,6 +9,7 @@ import blue.catbird.petrel.generated.ComAtprotoServerGetServiceAuthParameters
 import blue.catbird.petrel.generated.getServiceAuth
 import blue.catbird.petrel.identity.IdentityResolver
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.DefaultRequest
 import io.ktor.client.plugins.HttpTimeout
@@ -207,12 +208,19 @@ class VideoServiceUploader internal constructor(
     }
 }
 
+private const val VIDEO_INTERACTIVE_MAX_CONCURRENT = 2
+private const val VIDEO_BULK_MAX_CONCURRENT = 4
+
+internal fun HttpClientConfig<*>.installVideoServiceRequestThrottle() {
+    install(RequestThrottle) {
+        interactiveMaxConcurrent = VIDEO_INTERACTIVE_MAX_CONCURRENT
+        bulkMaxConcurrent = VIDEO_BULK_MAX_CONCURRENT
+    }
+}
+
 internal fun createVideoServiceHttpClient(): HttpClient =
     HttpClient(Android) {
-        install(RequestThrottle) {
-            interactiveMaxConcurrent = 2
-            bulkMaxConcurrent = 2
-        }
+        installVideoServiceRequestThrottle()
         install(DefaultRequest) {
             header("User-Agent", "Catbird/${blue.catbird.BuildConfig.VERSION_NAME} (Android)")
         }

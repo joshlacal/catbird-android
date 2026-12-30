@@ -50,7 +50,15 @@ class FeedInterstitialViewModelTest {
     private lateinit var settingsRepository: SettingsRepository
     private lateinit var accountManager: AccountManager
 
-    private val progressFlow = MutableStateFlow(FollowProgressState(followCount = 2, goal = 10, isDismissed = false))
+    private val progressFlow =
+        MutableStateFlow(
+            FollowProgressState(
+                followCount = 2,
+                goal = 10,
+                isDismissed = false,
+                isHydrated = false,
+            ),
+        )
     private val trendingTopicsDisabledFlow = MutableStateFlow(false)
     private val trendingVideosDisabledFlow = MutableStateFlow(false)
     private val currentDidFlow = MutableStateFlow<String?>("did:plc:alice")

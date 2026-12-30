@@ -2,10 +2,12 @@ package blue.catbird.feature.settings
 
 import blue.catbird.data.repository.ModerationRepository
 import blue.catbird.data.repository.ProfileRepository
+import blue.catbird.domain.error.UiError
 import blue.catbird.domain.model.ModerationProfile
 import blue.catbird.domain.model.ProfileDetailed
 import blue.catbird.domain.model.ProfilePage
 import blue.catbird.domain.model.ProfileViewerState
+import blue.catbird.petrel.auth.gateway.GatewayException
 import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.feed.ShadowUri
 import io.mockk.coEvery
@@ -27,6 +29,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModerationSettingsViewModelTest {
@@ -114,7 +118,7 @@ class ModerationSettingsViewModelTest {
                 viewModel.uiState.value.mutedProfiles
                     .isEmpty(),
             )
-            assertNull(viewModel.uiState.value.error)
+            assertNull(viewModel.uiState.value.actionError)
         }
 
     @Test
@@ -137,27 +141,32 @@ class ModerationSettingsViewModelTest {
             advanceUntilIdle()
             coVerify(exactly = 1) { moderationRepository.unmuteActor(profile1.did) }
             assertEquals(listOf(profile1), viewModel.uiState.value.mutedProfiles)
-            assertEquals("We couldn't unmute this user right now. Please try again.", viewModel.uiState.value.error)
+            assertEquals("We couldn't unmute this user right now. Please try again.", viewModel.uiState.value.actionError)
+            assertNull(viewModel.uiState.value.mutedLoadError)
         }
+
+    private fun detailedProfile(
+        profile: ModerationProfile,
+        blockUri: String,
+    ) = ProfileDetailed(
+        did = profile.did,
+        handle = profile.handle,
+        displayName = profile.displayName,
+        description = null,
+        avatarUrl = null,
+        bannerUrl = null,
+        followersCount = 0,
+        followsCount = 0,
+        postsCount = 0,
+        viewer = ProfileViewerState(blocking = blockUri),
+        labels = emptyList(),
+        indexedAt = null,
+    )
 
     @Test
     fun `unblock removes row optimistically fetches profile and calls repository`() =
         runTest {
-            val mockProfileDetailed =
-                ProfileDetailed(
-                    did = profile2.did,
-                    handle = profile2.handle,
-                    displayName = profile2.displayName,
-                    description = null,
-                    avatarUrl = null,
-                    bannerUrl = null,
-                    followersCount = 0,
-                    followsCount = 0,
-                    postsCount = 0,
-                    viewer = ProfileViewerState(blocking = "at://did:plc:my/app.bsky.graph.block/block-rkey"),
-                    labels = emptyList(),
-                    indexedAt = null,
-                )
+            val mockProfileDetailed = detailedProfile(profile2, "at://did:plc:my/app.bsky.graph.block/block-rkey")
             coEvery { profileRepository.getProfile(profile2.did) } returns Result.success(mockProfileDetailed)
             coEvery { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") } returns Result.success(Unit)
 
@@ -177,7 +186,7 @@ class ModerationSettingsViewModelTest {
                 viewModel.uiState.value.blockedProfiles
                     .isEmpty(),
             )
-            assertNull(viewModel.uiState.value.error)
+            assertNull(viewModel.uiState.value.actionError)
         }
 
     @Test
@@ -201,27 +210,13 @@ class ModerationSettingsViewModelTest {
             coVerify(exactly = 1) { profileRepository.getProfile(profile2.did) }
             coVerify(exactly = 0) { moderationRepository.unblockActor(any()) }
             assertEquals(listOf(profile2), viewModel.uiState.value.blockedProfiles)
-            assertEquals("We couldn't fetch this profile to unblock right now. Please try again.", viewModel.uiState.value.error)
+            assertEquals("We couldn't fetch this profile to unblock right now. Please try again.", viewModel.uiState.value.actionError)
         }
 
     @Test
     fun `unblock failure to delete record restores row and sets error`() =
         runTest {
-            val mockProfileDetailed =
-                ProfileDetailed(
-                    did = profile2.did,
-                    handle = profile2.handle,
-                    displayName = profile2.displayName,
-                    description = null,
-                    avatarUrl = null,
-                    bannerUrl = null,
-                    followersCount = 0,
-                    followsCount = 0,
-                    postsCount = 0,
-                    viewer = ProfileViewerState(blocking = "at://did:plc:my/app.bsky.graph.block/block-rkey"),
-                    labels = emptyList(),
-                    indexedAt = null,
-                )
+            val mockProfileDetailed = detailedProfile(profile2, "at://did:plc:my/app.bsky.graph.block/block-rkey")
             coEvery { profileRepository.getProfile(profile2.did) } returns Result.success(mockProfileDetailed)
             coEvery { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") } returns
                 Result.failure(
@@ -241,7 +236,8 @@ class ModerationSettingsViewModelTest {
             coVerify(exactly = 1) { profileRepository.getProfile(profile2.did) }
             coVerify(exactly = 1) { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/block-rkey") }
             assertEquals(listOf(profile2), viewModel.uiState.value.blockedProfiles)
-            assertEquals("We couldn't unblock this user right now. Please try again.", viewModel.uiState.value.error)
+            assertEquals("We couldn't unblock this user right now. Please try again.", viewModel.uiState.value.actionError)
+            assertNull(viewModel.uiState.value.blockedLoadError)
         }
 
     @Test
@@ -433,7 +429,12 @@ class ModerationSettingsViewModelTest {
             val state = viewModel.uiState.value
             assertFalse(state.isMutedLoading)
             assertFalse(state.isMutedLoadingMore)
-            assertEquals("We couldn't load your muted accounts right now. Please try again.", state.error)
+            assertEquals(
+                "We couldn't load your muted accounts right now. Please try again.",
+                state.mutedLoadError?.message,
+            )
+            assertNull(state.blockedLoadError)
+            assertNull(state.actionError)
         }
 
     @Test
@@ -451,7 +452,12 @@ class ModerationSettingsViewModelTest {
             assertFalse(state.isBlockedLoading)
             assertFalse(state.isBlockedLoadingMore)
             assertTrue(state.blockedProfiles.isEmpty())
-            assertEquals("We couldn't load your blocked accounts right now. Please try again.", state.error)
+            assertEquals(
+                "We couldn't load your blocked accounts right now. Please try again.",
+                state.blockedLoadError?.message,
+            )
+            assertNull(state.mutedLoadError)
+            assertNull(state.actionError)
         }
 
     @Test
@@ -485,7 +491,7 @@ class ModerationSettingsViewModelTest {
 
             assertEquals(listOf(profile3), viewModel.uiState.value.mutedProfiles)
             assertEquals(true, profileShadowManager.shadow(profile3.did)?.muted)
-            assertEquals("We couldn't unmute this user right now. Please try again.", viewModel.uiState.value.error)
+            assertEquals("We couldn't unmute this user right now. Please try again.", viewModel.uiState.value.actionError)
         }
 
     @Test
@@ -516,7 +522,7 @@ class ModerationSettingsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(listOf(profile1), viewModel.uiState.value.mutedProfiles)
-            assertEquals("We couldn't unmute this user right now. Please try again.", viewModel.uiState.value.error)
+            assertEquals("We couldn't unmute this user right now. Please try again.", viewModel.uiState.value.actionError)
         }
 
     @Test
@@ -529,22 +535,7 @@ class ModerationSettingsViewModelTest {
                 )
             coEvery { profileRepository.getProfile(profile4.did) } coAnswers { fetchProfile4.await() }
             coEvery { profileRepository.getProfile(profile2.did) } returns
-                Result.success(
-                    ProfileDetailed(
-                        did = profile2.did,
-                        handle = profile2.handle,
-                        displayName = profile2.displayName,
-                        description = null,
-                        avatarUrl = null,
-                        bannerUrl = null,
-                        followersCount = 0,
-                        followsCount = 0,
-                        postsCount = 0,
-                        viewer = ProfileViewerState(blocking = "at://did:plc:my/app.bsky.graph.block/rkey-2"),
-                        labels = emptyList(),
-                        indexedAt = null,
-                    ),
-                )
+                Result.success(detailedProfile(profile2, "at://did:plc:my/app.bsky.graph.block/rkey-2"))
             coEvery { moderationRepository.unblockActor("at://did:plc:my/app.bsky.graph.block/rkey-2") } returns Result.success(Unit)
 
             val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
@@ -564,7 +555,7 @@ class ModerationSettingsViewModelTest {
 
             assertEquals(listOf(profile4), viewModel.uiState.value.blockedProfiles)
             assertEquals(ShadowUri.Pending, profileShadowManager.shadow(profile4.did)?.blockingUri)
-            assertEquals("We couldn't fetch this profile to unblock right now. Please try again.", viewModel.uiState.value.error)
+            assertEquals("We couldn't fetch this profile to unblock right now. Please try again.", viewModel.uiState.value.actionError)
         }
 
     @Test
@@ -639,5 +630,108 @@ class ModerationSettingsViewModelTest {
 
             coVerify(exactly = 1) { moderationRepository.getMutedAccounts(any()) }
             coVerify(exactly = 1) { moderationRepository.getBlockedAccounts(any()) }
+        }
+
+    @Test
+    fun `initial load offline error recovers on retry without affecting other tab`() =
+        runTest {
+            coEvery { moderationRepository.getMutedAccounts(null) } returns
+                Result.failure(UnknownHostException("offline"))
+            coEvery { moderationRepository.getBlockedAccounts(null) } returns
+                Result.success(ProfilePage(profiles = listOf(profile2), cursor = null))
+
+            val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
+            advanceUntilIdle()
+
+            val failedState = viewModel.uiState.value
+            assertEquals(UiError.Kind.OFFLINE, failedState.mutedLoadError?.kind)
+            assertTrue(failedState.mutedLoadError?.isRetryable == true)
+            assertNull(failedState.blockedLoadError)
+            assertEquals(listOf(profile2), failedState.blockedProfiles)
+
+            // Retry recovers
+            coEvery { moderationRepository.getMutedAccounts(null) } returns
+                Result.success(ProfilePage(profiles = listOf(profile1), cursor = null))
+            viewModel.loadMuted(reset = true)
+            advanceUntilIdle()
+
+            val recoveredState = viewModel.uiState.value
+            assertNull(recoveredState.mutedLoadError)
+            assertEquals(listOf(profile1), recoveredState.mutedProfiles)
+        }
+
+    @Test
+    fun `pagination failure preserves loaded rows sets loadMoreError and recovers on retry`() =
+        runTest {
+            coEvery { moderationRepository.getMutedAccounts(null) } returns
+                Result.success(ProfilePage(profiles = listOf(profile1), cursor = "muted-page-2"))
+            coEvery { moderationRepository.getMutedAccounts("muted-page-2") } returns
+                Result.failure(SocketTimeoutException("timed out"))
+
+            val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
+            advanceUntilIdle()
+
+            viewModel.loadMoreMuted()
+            advanceUntilIdle()
+
+            val failedState = viewModel.uiState.value
+            assertEquals(listOf(profile1), failedState.mutedProfiles)
+            assertEquals(UiError.Kind.TIMEOUT, failedState.mutedLoadMoreError?.kind)
+            assertNull(failedState.mutedLoadError)
+            assertNull(failedState.actionError)
+            assertTrue(failedState.mutedHasMore)
+
+            // Retry failed page
+            coEvery { moderationRepository.getMutedAccounts("muted-page-2") } returns
+                Result.success(ProfilePage(profiles = listOf(profile3), cursor = null))
+            viewModel.loadMoreMuted()
+            advanceUntilIdle()
+
+            val recoveredState = viewModel.uiState.value
+            assertEquals(listOf(profile1, profile3), recoveredState.mutedProfiles)
+            assertNull(recoveredState.mutedLoadMoreError)
+            assertFalse(recoveredState.mutedHasMore)
+        }
+
+    @Test
+    fun `auth error maps to non-retryable UiError Kind AUTH`() =
+        runTest {
+            coEvery { moderationRepository.getBlockedAccounts(null) } returns
+                Result.failure(GatewayException.SessionExpired())
+
+            val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertEquals(UiError.Kind.AUTH, state.blockedLoadError?.kind)
+            assertEquals(false, state.blockedLoadError?.isRetryable)
+            assertEquals("Sign in again", state.blockedLoadError?.title)
+        }
+
+    @Test
+    fun `pull to refresh failure preserves existing profiles and sets refresh flag cleanly`() =
+        runTest {
+            val viewModel = ModerationSettingsViewModel(moderationRepository, profileRepository, profileShadowManager)
+            advanceUntilIdle()
+            assertEquals(listOf(profile1), viewModel.uiState.value.mutedProfiles)
+
+            val refreshDeferred = CompletableDeferred<Result<ProfilePage>>()
+            coEvery { moderationRepository.getMutedAccounts(null) } coAnswers { refreshDeferred.await() }
+
+            viewModel.refreshMuted()
+            runCurrent()
+            assertTrue(viewModel.uiState.value.isMutedRefreshing)
+            assertFalse(viewModel.uiState.value.isMutedLoading)
+
+            refreshDeferred.complete(Result.failure(IllegalStateException("HTTP 503")))
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isMutedRefreshing)
+            assertEquals(listOf(profile1), state.mutedProfiles)
+            assertEquals(UiError.Kind.SERVER, state.mutedLoadError?.kind)
+
+            viewModel.dismissLoadError(ModerationTab.MUTED)
+            assertNull(viewModel.uiState.value.mutedLoadError)
         }
 }
