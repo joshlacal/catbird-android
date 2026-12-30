@@ -32,14 +32,12 @@ import hashlib
 import io
 import json
 import math
-import os
 import shutil
 import sys
 import tarfile
 import tempfile
 import time
 import urllib.error
-import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -49,7 +47,6 @@ DEFAULT_JNILIBS = MODULE_DIR / "src" / "main" / "jniLibs"
 DEFAULT_REPO = "joshlacal/catbird-android"
 LIB_NAME = "libcatbird_mls.so"
 CHUNK = 1 << 20
-GITHUB_AUTH_HOSTS = frozenset({"github.com", "api.github.com"})
 DOWNLOAD_TIMEOUT_SECONDS = 120
 DOWNLOAD_MAX_ATTEMPTS = 4
 DOWNLOAD_BACKOFF_BASE_SECONDS = 1.0
@@ -161,41 +158,6 @@ def extract_verified(archive, expected, dest):
         raise BundleError("bundle does not match the manifest: " + "; ".join(failures))
 
 
-def _github_token():
-    """Return a non-blank GitHub token from GITHUB_TOKEN or GH_TOKEN, if set."""
-    for name in ("GITHUB_TOKEN", "GH_TOKEN"):
-        value = os.environ.get(name)
-        if value is not None:
-            token = value.strip()
-            if token:
-                return token
-    return None
-
-
-def _should_attach_github_auth(url):
-    parsed = urllib.parse.urlsplit(url)
-    return parsed.scheme.lower() == "https" and (parsed.hostname or "").lower() in GITHUB_AUTH_HOSTS
-
-
-class _CrossHostAuthStrippingRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Strip Authorization when redirecting to a different host, port, or non-HTTPS URL."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        redirected = super().redirect_request(req, fp, code, msg, headers, newurl)
-        if redirected is None:
-            return None
-        src = urllib.parse.urlsplit(req.full_url)
-        dst = urllib.parse.urlsplit(redirected.full_url)
-        src_host = (src.hostname or "").lower()
-        dst_host = (dst.hostname or "").lower()
-        if dst.scheme.lower() != "https" or dst_host != src_host or dst.port != src.port:
-            for key in [k for k in redirected.headers if k.lower() == "authorization"]:
-                redirected.remove_header(key)
-            for key in [k for k in redirected.unredirected_hdrs if k.lower() == "authorization"]:
-                redirected.remove_header(key)
-        return redirected
-
-
 def _is_retryable_http_status(code):
     return code == 429 or 500 <= code < 600
 
@@ -229,19 +191,13 @@ def download(
     if max_attempts < 1:
         raise ValueError("max_attempts must be >= 1")
     headers = {"User-Agent": "catbird-android-ci"}
-    token = _github_token()
-    if token and _should_attach_github_auth(url):
-        headers["Authorization"] = f"Bearer {token}"
-
-    active_opener = (
-        opener if opener is not None else urllib.request.build_opener(_CrossHostAuthStrippingRedirectHandler())
-    )
+    open_fn = urllib.request.urlopen if opener is None else opener.open
     sleep_fn = time.sleep if sleep is None else sleep
 
     for attempt in range(1, max_attempts + 1):
         request = urllib.request.Request(url, headers=dict(headers))
         try:
-            with active_opener.open(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response, open(dest, "wb") as out:
+            with open_fn(request, timeout=DOWNLOAD_TIMEOUT_SECONDS) as response, open(dest, "wb") as out:
                 total = 0
                 for block in iter(lambda: response.read(CHUNK), b""):
                     total += len(block)

@@ -10,7 +10,6 @@ import tarfile
 import tempfile
 import unittest
 import urllib.error
-import urllib.request
 from email.message import Message
 from pathlib import Path
 from unittest import mock
@@ -199,7 +198,7 @@ def _http_error(url, code, headers=None):
     return urllib.error.HTTPError(url, code, f"HTTP {code}", hdrs, io.BytesIO(b""))
 
 
-class DownloadAuthAndRetryTest(unittest.TestCase):
+class DownloadRetryTest(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.tmp = Path(self._tmp.name)
@@ -208,90 +207,21 @@ class DownloadAuthAndRetryTest(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_github_token_attached_for_github_https_urls(self):
-        for url in (
-            "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz",
-            "https://api.github.com/repos/joshlacal/catbird-android/releases/assets/123",
-        ):
-            with self.subTest(url=url):
-                opener = _RecordingOpener([b"ok"])
-                with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "  token-from-github  "}, clear=True):
-                    bundle.download(url, self.dest, limit=1024, opener=opener, sleep=lambda _: None)
-                self.assertEqual(self.dest.read_bytes(), b"ok")
-                req, timeout = opener.requests[0]
-                self.assertEqual(req.get_header("Authorization"), "Bearer token-from-github")
-                self.assertEqual(timeout, bundle.DOWNLOAD_TIMEOUT_SECONDS)
-
-    def test_gh_token_fallback_when_github_token_blank_or_missing(self):
+    def test_does_not_inject_auth_headers_from_environment(self):
         url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
-        for env in (
-            {"GH_TOKEN": "token-from-gh"},
-            {"GITHUB_TOKEN": "   \t\n ", "GH_TOKEN": "  token-from-gh  "},
+        opener = _RecordingOpener([b"ok"])
+        with mock.patch.dict(
+            os.environ,
+            {"GITHUB_TOKEN": "token-from-github", "GH_TOKEN": "token-from-gh"},
+            clear=True,
         ):
-            with self.subTest(env=env):
-                opener = _RecordingOpener([b"ok"])
-                with mock.patch.dict(os.environ, env, clear=True):
-                    bundle.download(url, self.dest, limit=1024, opener=opener, sleep=lambda _: None)
-                self.assertEqual(opener.requests[0][0].get_header("Authorization"), "Bearer token-from-gh")
+            bundle.download(url, self.dest, limit=1024, opener=opener, sleep=lambda _: None)
 
-    def test_no_auth_header_when_tokens_unset_or_blank(self):
-        url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
-        for env in ({}, {"GITHUB_TOKEN": "   ", "GH_TOKEN": ""}):
-            with self.subTest(env=env):
-                opener = _RecordingOpener([b"ok"])
-                with mock.patch.dict(os.environ, env, clear=True):
-                    bundle.download(url, self.dest, limit=1024, opener=opener, sleep=lambda _: None)
-                self.assertIsNone(opener.requests[0][0].get_header("Authorization"))
-
-    def test_token_omitted_for_non_github_or_non_https_urls(self):
-        for url in (
-            "https://objects.githubusercontent.com/some/signed/asset.tar.gz",
-            "https://example.com/asset.tar.gz",
-            "https://evil-github.com/asset.tar.gz",
-            "http://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz",
-        ):
-            with self.subTest(url=url):
-                opener = _RecordingOpener([b"ok"])
-                with mock.patch.dict(os.environ, {"GITHUB_TOKEN": "secret-test-token"}, clear=True):
-                    bundle.download(url, self.dest, limit=1024, opener=opener, sleep=lambda _: None)
-                self.assertIsNone(opener.requests[0][0].get_header("Authorization"))
-
-    def test_redirect_handler_strips_auth_on_cross_host_and_downgrade_redirects(self):
-        handler = bundle._CrossHostAuthStrippingRedirectHandler()
-        orig = urllib.request.Request(
-            "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz",
-            headers={"Authorization": "Bearer secret-test-token", "User-Agent": "catbird-android-ci"},
-        )
-        cross_host = handler.redirect_request(
-            orig,
-            None,
-            302,
-            "Found",
-            Message(),
-            "https://objects.githubusercontent.com/signed-url/asset.tar.gz?token=abc",
-        )
-        self.assertIsNone(cross_host.get_header("Authorization"))
-        self.assertEqual(cross_host.get_header("User-agent"), "catbird-android-ci")
-
-        downgrade = handler.redirect_request(
-            orig,
-            None,
-            302,
-            "Found",
-            Message(),
-            "http://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz",
-        )
-        self.assertIsNone(downgrade.get_header("Authorization"))
-
-        same_host = handler.redirect_request(
-            orig,
-            None,
-            302,
-            "Found",
-            Message(),
-            "https://github.com/joshlacal/catbird-android/releases/download/other/asset.tar.gz",
-        )
-        self.assertEqual(same_host.get_header("Authorization"), "Bearer secret-test-token")
+        self.assertEqual(self.dest.read_bytes(), b"ok")
+        req, timeout = opener.requests[0]
+        self.assertIsNone(req.get_header("Authorization"))
+        self.assertEqual(req.get_header("User-agent"), "catbird-android-ci")
+        self.assertEqual(timeout, bundle.DOWNLOAD_TIMEOUT_SECONDS)
 
     def test_retries_on_http_429_502_503_and_honors_capped_retry_after(self):
         url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
@@ -304,17 +234,12 @@ class DownloadAuthAndRetryTest(unittest.TestCase):
             ]
         )
         sleeps = []
-        stderr = io.StringIO()
-        with (
-            mock.patch.dict(os.environ, {"GITHUB_TOKEN": "super-secret-value"}, clear=True),
-            mock.patch("sys.stderr", stderr),
-        ):
+        with mock.patch("sys.stderr", io.StringIO()):
             bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
 
         self.assertEqual(self.dest.read_bytes(), b"bundle-bytes")
         self.assertEqual(len(opener.requests), 4)
         self.assertEqual(sleeps, [3.0, bundle.DOWNLOAD_MAX_RETRY_AFTER_SECONDS, 4.0])
-        self.assertNotIn("super-secret-value", stderr.getvalue())
 
     def test_retries_on_url_error_and_timeout_error(self):
         url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
@@ -360,10 +285,8 @@ class DownloadAuthAndRetryTest(unittest.TestCase):
         url = "https://github.com/joshlacal/catbird-android/releases/download/tag/asset.tar.gz"
         opener = _RecordingOpener([_http_error(url, 503) for _ in range(bundle.DOWNLOAD_MAX_ATTEMPTS)])
         sleeps = []
-        stderr = io.StringIO()
         with (
-            mock.patch.dict(os.environ, {"GITHUB_TOKEN": "never-log-this-token"}, clear=True),
-            mock.patch("sys.stderr", stderr),
+            mock.patch("sys.stderr", io.StringIO()),
             self.assertRaises(bundle.BundleError) as ctx,
         ):
             bundle.download(url, self.dest, limit=1024, opener=opener, sleep=sleeps.append)
@@ -371,7 +294,6 @@ class DownloadAuthAndRetryTest(unittest.TestCase):
         self.assertIn("HTTP 503", str(ctx.exception))
         self.assertEqual(len(opener.requests), bundle.DOWNLOAD_MAX_ATTEMPTS)
         self.assertEqual(sleeps, [1.0, 2.0, 4.0])
-        self.assertNotIn("never-log-this-token", stderr.getvalue())
 
 
 if __name__ == "__main__":
