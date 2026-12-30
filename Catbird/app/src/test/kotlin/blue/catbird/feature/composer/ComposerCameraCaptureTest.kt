@@ -93,6 +93,10 @@ class ComposerCameraCaptureTest {
             originalVm.onTextChanged(secondPostId, "Second post", 11, 11)
 
             originalVm.beginCameraCapture(Uri.fromFile(stagingFile), stagingFile.absolutePath)
+            assertTrue(
+                "Debounced draft text should be persisted before leaving the app",
+                (handle.get<String>("composerState") ?: "").contains("Second post"),
+            )
 
             // Simulate process death by constructing a fresh ViewModel with the same SavedStateHandle.
             val recreatedVm = createViewModel(handle)

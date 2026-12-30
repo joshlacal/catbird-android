@@ -2166,6 +2166,7 @@ class PostComposerViewModel
             uri: Uri,
             filePath: String,
         ) {
+            flushPendingStatePersistence()
             val thread = _uiState.value.threadState
             persistState(thread)
             savedStateHandle[KEY_CAMERA_CAPTURE_OWNER] = thread.activePost.id
