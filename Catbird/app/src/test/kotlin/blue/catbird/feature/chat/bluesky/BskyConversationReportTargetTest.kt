@@ -156,8 +156,8 @@ class BskyConversationReportTargetTest {
 
     @Test
     fun `resolveConversationReportSubject returns null for empty conversation with no reportable target`() {
-        val subject =
-            resolveConversationReportSubject(
+        val target =
+            resolveConversationReportTarget(
                 convoId = "empty-1",
                 myDid = me.did,
                 messages = emptyList(),
@@ -166,6 +166,91 @@ class BskyConversationReportTargetTest {
                 members = listOf(me),
             )
 
-        assertNull(subject)
+        assertEquals(ConversationReportTarget.NoTarget, target)
+        assertNull(
+            resolveConversationReportSubject(
+                convoId = "empty-1",
+                myDid = me.did,
+                messages = emptyList(),
+                isGroup = false,
+                otherMemberDid = null,
+                members = listOf(me),
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveConversationReportTarget requires explicit message selection when roster is missing with incoming message`() {
+        val messages =
+            listOf(
+                BlueskyMessage("m1", "1", alice.did, "Incoming before metadata", Date(), isFromMe = false),
+            )
+
+        val target =
+            resolveConversationReportTarget(
+                convoId = "loading-1",
+                myDid = me.did,
+                messages = messages,
+                isGroup = false,
+                otherMemberDid = null,
+                members = emptyList(),
+            )
+
+        assertEquals(ConversationReportTarget.SelectMessage, target)
+        assertNull(
+            resolveConversationReportSubject(
+                convoId = "loading-1",
+                myDid = me.did,
+                messages = messages,
+                isGroup = false,
+                otherMemberDid = null,
+                members = emptyList(),
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveConversationReportTarget requires explicit message selection when sender disagrees with confirmed partner`() {
+        val messages =
+            listOf(
+                BlueskyMessage("m1", "1", bob.did, "Unexpected sender", Date(), isFromMe = false),
+            )
+
+        val target =
+            resolveConversationReportTarget(
+                convoId = "dm-1",
+                myDid = me.did,
+                messages = messages,
+                isGroup = false,
+                otherMemberDid = alice.did,
+                members = listOf(me, alice),
+            )
+
+        assertEquals(ConversationReportTarget.SelectMessage, target)
+        assertNull(
+            resolveConversationReportSubject(
+                convoId = "dm-1",
+                myDid = me.did,
+                messages = messages,
+                isGroup = false,
+                otherMemberDid = alice.did,
+                members = listOf(me, alice),
+            ),
+        )
+    }
+
+    @Test
+    fun `resolveConversationReportTarget requires explicit message selection when otherMemberDid disagrees with roster`() {
+        val target =
+            resolveConversationReportTarget(
+                convoId = "dm-1",
+                myDid = me.did,
+                messages = emptyList(),
+                isGroup = false,
+                otherMemberDid = bob.did,
+                members = listOf(me, alice),
+            )
+
+        assertEquals(ConversationReportTarget.SelectMessage, target)
     }
 }

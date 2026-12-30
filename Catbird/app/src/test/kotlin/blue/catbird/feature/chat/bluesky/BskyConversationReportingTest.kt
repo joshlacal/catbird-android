@@ -505,6 +505,72 @@ class BskyConversationReportingTest {
     }
 
     @Test
+    fun `conversation report while roster is missing asks for explicit message selection`() {
+        val context = composeRule.activity
+        mountScreen(
+            members = emptyList(),
+            messages =
+                listOf(
+                    BlueskyMessage(
+                        id = "msg-early",
+                        rev = "1",
+                        senderDid = "did:plc:alice",
+                        text = "Incoming before metadata loads",
+                        sentAt = Date(1_700_000_001_000L),
+                        isFromMe = false,
+                    ),
+                ),
+        )
+
+        composeRule.onNodeWithContentDescription("More").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_conversation)).performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_select_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.thread_mod_why_are_you_reporting_this)).assertDoesNotExist()
+        coVerify(exactly = 0) {
+            moderationRepository.createReport(any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    fun `conversation report when sender disagrees with partner asks for explicit message selection`() {
+        val context = composeRule.activity
+        mountScreen(
+            members =
+                listOf(
+                    BlueskyProfile("did:plc:me", "me.bsky.social", "Me", null),
+                    BlueskyProfile("did:plc:alice", "alice.bsky.social", "Alice", null),
+                ),
+            messages =
+                listOf(
+                    BlueskyMessage(
+                        id = "msg-bob",
+                        rev = "1",
+                        senderDid = "did:plc:bob",
+                        text = "Message from different sender",
+                        sentAt = Date(1_700_000_001_000L),
+                        isFromMe = false,
+                    ),
+                ),
+        )
+
+        composeRule.onNodeWithContentDescription("More").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_conversation)).performClick()
+        testDispatcher.scheduler.advanceUntilIdle()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText(context.getString(R.string.chat_report_select_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.thread_mod_why_are_you_reporting_this)).assertDoesNotExist()
+        coVerify(exactly = 0) {
+            moderationRepository.createReport(any(), any(), any(), any(), any())
+        }
+    }
+
+    @Test
     fun `reporting empty conversation shows snackbar instead of opening wizard or AfterReportDialog`() {
         val context = composeRule.activity
         mountScreen(

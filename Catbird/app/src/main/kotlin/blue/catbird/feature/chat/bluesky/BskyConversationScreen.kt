@@ -242,19 +242,25 @@ fun BskyConversationScreen(
 
     val noReportableTargetMessage = stringResource(R.string.chat_report_no_target)
     val groupReportSelectMessage = stringResource(R.string.chat_report_group_select_message)
+    val reportSelectMessage = stringResource(R.string.chat_report_select_message)
     val openConversationReport: () -> Unit = {
-        val subject = viewModel.resolveConversationReportSubject()
-        if (subject != null) {
-            activeReportSubject = subject
-        } else {
-            val guidanceMessage =
-                if (uiState.isGroup) {
-                    groupReportSelectMessage
-                } else {
-                    noReportableTargetMessage
+        when (val target = viewModel.resolveConversationReportTarget()) {
+            is ConversationReportTarget.Resolved -> activeReportSubject = target.subject
+            ConversationReportTarget.SelectMessage -> {
+                val guidanceMessage =
+                    if (uiState.isGroup) {
+                        groupReportSelectMessage
+                    } else {
+                        reportSelectMessage
+                    }
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(guidanceMessage)
                 }
-            coroutineScope.launch {
-                snackbarHostState.showSnackbar(guidanceMessage)
+            }
+            ConversationReportTarget.NoTarget -> {
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(noReportableTargetMessage)
+                }
             }
         }
     }

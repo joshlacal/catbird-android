@@ -190,4 +190,5 @@
     <string name="chat_thank_you_for_submitting_this_report_group">通報を送信いただきありがとうございます。会話を退出しますか？</string>
     <string name="chat_report_no_target">通報できる他の参加者やメッセージがないため、この会話を通報できません。</string>
     <string name="chat_report_group_select_message">このグループ内の特定のメッセージを長押しして通報してください。</string>
+    <string name="chat_report_select_message">特定のメッセージを長押しして通報してください。</string>
 </resources>

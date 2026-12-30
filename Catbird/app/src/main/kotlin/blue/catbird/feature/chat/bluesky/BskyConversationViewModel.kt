@@ -615,8 +615,8 @@ class BskyConversationViewModel
             }
         }
 
-        fun resolveConversationReportSubject(): ReportSubject.ConvoMessage? =
-            resolveConversationReportSubject(
+        fun resolveConversationReportTarget(): ConversationReportTarget =
+            resolveConversationReportTarget(
                 convoId = convoId,
                 myDid = myDid,
                 messages = _uiState.value.messages,
@@ -624,6 +624,9 @@ class BskyConversationViewModel
                 otherMemberDid = _uiState.value.otherMemberDid,
                 members = _uiState.value.members,
             )
+
+        fun resolveConversationReportSubject(): ReportSubject.ConvoMessage? =
+            (resolveConversationReportTarget() as? ConversationReportTarget.Resolved)?.subject
 
         fun toggleMute() {
             val currentMuted = _uiState.value.isMuted
@@ -712,14 +715,24 @@ internal class BlueskyMessageText(
     }
 }
 
-internal fun resolveConversationReportSubject(
+sealed interface ConversationReportTarget {
+    data class Resolved(
+        val subject: ReportSubject.ConvoMessage,
+    ) : ConversationReportTarget
+
+    data object SelectMessage : ConversationReportTarget
+
+    data object NoTarget : ConversationReportTarget
+}
+
+internal fun resolveConversationReportTarget(
     convoId: String,
     myDid: String,
     messages: List<BlueskyMessage>,
     isGroup: Boolean,
     otherMemberDid: String?,
     members: List<BlueskyProfile>,
-): ReportSubject.ConvoMessage? {
+): ConversationReportTarget {
     val nonSelfMemberDids =
         members
             .asSequence()
@@ -727,39 +740,62 @@ internal fun resolveConversationReportSubject(
             .filter { it.isNotBlank() && it != myDid }
             .distinct()
             .toList()
-    val reportableMessages =
-        messages.filter { msg ->
-            isReportableOtherMessage(msg, myDid)
-        }
-    val hasMultipleOtherSenders =
-        reportableMessages
-            .asSequence()
-            .map { it.senderDid }
-            .distinct()
-            .count() > 1
-    val isAmbiguousTarget = isGroup || nonSelfMemberDids.size > 1 || hasMultipleOtherSenders
-    return if (convoId.isBlank() || isAmbiguousTarget) {
-        null
-    } else {
-        val latestOtherMessage = reportableMessages.lastOrNull()
-        if (latestOtherMessage != null) {
-            ReportSubject.ConvoMessage(
-                convoId = convoId,
-                messageId = latestOtherMessage.id,
-                senderDid = latestOtherMessage.senderDid,
-            )
-        } else {
-            val fallbackDid =
-                otherMemberDid?.takeIf { it.isNotBlank() && it != myDid }
-                    ?: nonSelfMemberDids.singleOrNull()
-            fallbackDid?.let { did ->
+    val reportableMessages = messages.filter { msg -> isReportableOtherMessage(msg, myDid) }
+    val confirmedPartnerDid = resolveConfirmedOneToOnePartner(isGroup, nonSelfMemberDids, otherMemberDid)
+    val hasDisagreeingSender =
+        confirmedPartnerDid != null && reportableMessages.any { it.senderDid != confirmedPartnerDid }
+
+    return when {
+        convoId.isBlank() -> ConversationReportTarget.NoTarget
+        isGroup || nonSelfMemberDids.size > 1 || hasDisagreeingSender -> ConversationReportTarget.SelectMessage
+        confirmedPartnerDid == null ->
+            if (reportableMessages.isNotEmpty() || nonSelfMemberDids.isNotEmpty()) {
+                ConversationReportTarget.SelectMessage
+            } else {
+                ConversationReportTarget.NoTarget
+            }
+        else ->
+            ConversationReportTarget.Resolved(
                 ReportSubject.ConvoMessage(
                     convoId = convoId,
-                    messageId = "",
-                    senderDid = did,
-                )
-            }
-        }
+                    messageId = reportableMessages.lastOrNull()?.id.orEmpty(),
+                    senderDid = confirmedPartnerDid,
+                ),
+            )
+    }
+}
+
+internal fun resolveConversationReportSubject(
+    convoId: String,
+    myDid: String,
+    messages: List<BlueskyMessage>,
+    isGroup: Boolean,
+    otherMemberDid: String?,
+    members: List<BlueskyProfile>,
+): ReportSubject.ConvoMessage? =
+    (
+        resolveConversationReportTarget(
+            convoId = convoId,
+            myDid = myDid,
+            messages = messages,
+            isGroup = isGroup,
+            otherMemberDid = otherMemberDid,
+            members = members,
+        ) as? ConversationReportTarget.Resolved
+    )?.subject
+
+private fun resolveConfirmedOneToOnePartner(
+    isGroup: Boolean,
+    nonSelfMemberDids: List<String>,
+    otherMemberDid: String?,
+): String? {
+    val rosterPartnerDid = nonSelfMemberDids.singleOrNull()
+    val normalizedOtherDid = otherMemberDid?.takeIf { it.isNotBlank() }
+    val partnerMatchesRoster = normalizedOtherDid == null || normalizedOtherDid == rosterPartnerDid
+    return if (!isGroup && rosterPartnerDid != null && partnerMatchesRoster) {
+        rosterPartnerDid
+    } else {
+        null
     }
 }
 
