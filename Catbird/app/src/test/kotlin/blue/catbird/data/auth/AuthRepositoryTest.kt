@@ -2502,6 +2502,156 @@ class AuthRepositoryTest {
             assertFalse(interrupted.reauthErrorMessage!!.contains("server_error"))
             assertEquals(AuthState.Authenticated("did:plc:alice"), repo.authState.value)
         }
+
+    private fun stubAliceAndBobSessions(client: ATProtoClient) {
+        fakeCurrentDid = "did:plc:alice"
+        fakeSessions["did:plc:alice"] = "alice-session"
+        fakeSessions["did:plc:bob"] = "bob-session"
+        every { sessionManager.getSession() } answers {
+            val did = fakeCurrentDid ?: return@answers null
+            val handle = if (did == "did:plc:bob") "bob.bsky.social" else "alice.bsky.social"
+            SessionData(
+                did = did,
+                accessToken = "",
+                refreshToken = "",
+                gatewaySessionId = fakeSessions[did].orEmpty(),
+                email = "",
+                handle = handle,
+            )
+        }
+        every { sessionManager.getGatewaySession() } answers {
+            val did = fakeCurrentDid ?: return@answers null
+            val handle = if (did == "did:plc:bob") "bob.bsky.social" else "alice.bsky.social"
+            GatewaySessionData(
+                did = did,
+                gatewaySessionId = fakeSessions[did].orEmpty(),
+                handle = handle,
+            )
+        }
+        coEvery { client.gatewayRestoreSession("did:plc:bob") } returns "bob-session"
+        coEvery { client.gatewayRestoreSession("did:plc:alice") } returns "alice-session"
+        coEvery { client.gatewayCheckSession() } answers {
+            val did = fakeCurrentDid ?: "did:plc:alice"
+            val handle = if (did == "did:plc:bob") "bob.bsky.social" else "alice.bsky.social"
+            GatewaySessionResponse(did, handle, true)
+        }
+        coEvery { client.gatewayStartOAuthFlow(any()) } returns "https://nest.catbird.blue/auth/start"
+    }
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.assertLateErrorLeavesBobPromptUnchanged(
+        repo: AuthRepository,
+        client: ATProtoClient,
+    ) {
+        repo.restoreSession()
+        repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:alice")
+        assertEquals("did:plc:alice", repo.sessionExpired.value?.did)
+
+        val aliceStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseAlice = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { client.gatewayHandleCallback("https://catbird.blue/oauth/callback?code=alice-late-err") } coAnswers {
+            aliceStarted.complete(Unit)
+            releaseAlice.await()
+            throw IllegalStateException("late alice callback failure")
+        }
+
+        repo.beginReauthGatewayLogin()
+        val aliceJob =
+            launch(kotlinx.coroutines.Dispatchers.Default) {
+                repo.completeGatewayLogin("https://catbird.blue/oauth/callback?code=alice-late-err")
+            }
+        aliceStarted.await()
+        assertTrue(repo.sessionExpired.value?.isCompletingReauth == true)
+
+        assertTrue(repo.switchAccount("did:plc:bob").isSuccess)
+        assertNull(repo.sessionExpired.value)
+
+        repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:bob")
+        repo.beginReauthGatewayLogin()
+        repo.completeGatewayLogin("https://catbird.blue/oauth/callback?error=access_denied")
+        val bobPromptWithError = repo.sessionExpired.value!!
+        assertEquals("did:plc:bob", bobPromptWithError.did)
+        assertEquals(AuthRepository.REAUTH_CALLBACK_CANCELED_ERROR, bobPromptWithError.reauthErrorMessage)
+
+        releaseAlice.complete(Unit)
+        aliceJob.join()
+
+        assertEquals(bobPromptWithError, repo.sessionExpired.value)
+        assertEquals(AuthState.Authenticated("did:plc:bob"), repo.authState.value)
+    }
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.assertLateCompletionLeavesBobBusyPromptUnchanged(
+        repo: AuthRepository,
+        client: ATProtoClient,
+    ) {
+        assertTrue(repo.switchAccount("did:plc:alice").isSuccess)
+        repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:alice")
+
+        val aliceStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseAlice = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { client.gatewayHandleCallback("https://catbird.blue/oauth/callback?code=alice-late-ok") } coAnswers {
+            aliceStarted.complete(Unit)
+            releaseAlice.await()
+            blue.catbird.petrel.auth.gateway.GatewayCallbackResult(
+                did = "did:plc:alice",
+                handle = "alice.bsky.social",
+                pdsUrl = "https://bsky.social",
+            )
+        }
+
+        repo.beginReauthGatewayLogin()
+        val aliceJob =
+            launch(kotlinx.coroutines.Dispatchers.Default) {
+                repo.completeGatewayLogin("https://catbird.blue/oauth/callback?code=alice-late-ok")
+            }
+        aliceStarted.await()
+        assertTrue(repo.sessionExpired.value?.isCompletingReauth == true)
+
+        assertTrue(repo.switchAccount("did:plc:bob").isSuccess)
+        repo.reportRuntimeHttpStatus(statusCode = 401, hasAuthorizationHeader = true, requestDid = "did:plc:bob")
+
+        val bobStarted = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val releaseBob = kotlinx.coroutines.CompletableDeferred<Unit>()
+        coEvery { client.gatewayHandleCallback("https://catbird.blue/oauth/callback?code=bob-active") } coAnswers {
+            bobStarted.complete(Unit)
+            releaseBob.await()
+            blue.catbird.petrel.auth.gateway.GatewayCallbackResult(
+                did = "did:plc:bob",
+                handle = "bob.bsky.social",
+                pdsUrl = "https://bsky.social",
+            )
+        }
+
+        repo.beginReauthGatewayLogin()
+        val bobJob =
+            launch(kotlinx.coroutines.Dispatchers.Default) {
+                repo.completeGatewayLogin("https://catbird.blue/oauth/callback?code=bob-active")
+            }
+        bobStarted.await()
+        val bobBusyPrompt = repo.sessionExpired.value!!
+        assertEquals("did:plc:bob", bobBusyPrompt.did)
+        assertTrue(bobBusyPrompt.isCompletingReauth)
+
+        releaseAlice.complete(Unit)
+        aliceJob.join()
+
+        assertEquals(bobBusyPrompt, repo.sessionExpired.value)
+        assertTrue(repo.sessionExpired.value!!.isCompletingReauth)
+        assertEquals(AuthState.Authenticated("did:plc:bob"), repo.authState.value)
+
+        releaseBob.complete(Unit)
+        bobJob.join()
+        assertNull(repo.sessionExpired.value)
+        assertEquals(AuthState.Authenticated("did:plc:bob"), repo.authState.value)
+    }
+
+    @Test
+    fun `delayed callback after switching accounts leaves newer prompt unchanged on late error and late completion`() =
+        runTest {
+            val (repo, client) = createRepository()
+            stubAliceAndBobSessions(client)
+            assertLateErrorLeavesBobPromptUnchanged(repo, client)
+            assertLateCompletionLeavesBobBusyPromptUnchanged(repo, client)
+        }
 }
 
 /**

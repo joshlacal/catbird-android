@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import timber.log.Timber
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,12 +23,14 @@ data class SessionExpiryEvent(
     val timestampMs: Long = System.currentTimeMillis(),
     val isCompletingReauth: Boolean = false,
     val reauthErrorMessage: String? = null,
+    val eventId: Long = 0L,
 )
 
 @Singleton
 class SessionExpiryCoordinator
     @Inject
     constructor() {
+        private val nextEventId = AtomicLong(0L)
         private val _sessionExpired = MutableStateFlow<SessionExpiryEvent?>(null)
         val sessionExpired: StateFlow<SessionExpiryEvent?> = _sessionExpired.asStateFlow()
 
@@ -82,31 +85,37 @@ class SessionExpiryCoordinator
 
         /**
          * Marks an in-place re-authentication callback exchange as in progress for the active
-         * session-expiry event, clearing any stale error message.
+         * session-expiry event (or only [expectedEvent] when supplied), clearing any stale error
+         * message.
          */
-        fun startReauthCompletion() {
-            _sessionExpired.update { current ->
-                current?.copy(isCompletingReauth = true, reauthErrorMessage = null)
+        fun startReauthCompletion(expectedEvent: SessionExpiryEvent? = null) {
+            updateScopedEvent(expectedEvent) { current ->
+                current.copy(isCompletingReauth = true, reauthErrorMessage = null)
             }
         }
 
         /**
-         * Clears the in-progress completion indicator without altering any recorded error message.
+         * Clears the in-progress completion indicator for the active session-expiry event (or only
+         * [expectedEvent] when supplied) without altering any recorded error message.
          */
-        fun finishReauthCompletion() {
-            _sessionExpired.update { current ->
-                current?.copy(isCompletingReauth = false)
+        fun finishReauthCompletion(expectedEvent: SessionExpiryEvent? = null) {
+            updateScopedEvent(expectedEvent) { current ->
+                current.copy(isCompletingReauth = false)
             }
         }
 
         /**
          * Records a plain-language re-authentication failure message scoped to the active
-         * session-expiry event and clears the in-progress indicator.
+         * session-expiry event (or only [expectedEvent] when supplied) and clears the in-progress
+         * indicator.
          */
-        fun recordReauthFailure(message: String) {
+        fun recordReauthFailure(
+            message: String,
+            expectedEvent: SessionExpiryEvent? = null,
+        ) {
             val normalized = message.trim().takeIf { it.isNotEmpty() } ?: return
-            _sessionExpired.update { current ->
-                current?.copy(
+            updateScopedEvent(expectedEvent) { current ->
+                current.copy(
                     isCompletingReauth = false,
                     reauthErrorMessage = normalized,
                 )
@@ -114,11 +123,25 @@ class SessionExpiryCoordinator
         }
 
         /**
-         * Clears any recorded re-authentication error message on the active session-expiry event.
+         * Clears any recorded re-authentication error message on the active session-expiry event
+         * (or only [expectedEvent] when supplied).
          */
-        fun clearReauthError() {
+        fun clearReauthError(expectedEvent: SessionExpiryEvent? = null) {
+            updateScopedEvent(expectedEvent) { current ->
+                current.copy(reauthErrorMessage = null)
+            }
+        }
+
+        private fun updateScopedEvent(
+            expectedEvent: SessionExpiryEvent?,
+            transform: (SessionExpiryEvent) -> SessionExpiryEvent,
+        ) {
             _sessionExpired.update { current ->
-                current?.copy(reauthErrorMessage = null)
+                when {
+                    current == null -> null
+                    expectedEvent != null && !isSameEvent(current, expectedEvent) -> current
+                    else -> transform(current)
+                }
             }
         }
 
@@ -154,7 +177,11 @@ class SessionExpiryCoordinator
                     _sessionExpired.value?.let { sameDid(it.did, resolvedActiveDid) } == true -> true
                     else -> {
                         Timber.w("Runtime session expiry detected (%s) for active DID %s", reason, resolvedActiveDid)
-                        _sessionExpired.value = SessionExpiryEvent(did = resolvedActiveDid)
+                        _sessionExpired.value =
+                            SessionExpiryEvent(
+                                did = resolvedActiveDid,
+                                eventId = nextEventId.incrementAndGet(),
+                            )
                         true
                     }
                 }
@@ -186,6 +213,14 @@ private fun isRuntimeSessionExpiredThrowable(root: Throwable): Boolean {
     }
     return found == true
 }
+
+private fun isSameEvent(
+    current: SessionExpiryEvent,
+    expected: SessionExpiryEvent,
+): Boolean =
+    current.eventId == expected.eventId &&
+        current.timestampMs == expected.timestampMs &&
+        sameDid(current.did, expected.did)
 
 private fun sameDid(
     a: String,

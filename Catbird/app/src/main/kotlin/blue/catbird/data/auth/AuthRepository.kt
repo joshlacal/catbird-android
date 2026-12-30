@@ -1725,17 +1725,20 @@ class AuthRepository(
 
     private fun consumePendingGatewayCallback(
         callbackUrl: String,
-        preserveShell: Boolean,
+        expectedExpiryEvent: SessionExpiryEvent?,
     ): Boolean =
         when {
             // Silently drop stray `catbird.blue/oauth/callback` links before touching `_authState`
             // so a forged or stale link can never throw a signed-in user out to Loading/Failed.
             extractNonBlankQueryParam(callbackUrl, "code") == null -> {
-                if (preserveShell) {
+                if (expectedExpiryEvent != null) {
                     if (pendingGatewayLogin.compareAndSet(true, false)) {
                         val message = mapMissingCodeReauthError(callbackUrl)
                         Timber.w("Re-auth gateway OAuth callback returned without a valid code parameter")
-                        sessionExpiryCoordinator.recordReauthFailure(message)
+                        sessionExpiryCoordinator.recordReauthFailure(
+                            message = message,
+                            expectedEvent = expectedExpiryEvent,
+                        )
                     } else {
                         Timber.w("Dropping stray gateway OAuth callback without a valid code parameter")
                     }
@@ -1778,44 +1781,70 @@ class AuthRepository(
         }
 
     private fun handleGatewayLoginFailure(
-        preserveShell: Boolean,
+        capturedExpiryEvent: SessionExpiryEvent?,
         generation: Long,
         error: Exception,
     ) {
         Timber.e(error, "Gateway login callback failed: ${error::class.simpleName}: ${error.message}")
-        if (preserveShell) {
+        if (capturedExpiryEvent != null) {
             val message =
                 UiErrorMapper
                     .map(
                         throwable = error,
                         fallbackMessage = REAUTH_CALLBACK_INTERRUPTED_ERROR,
                     ).message
-            sessionExpiryCoordinator.recordReauthFailure(message)
+            synchronized(stateLock) {
+                if (generation == stateGeneration.get()) {
+                    sessionExpiryCoordinator.recordReauthFailure(
+                        message = message,
+                        expectedEvent = capturedExpiryEvent,
+                    )
+                }
+            }
         } else {
             publishAuthFailed(generation, error.message ?: "Gateway login failed")
         }
     }
 
+    private fun finishReauthCompletionIfOwned(
+        capturedExpiryEvent: SessionExpiryEvent?,
+        generation: Long,
+    ) {
+        if (capturedExpiryEvent == null) return
+        synchronized(stateLock) {
+            if (generation == stateGeneration.get()) {
+                sessionExpiryCoordinator.finishReauthCompletion(
+                    expectedEvent = capturedExpiryEvent,
+                )
+            }
+        }
+    }
+
     suspend fun completeGatewayLogin(callbackUrl: String) =
         withContext(Dispatchers.IO) {
-            val preserveShell =
+            val capturedExpiryEvent =
                 synchronized(stateLock) {
-                    _authState.value is AuthState.Authenticated && sessionExpired.value != null
+                    if (_authState.value is AuthState.Authenticated) {
+                        sessionExpired.value
+                    } else {
+                        null
+                    }
                 }
-            if (!consumePendingGatewayCallback(callbackUrl, preserveShell = preserveShell)) return@withContext
+            if (!consumePendingGatewayCallback(callbackUrl, expectedExpiryEvent = capturedExpiryEvent)) {
+                return@withContext
+            }
             val generation =
                 synchronized(stateLock) {
                     val gen = stateGeneration.incrementAndGet()
                     inFlightOwner = gen
                     inFlightDid = null
-                    if (!preserveShell) {
+                    if (capturedExpiryEvent != null) {
+                        sessionExpiryCoordinator.startReauthCompletion(expectedEvent = capturedExpiryEvent)
+                    } else {
                         _authState.value = AuthState.Loading
                     }
                     gen
                 }
-            if (preserveShell) {
-                sessionExpiryCoordinator.startReauthCompletion()
-            }
             try {
                 // gatewayHandleCallback delegates to ConfidentialGatewayStrategy,
                 // which validates the exact callback, atomically consumes the
@@ -1844,11 +1873,16 @@ class AuthRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                handleGatewayLoginFailure(preserveShell = preserveShell, generation = generation, error = e)
+                handleGatewayLoginFailure(
+                    capturedExpiryEvent = capturedExpiryEvent,
+                    generation = generation,
+                    error = e,
+                )
             } finally {
-                if (preserveShell) {
-                    sessionExpiryCoordinator.finishReauthCompletion()
-                }
+                finishReauthCompletionIfOwned(
+                    capturedExpiryEvent = capturedExpiryEvent,
+                    generation = generation,
+                )
                 clearInFlightIfOwned(generation)
             }
         }
