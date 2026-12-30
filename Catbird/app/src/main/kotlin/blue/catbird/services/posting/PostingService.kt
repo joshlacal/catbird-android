@@ -1202,15 +1202,15 @@ class PostingService
          */
         private suspend fun uploadImage(image: PostImage): Blob =
             withContext(Dispatchers.IO) {
-                val imageBytes =
-                    readImageBytes(image.uri)
-                        ?: throw Exception("Failed to read image: ${image.uri}")
-
                 val compressed =
-                    withContext(Dispatchers.Default) {
-                        compressionSemaphore.withPermit {
-                            compressImageBytes(imageBytes)
-                        }
+                    compressionSemaphore.withPermit {
+                        imageCompressor
+                            .compressImage(
+                                uri = image.uri,
+                                maxDimension = MAX_IMAGE_DIMENSION,
+                                maxBytes = MAX_IMAGE_SIZE,
+                            ).getOrThrow()
+                            .bytes
                     }
                 val response =
                     networkSemaphore.withPermit {
@@ -1221,16 +1221,6 @@ class PostingService
 
                 response.data?.blob
                     ?: throw Exception("Failed to upload image: no blob in response")
-            }
-
-        private suspend fun readImageBytes(uri: Uri): ByteArray? =
-            withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                } catch (e: Exception) {
-                    Timber.e(e, "Failed to read image bytes from $uri")
-                    null
-                }
             }
 
         /**
