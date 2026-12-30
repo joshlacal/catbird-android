@@ -188,6 +188,8 @@
     <string name="settings_detail_exclude_users_you_follow">Exclude users you follow</string>
     <string name="settings_detail_you_haven_t_muted_any_words">You haven\'t muted any words or tags yet</string>
     <string name="settings_detail_unmute_word">Unmute word</string>
+    <string name="settings_detail_edit_muted_word">Edit muted word</string>
+    <string name="settings_detail_keep_current_duration">Keep current</string>
     <string name="settings_detail_this_will_delete_from_your_muted">This will delete \"%1$s\" from your muted words. Posts containing it will appear normally.</string>
     <string name="settings_detail_renew">· Renew ▾</string>
     <string name="settings_detail_notification_settings">Notification settings</string>

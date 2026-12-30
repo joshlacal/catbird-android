@@ -1,6 +1,7 @@
 package blue.catbird.data.auth
 
 import android.content.Context
+import blue.catbird.domain.error.UiErrorMapper
 import blue.catbird.mls.AccountPurgeIncompleteException
 import blue.catbird.mls.MLSImageCache
 import blue.catbird.mls.MlsSdkManager
@@ -93,6 +94,12 @@ class AuthRepository(
             "Your account was closed and you are signed out, but some encrypted chat files could not be removed from " +
                 "this device. Their keys were destroyed, so they cannot be read. Clearing the app's storage in system " +
                 "settings removes them."
+
+        internal const val REAUTH_CALLBACK_CANCELED_ERROR =
+            "Sign-in was canceled. Try signing in again."
+
+        internal const val REAUTH_CALLBACK_INTERRUPTED_ERROR =
+            "Sign-in didn't finish. Your browser session was interrupted or couldn't be verified. Try signing in again."
 
         /**
          * Base ATProto scopes bundled alongside Partridge/Spaces scopes on fresh OAuth logins
@@ -247,6 +254,10 @@ class AuthRepository(
 
     fun dismissSessionExpiredPrompt() {
         sessionExpiryCoordinator.dismiss()
+    }
+
+    fun clearSessionExpiredReauthError() {
+        sessionExpiryCoordinator.clearReauthError()
     }
 
     fun clearScopeUpgradeError() {
@@ -1708,12 +1719,37 @@ class AuthRepository(
             completeGatewayLogin(callbackUrl)
         }
 
-    private fun consumePendingGatewayCallback(callbackUrl: String): Boolean =
+    private fun mapMissingCodeReauthError(callbackUrl: String): String {
+        val oauthError = extractNonBlankQueryParam(callbackUrl, "error")
+        return if (oauthError.equals("access_denied", ignoreCase = true)) {
+            REAUTH_CALLBACK_CANCELED_ERROR
+        } else {
+            REAUTH_CALLBACK_INTERRUPTED_ERROR
+        }
+    }
+
+    private fun consumePendingGatewayCallback(
+        callbackUrl: String,
+        expectedExpiryEvent: SessionExpiryEvent?,
+    ): Boolean =
         when {
             // Silently drop stray `catbird.blue/oauth/callback` links before touching `_authState`
             // so a forged or stale link can never throw a signed-in user out to Loading/Failed.
             extractNonBlankQueryParam(callbackUrl, "code") == null -> {
-                Timber.w("Dropping stray gateway OAuth callback without a valid code parameter")
+                if (expectedExpiryEvent != null) {
+                    if (pendingGatewayLogin.compareAndSet(true, false)) {
+                        val message = mapMissingCodeReauthError(callbackUrl)
+                        Timber.w("Re-auth gateway OAuth callback returned without a valid code parameter")
+                        sessionExpiryCoordinator.recordReauthFailure(
+                            message = message,
+                            expectedEvent = expectedExpiryEvent,
+                        )
+                    } else {
+                        Timber.w("Dropping stray gateway OAuth callback without a valid code parameter")
+                    }
+                } else {
+                    Timber.w("Dropping stray gateway OAuth callback without a valid code parameter")
+                }
                 false
             }
             !pendingGatewayLogin.compareAndSet(true, false) -> {
@@ -1723,19 +1759,93 @@ class AuthRepository(
             else -> true
         }
 
+    private suspend fun commitRedeemedGatewaySession(
+        generation: Long,
+        did: String,
+        handle: String?,
+    ): Long? =
+        selectionMutex.withLock {
+            val revision = claimAccount(generation, did) ?: return@withLock null
+            val sessionId =
+                gatewaySessionStore.getSession(did)
+                    ?: throw IllegalStateException(
+                        "Gateway strategy did not persist session for $did",
+                    )
+            val committed =
+                commitGatewaySession(
+                    generation = generation,
+                    did = did,
+                    sessionId = sessionId,
+                    handle = handle,
+                )
+            if (!committed) return@withLock null
+
+            accountManager.setCurrent(did)
+            accountManager.refresh()
+            revision
+        }
+
+    private fun handleGatewayLoginFailure(
+        capturedExpiryEvent: SessionExpiryEvent?,
+        generation: Long,
+        error: Exception,
+    ) {
+        Timber.e(error, "Gateway login callback failed: ${error::class.simpleName}: ${error.message}")
+        if (capturedExpiryEvent != null) {
+            val message =
+                UiErrorMapper
+                    .map(
+                        throwable = error,
+                        fallbackMessage = REAUTH_CALLBACK_INTERRUPTED_ERROR,
+                    ).message
+            synchronized(stateLock) {
+                if (generation == stateGeneration.get()) {
+                    sessionExpiryCoordinator.recordReauthFailure(
+                        message = message,
+                        expectedEvent = capturedExpiryEvent,
+                    )
+                }
+            }
+        } else {
+            publishAuthFailed(generation, error.message ?: "Gateway login failed")
+        }
+    }
+
+    private fun finishReauthCompletionIfOwned(
+        capturedExpiryEvent: SessionExpiryEvent?,
+        generation: Long,
+    ) {
+        if (capturedExpiryEvent == null) return
+        synchronized(stateLock) {
+            if (generation == stateGeneration.get()) {
+                sessionExpiryCoordinator.finishReauthCompletion(
+                    expectedEvent = capturedExpiryEvent,
+                )
+            }
+        }
+    }
+
     suspend fun completeGatewayLogin(callbackUrl: String) =
         withContext(Dispatchers.IO) {
-            if (!consumePendingGatewayCallback(callbackUrl)) return@withContext
-            val preserveShell =
+            val capturedExpiryEvent =
                 synchronized(stateLock) {
-                    _authState.value is AuthState.Authenticated && sessionExpired.value != null
+                    if (_authState.value is AuthState.Authenticated) {
+                        sessionExpired.value
+                    } else {
+                        null
+                    }
                 }
+            if (!consumePendingGatewayCallback(callbackUrl, expectedExpiryEvent = capturedExpiryEvent)) {
+                return@withContext
+            }
             val generation =
                 synchronized(stateLock) {
                     val gen = stateGeneration.incrementAndGet()
                     inFlightOwner = gen
                     inFlightDid = null
-                    if (!preserveShell) {
+                    if (capturedExpiryEvent != null) {
+                        sessionExpiryCoordinator.startReauthCompletion(expectedEvent = capturedExpiryEvent)
+                    } else {
                         _authState.value = AuthState.Loading
                     }
                     gen
@@ -1749,34 +1859,12 @@ class AuthRepository(
                 val result = atProtoClient.gatewayHandleCallback(callbackUrl)
                 if (generation != stateGeneration.get()) return@withContext
 
-                // Mirror to the legacy SessionManager so existing consumers that
-                // read sessionManager.getSession()?.did keep working. The strategy's
-                // AndroidGatewaySessionStore (direct Android Keystore AES-256-GCM) is the
-                // canonical store for the session UUID; SessionManager.did is
-                // kept in sync as a cache.
-                // Read under the selection lock: a removal that ran while the callback was being
-                // redeemed has deleted the session, and this login must then fail, not publish.
                 val revision =
-                    selectionMutex.withLock {
-                        val revision = claimAccount(generation, result.did) ?: return@withContext
-                        val sessionId =
-                            gatewaySessionStore.getSession(result.did)
-                                ?: throw IllegalStateException(
-                                    "Gateway strategy did not persist session for ${result.did}",
-                                )
-                        val committed =
-                            commitGatewaySession(
-                                generation = generation,
-                                did = result.did,
-                                sessionId = sessionId,
-                                handle = result.handle,
-                            )
-                        if (!committed) return@withContext
-
-                        accountManager.setCurrent(result.did)
-                        accountManager.refresh()
-                        revision
-                    }
+                    commitRedeemedGatewaySession(
+                        generation = generation,
+                        did = result.did,
+                        handle = result.handle,
+                    ) ?: return@withContext
                 configureDefaultServiceDIDs()
 
                 if (generation != stateGeneration.get()) return@withContext
@@ -1790,11 +1878,16 @@ class AuthRepository(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Timber.e(e, "Gateway login callback failed: ${e::class.simpleName}: ${e.message}")
-                if (!preserveShell) {
-                    publishAuthFailed(generation, e.message ?: "Gateway login failed")
-                }
+                handleGatewayLoginFailure(
+                    capturedExpiryEvent = capturedExpiryEvent,
+                    generation = generation,
+                    error = e,
+                )
             } finally {
+                finishReauthCompletionIfOwned(
+                    capturedExpiryEvent = capturedExpiryEvent,
+                    generation = generation,
+                )
                 clearInFlightIfOwned(generation)
             }
         }

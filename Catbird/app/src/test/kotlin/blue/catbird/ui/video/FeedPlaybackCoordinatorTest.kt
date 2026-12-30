@@ -14,7 +14,9 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,6 +106,63 @@ class FeedPlaybackCoordinatorTest {
             coordinator.reportVisibility("new", 0.49f, 300f, newer)
             testScheduler.advanceTimeBy(150)
             assertNull(coordinator.activeKey.value)
+            coordinator.release()
+        }
+
+    @Test
+    fun isActiveFlow_emitsOnlyWhenKeyActiveStateChanges() =
+        runTest {
+            settings.autoplayDisabled = false
+            val coordinator = FeedPlaybackCoordinator(context, settings, StandardTestDispatcher(testScheduler))
+            val aEmissions = mutableListOf<Boolean>()
+            val bEmissions = mutableListOf<Boolean>()
+            val cEmissions = mutableListOf<Boolean>()
+
+            val collectorDispatcher = UnconfinedTestDispatcher(testScheduler)
+            backgroundScope.launch(collectorDispatcher) { coordinator.isActiveFlow("a").collect(aEmissions::add) }
+            backgroundScope.launch(collectorDispatcher) { coordinator.isActiveFlow("b").collect(bEmissions::add) }
+            backgroundScope.launch(collectorDispatcher) { coordinator.isActiveFlow("c").collect(cEmissions::add) }
+
+            assertEquals(listOf(false), aEmissions)
+            assertEquals(listOf(false), bEmissions)
+            assertEquals(listOf(false), cEmissions)
+
+            // Election 1: "a" becomes active
+            coordinator.reportVisibility("a", 1.0f, 50f)
+            coordinator.reportVisibility("b", 0.8f, 300f)
+            coordinator.reportVisibility("c", 0.6f, 500f)
+            testScheduler.advanceTimeBy(150)
+
+            assertEquals(listOf(false, true), aEmissions)
+            assertEquals(listOf(false), bEmissions)
+            assertEquals(listOf(false), cEmissions)
+
+            // Election 2: "a" leaves, "b" becomes active; "c" remains inactive with no emission
+            coordinator.reportVisibility("a", 0.2f, 400f)
+            coordinator.reportVisibility("b", 1.0f, 40f)
+            testScheduler.advanceTimeBy(150)
+
+            assertEquals(listOf(false, true, false), aEmissions)
+            assertEquals(listOf(false, true), bEmissions)
+            assertEquals(listOf(false), cEmissions)
+
+            // Election 3: "b" remains active on another visibility update; no key emits
+            coordinator.reportVisibility("b", 0.9f, 60f)
+            testScheduler.advanceTimeBy(150)
+
+            assertEquals(listOf(false, true, false), aEmissions)
+            assertEquals(listOf(false, true), bEmissions)
+            assertEquals(listOf(false), cEmissions)
+
+            // Election 4: "c" becomes active, "b" becomes inactive; "a" remains inactive with no emission
+            coordinator.reportGone("b")
+            coordinator.reportVisibility("c", 1.0f, 10f)
+            testScheduler.advanceTimeBy(150)
+
+            assertEquals(listOf(false, true, false), aEmissions)
+            assertEquals(listOf(false, true, false), bEmissions)
+            assertEquals(listOf(false, true), cEmissions)
+
             coordinator.release()
         }
 

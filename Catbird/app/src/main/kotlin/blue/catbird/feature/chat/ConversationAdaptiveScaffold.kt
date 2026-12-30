@@ -149,6 +149,7 @@ fun ConversationAdaptiveScaffold(
                                 }
                             },
                             onGroupDetailClick = { id -> onGroupDetailClick?.invoke(id) },
+                            onOpenDeviceManagement = onOpenDeviceManagement,
                         )
                     }
                     is SelectedConversation.Bluesky -> {

@@ -99,6 +99,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.encodeToJsonElement
 import okhttp3.OkHttpClient
 import timber.log.Timber
+import java.io.BufferedInputStream
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import javax.inject.Inject
@@ -157,6 +160,9 @@ class PostingService
             private const val COLLECTION_POSTGATE = "app.bsky.feed.postgate"
             private const val MAX_IMAGE_SIZE = 1_000_000 // 1MB limit for Bluesky images
             private const val MAX_IMAGE_DIMENSION = 2048
+            private const val STREAM_BUFFER_SIZE = 8192
+            private val PNG_SIGNATURE =
+                byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
             internal const val MAX_CONCURRENT_NETWORK_REQUESTS = 4
             internal const val MAX_CONCURRENT_IMAGE_COMPRESSIONS = 2
 
@@ -1202,15 +1208,9 @@ class PostingService
          */
         private suspend fun uploadImage(image: PostImage): Blob =
             withContext(Dispatchers.IO) {
-                val imageBytes =
-                    readImageBytes(image.uri)
-                        ?: throw Exception("Failed to read image: ${image.uri}")
-
                 val compressed =
-                    withContext(Dispatchers.Default) {
-                        compressionSemaphore.withPermit {
-                            compressImageBytes(imageBytes)
-                        }
+                    compressionSemaphore.withPermit {
+                        prepareImageForUpload(image.uri)
                     }
                 val response =
                     networkSemaphore.withPermit {
@@ -1223,15 +1223,90 @@ class PostingService
                     ?: throw Exception("Failed to upload image: no blob in response")
             }
 
-        private suspend fun readImageBytes(uri: Uri): ByteArray? =
-            withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                } catch (e: Exception) {
-                    Timber.e(e, "Failed to read image bytes from $uri")
+        private suspend fun prepareImageForUpload(uri: Uri): ByteArray =
+            tryReadInLimitPng(uri)
+                ?: imageCompressor
+                    .compressImage(
+                        uri = uri,
+                        maxDimension = MAX_IMAGE_DIMENSION,
+                        maxBytes = MAX_IMAGE_SIZE,
+                    ).getOrThrow()
+                    .bytes
+
+        /**
+         * Preserves valid, in-limit PNG images (retaining alpha transparency) without buffering
+         * more than [MAX_IMAGE_SIZE] + 1 bytes. Returns null for non-PNGs, oversized PNGs, PNGs
+         * requiring EXIF orientation transforms, or undecodable streams so [ImageCompressor]
+         * handles compression or rejects malformed inputs.
+         */
+        private fun tryReadInLimitPng(uri: Uri): ByteArray? {
+            val rawBytes =
+                if (isInLimitPngHeader(uri)) {
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        readCappedBytes(input, MAX_IMAGE_SIZE)
+                    }
+                } else {
                     null
                 }
+            return rawBytes
+                ?.takeUnless { requiresOrientationTransform(readExifOrientation(it)) }
+                ?.let { bytes ->
+                    val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                    if (decoded != null) {
+                        decoded.recycle()
+                        bytes
+                    } else {
+                        null
+                    }
+                }
+        }
+
+        private fun isInLimitPngHeader(uri: Uri): Boolean {
+            val stream = context.contentResolver.openInputStream(uri) ?: return false
+            return stream.use { raw ->
+                val buffered = BufferedInputStream(raw)
+                buffered.mark(PNG_SIGNATURE.size)
+                if (!hasPngSignature(buffered)) return@use false
+                buffered.reset()
+                val boundsOptions = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeStream(buffered, null, boundsOptions)
+                val isPngMime =
+                    boundsOptions.outMimeType == null ||
+                        boundsOptions.outMimeType.equals("image/png", ignoreCase = true)
+                isPngMime &&
+                    boundsOptions.outWidth in 1..MAX_IMAGE_DIMENSION &&
+                    boundsOptions.outHeight in 1..MAX_IMAGE_DIMENSION
             }
+        }
+
+        private fun hasPngSignature(input: BufferedInputStream): Boolean {
+            val header = ByteArray(PNG_SIGNATURE.size)
+            var offset = 0
+            while (offset < header.size) {
+                val read = input.read(header, offset, header.size - offset)
+                if (read == -1) return false
+                offset += read
+            }
+            return header.contentEquals(PNG_SIGNATURE)
+        }
+
+        private fun readCappedBytes(
+            input: InputStream,
+            maxBytes: Int,
+        ): ByteArray? {
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(STREAM_BUFFER_SIZE)
+            var total = 0
+            while (true) {
+                val toRead = minOf(buffer.size, maxBytes - total + 1)
+                val read = input.read(buffer, 0, toRead)
+                if (read == -1) break
+                total += read
+                if (total > maxBytes) return null
+                output.write(buffer, 0, read)
+            }
+            return output.toByteArray()
+        }
 
         /**
          * Read image dimensions for aspect ratio.

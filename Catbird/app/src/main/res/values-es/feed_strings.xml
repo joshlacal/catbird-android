@@ -50,6 +50,14 @@
     <string name="feed_reposted_by">Republicado por %1$s</string>
     <string name="feed_open_on_appmosphe_re">Abrir en appmosphe.re</string>
     <string name="feed_share_post">Compartir publicación</string>
+    <string name="share_sheet_title_profile">Compartir perfil</string>
+    <string name="share_sheet_title_feed">Compartir feed</string>
+    <string name="share_choose_conversation">Elegir una conversación…</string>
+    <string name="share_copy_link_post">Copiar enlace de la publicación</string>
+    <string name="share_copy_link_profile">Copiar enlace del perfil</string>
+    <string name="share_copy_link_feed">Copiar enlace del feed</string>
+    <string name="share_copy_link_list">Copiar enlace de la lista</string>
+    <string name="share_copied_link_toast">Enlace copiado al portapapeles</string>
     <string name="feed_this_post_is_only_visible_to">Esta publicación solo es visible para usuarios con sesión iniciada.</string>
     <string name="feed_send_via_chat">Enviar por chat</string>
     <string name="feed_follows_you">Te sigue</string>

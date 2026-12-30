@@ -108,4 +108,97 @@ class SessionExpiryCoordinatorTest {
         coordinator.clearForDid("did:plc:active")
         assertNull(coordinator.sessionExpired.value)
     }
+
+    @Test
+    fun `reauth completion and error transitions are scoped to active event`() {
+        // No-op when no session-expiry event is active
+        coordinator.startReauthCompletion()
+        coordinator.recordReauthFailure("Ignored error")
+        coordinator.clearReauthError()
+        coordinator.finishReauthCompletion()
+        assertNull(coordinator.sessionExpired.value)
+
+        coordinator.requestReauthentication()
+        val initial = coordinator.sessionExpired.value
+        assertNotNull(initial)
+        assertFalse(initial!!.isCompletingReauth)
+        assertNull(initial.reauthErrorMessage)
+
+        coordinator.startReauthCompletion()
+        assertTrue(coordinator.sessionExpired.value!!.isCompletingReauth)
+        assertNull(coordinator.sessionExpired.value!!.reauthErrorMessage)
+
+        // Recording a failure clears in-progress state and stores plain-language message
+        coordinator.recordReauthFailure("Sign-in didn't finish. Try signing in again.")
+        val failed = coordinator.sessionExpired.value!!
+        assertFalse(failed.isCompletingReauth)
+        assertEquals("Sign-in didn't finish. Try signing in again.", failed.reauthErrorMessage)
+
+        // Additional 401s for the same active DID do not clobber the error message
+        assertTrue(
+            coordinator.observeHttpStatus(
+                statusCode = 401,
+                hasAuthorizationHeader = true,
+                requestDid = "did:plc:active",
+            ),
+        )
+        assertEquals("Sign-in didn't finish. Try signing in again.", coordinator.sessionExpired.value!!.reauthErrorMessage)
+
+        // Starting another completion clears the previous error
+        coordinator.startReauthCompletion()
+        assertTrue(coordinator.sessionExpired.value!!.isCompletingReauth)
+        assertNull(coordinator.sessionExpired.value!!.reauthErrorMessage)
+
+        // finishReauthCompletion clears in-progress state without clearing an error
+        coordinator.finishReauthCompletion()
+        assertFalse(coordinator.sessionExpired.value!!.isCompletingReauth)
+
+        coordinator.recordReauthFailure("Sign-in was canceled. Try signing in again.")
+        coordinator.clearReauthError()
+        assertNull(coordinator.sessionExpired.value!!.reauthErrorMessage)
+    }
+
+    @Test
+    fun `expectedEvent scoping ignores stale updates for replaced prompts`() {
+        var activeDid = "did:plc:alice"
+        coordinator.activeDidProvider = { activeDid }
+
+        coordinator.requestReauthentication()
+        val aliceEvent = coordinator.sessionExpired.value!!
+
+        // Switch to Bob and emit a newer prompt with an error and busy state
+        coordinator.dismiss()
+        activeDid = "did:plc:bob"
+        coordinator.requestReauthentication()
+        coordinator.recordReauthFailure("Bob's error")
+        val bobWithError = coordinator.sessionExpired.value!!
+
+        // Stale updates scoped to Alice's event must not overwrite Bob's message or busy state
+        coordinator.startReauthCompletion(expectedEvent = aliceEvent)
+        coordinator.recordReauthFailure("Alice's late error", expectedEvent = aliceEvent)
+        coordinator.clearReauthError(expectedEvent = aliceEvent)
+        coordinator.finishReauthCompletion(expectedEvent = aliceEvent)
+        assertEquals(bobWithError, coordinator.sessionExpired.value)
+
+        // Busy state on Bob's prompt must not be cleared by Alice's stale event
+        coordinator.startReauthCompletion(expectedEvent = bobWithError)
+        val bobBusy = coordinator.sessionExpired.value!!
+        assertTrue(bobBusy.isCompletingReauth)
+
+        coordinator.recordReauthFailure("Alice's late error", expectedEvent = aliceEvent)
+        coordinator.finishReauthCompletion(expectedEvent = aliceEvent)
+        assertEquals(bobBusy, coordinator.sessionExpired.value)
+
+        // Re-emitting a prompt for the same DID after dismiss produces a distinct eventId
+        coordinator.dismiss()
+        activeDid = "did:plc:alice"
+        coordinator.requestReauthentication()
+        val newerAliceEvent = coordinator.sessionExpired.value!!
+        coordinator.startReauthCompletion(expectedEvent = newerAliceEvent)
+        val newerAliceBusy = coordinator.sessionExpired.value!!
+
+        coordinator.recordReauthFailure("Stale Alice error", expectedEvent = aliceEvent)
+        coordinator.finishReauthCompletion(expectedEvent = aliceEvent)
+        assertEquals(newerAliceBusy, coordinator.sessionExpired.value)
+    }
 }

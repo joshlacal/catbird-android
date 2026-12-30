@@ -194,6 +194,7 @@ data class ConversationDetailUiState(
     val draftRestored: String? = null,
     val photoForReview: ChatPhotoSelection? = null,
     val photoSendError: String? = null,
+    val members: List<MemberEntity> = emptyList(),
 )
 
 // Pre-existing large ViewModel; voice encoding, upload, and playback live in feature/chat/voice/.
@@ -490,13 +491,16 @@ class ConversationDetailViewModel
             if (members.isEmpty()) return
             memberLabels.putAll(QuarantineState.buildMemberLabelMap(members))
             _uiState.update { current ->
-                val quarantine = current.quarantine ?: return@update current
-                current.copy(
-                    quarantine =
+                val updatedQuarantine =
+                    current.quarantine?.let { quarantine ->
                         quarantine.copy(
                             suspectedMemberLabels =
                                 QuarantineState.resolveSuspectedMemberLabels(quarantine.suspectedDids, memberLabels),
-                        ),
+                        )
+                    }
+                current.copy(
+                    members = members,
+                    quarantine = updatedQuarantine,
                 )
             }
         }

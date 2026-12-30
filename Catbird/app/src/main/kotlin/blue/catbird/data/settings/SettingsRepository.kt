@@ -638,6 +638,24 @@ class SettingsRepository(
         return observeKey(key) { isFollowProgressDismissed(did) }
     }
 
+    fun isFollowProgressHydrated(did: String?): Boolean {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_HYDRATED, did)
+        return prefs.getBoolean(key, false)
+    }
+
+    fun setFollowProgressHydrated(
+        did: String?,
+        hydrated: Boolean,
+    ) {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_HYDRATED, did)
+        prefs.edit { putBoolean(key, hydrated) }
+    }
+
+    fun observeFollowProgressHydrated(did: String?): Flow<Boolean> {
+        val key = scopedKeyOrLegacy(KEY_FOLLOW_PROGRESS_HYDRATED, did)
+        return observeKey(key) { isFollowProgressHydrated(did) }
+    }
+
     private fun scopedKey(
         baseKey: String,
         did: String,
@@ -886,6 +904,7 @@ class SettingsRepository(
         private const val KEY_NUX_SNOOZE_UNTIL = "nux_snooze_until"
         private const val KEY_FOLLOW_PROGRESS_COUNT = "follow_progress_count"
         private const val KEY_FOLLOW_PROGRESS_DISMISSED = "follow_progress_dismissed"
+        private const val KEY_FOLLOW_PROGRESS_HYDRATED = "follow_progress_hydrated"
         const val MAX_POST_LANGUAGE_HISTORY = 6
         const val MAX_POST_LANGUAGES = blue.catbird.domain.model.MAX_POST_LANGUAGES
     }
