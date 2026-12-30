@@ -1,5 +1,6 @@
 package blue.catbird.feature.onboarding
 
+import blue.catbird.data.prefs.model.InterestCatalog
 import blue.catbird.domain.model.ProfileView
 import blue.catbird.domain.model.StarterPackItem
 
@@ -15,24 +16,14 @@ data class InterestCategory(
     val emoji: String,
 )
 
-val DEFAULT_INTEREST_CATEGORIES = listOf(
-    InterestCategory("news", "News", "📰"),
-    InterestCategory("tech", "Technology", "💻"),
-    InterestCategory("gaming", "Gaming", "🎮"),
-    InterestCategory("art", "Art & Design", "🎨"),
-    InterestCategory("music", "Music", "🎵"),
-    InterestCategory("science", "Science", "🔬"),
-    InterestCategory("nature", "Nature", "🌿"),
-    InterestCategory("books", "Books", "📚"),
-    InterestCategory("photography", "Photography", "📷"),
-    InterestCategory("movies", "Movies & TV", "🎬"),
-    InterestCategory("sports", "Sports", "⚽"),
-    InterestCategory("food", "Food & Cooking", "🍳"),
-    InterestCategory("comics", "Comics & Anime", "🦸"),
-    InterestCategory("travel", "Travel", "✈️"),
-    InterestCategory("pets", "Pets & Animals", "🐾"),
-    InterestCategory("comedy", "Comedy", "😂"),
-)
+val DEFAULT_INTEREST_CATEGORIES: List<InterestCategory> =
+    InterestCatalog.CANONICAL_TAGS.map { tag ->
+        InterestCategory(
+            id = tag.id,
+            label = tag.label,
+            emoji = tag.emoji,
+        )
+    }
 
 data class OnboardingUiState(
     val currentStep: OnboardingStep = OnboardingStep.INTERESTS,

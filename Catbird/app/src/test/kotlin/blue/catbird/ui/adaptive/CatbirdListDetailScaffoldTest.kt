@@ -214,6 +214,7 @@ class CatbirdListDetailScaffoldTest {
         assertTrue(SettingsDestination.NotificationsActivity.isNested)
         assertTrue(SettingsDestination.SmartFilters.isNested)
         assertTrue(SettingsDestination.ExternalMedia.isNested)
+        assertTrue(SettingsDestination.Interests.isNested)
         assertTrue(SettingsDestination.FollowingFeedPrefs.isNested)
         assertTrue(SettingsDestination.ThreadPrefs.isNested)
         assertTrue(SettingsDestination.Labyrinth.isNested)

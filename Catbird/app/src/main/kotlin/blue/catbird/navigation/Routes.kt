@@ -86,6 +86,7 @@ object Routes {
     const val SETTINGS_LANGUAGES = "settings/languages"
     const val SETTINGS_FOLLOWING_FEED_PREFS = "settings/following-feed"
     const val SETTINGS_THREAD_PREFS = "settings/thread-preferences"
+    const val SETTINGS_INTERESTS = "settings/interests"
     const val SETTINGS_AUTOMATION_LABEL = "settings/automation-label"
     const val SETTINGS_APP_ICON = "settings/app-icon"
     const val SETTINGS_BETA_FEATURES = "settings/beta-features"

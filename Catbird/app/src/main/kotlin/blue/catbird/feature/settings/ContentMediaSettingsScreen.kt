@@ -48,6 +48,7 @@ fun ContentMediaSettingsScreen(
     onBack: () -> Unit,
     onSmartFiltersClick: () -> Unit,
     onExternalMediaClick: () -> Unit = {},
+    onInterestsClick: () -> Unit = {},
     onFollowingFeedPrefsClick: () -> Unit = {},
     onThreadPrefsClick: () -> Unit = {},
     showBackButton: Boolean = true,
@@ -125,6 +126,21 @@ fun ContentMediaSettingsScreen(
                         )
                     },
                     modifier = Modifier.clickable { onExternalMediaClick() },
+                )
+            }
+
+            item {
+                ListItem(
+                    headlineContent = { Text(stringResource(R.string.settings_detail_your_interests)) },
+                    supportingContent = { Text(stringResource(R.string.settings_detail_your_interests_subtitle)) },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForwardIos,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    },
+                    modifier = Modifier.clickable { onInterestsClick() },
                 )
             }
 
