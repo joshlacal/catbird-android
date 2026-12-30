@@ -1987,6 +1987,34 @@ class PostComposerViewModel
                 ?.takeIf { it.video == null && it.gif == null && it.bluemojiSticker == null }
         }
 
+        fun pasteImages(
+            uris: List<Uri>,
+            contentResolver: ContentResolver,
+            postId: String = _uiState.value.activePost.id,
+        ) {
+            val ui = _uiState.value
+            val post =
+                if (uris.isEmpty() || ui.isPosting) {
+                    null
+                } else {
+                    ui.threadState.posts.firstOrNull { it.id == postId }
+                } ?: return
+            val blockedBy =
+                when {
+                    post.video != null -> "a video"
+                    post.gif != null -> "a GIF"
+                    post.bluemojiSticker != null -> "a sticker"
+                    else -> null
+                }
+            if (blockedBy != null) {
+                viewModelScope.launch {
+                    _events.emit(ComposerEvent.ShowToast("Remove $blockedBy before pasting images"))
+                }
+            } else {
+                addImages(uris, contentResolver, postId)
+            }
+        }
+
         fun addImages(
             uris: List<Uri>,
             contentResolver: ContentResolver,

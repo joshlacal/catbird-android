@@ -1,5 +1,10 @@
 package blue.catbird.ui.composer
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
 import android.os.Build
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
@@ -9,8 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -21,15 +31,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
+import androidx.test.core.app.ApplicationProvider
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.feature.composer.BluemojiDraftPreview
 import blue.catbird.feature.composer.ComposerFooter
 import blue.catbird.feature.composer.ComposerPostCard
+import blue.catbird.feature.composer.CursorSelectionRequest
 import blue.catbird.feature.composer.LanguageSuggester
 import blue.catbird.feature.composer.PostLanguagePicker
 import blue.catbird.feature.composer.state.ComposerImageRef
@@ -344,5 +359,134 @@ class ComposerMediaAndErgonomicsTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun composerPostCard_syncsTypedTextAndPendingCursorSelectionWithTextFieldState() {
+        var draft by mutableStateOf(ComposerPostDraft(id = "p1", text = ""))
+        var pendingCursor by mutableStateOf<CursorSelectionRequest?>(null)
+        val consumedNonces = mutableListOf<Long>()
+        val textChanges = mutableListOf<Triple<String, Int, Int>>()
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, darkThemeMode = DarkThemeMode.TrueBlack, dynamicColor = false) {
+                Surface(Modifier.width(390.dp)) {
+                    ComposerPostCard(
+                        post = draft,
+                        isActive = true,
+                        isThread = false,
+                        onFocus = {},
+                        onTextChange = { text, start, end ->
+                            textChanges += Triple(text, start, end)
+                            draft = draft.copy(text = text)
+                        },
+                        onRemoveSticker = {},
+                        onRemovePost = {},
+                        onRemoveImage = {},
+                        onEditAlt = { _, _ -> },
+                        onEditVideoAlt = {},
+                        onEditVideoCaptions = {},
+                        onEditGifAlt = {},
+                        onCropImage = {},
+                        onRemoveVideo = {},
+                        onRemoveGif = {},
+                        onRemoveLink = {},
+                        onRemoveQuote = {},
+                        pendingCursorSelection = pendingCursor,
+                        onConsumeCursorSelection = { nonce ->
+                            consumedNonces += nonce
+                            if (pendingCursor?.nonce == nonce) {
+                                pendingCursor = null
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        val input = composeTestRule.onNodeWithTag("composer_input")
+        input.performClick()
+        input.performTextInput("Hello")
+        composeTestRule.waitForIdle()
+
+        assertEquals("Hello", draft.text)
+        assertTrue(
+            "Expected onTextChange to report typed text and cursor",
+            textChanges.any { it.first == "Hello" && it.second == 5 && it.third == 5 },
+        )
+
+        composeTestRule.runOnIdle {
+            draft = draft.copy(text = "Hello @alice ")
+            pendingCursor = CursorSelectionRequest(postId = "p1", cursorPosition = 6, nonce = 42L)
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(42L), consumedNonces)
+        input.assertTextEquals("Hello @alice ")
+        input.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.TextSelectionRange, TextRange(6)),
+        )
+    }
+
+    @Test
+    fun composerPostCard_contentReceiverForwardsImageUrisAndLeavesPlainTextUnconsumed() {
+        var draft by mutableStateOf(ComposerPostDraft(id = "p1", text = ""))
+        val pastedBatches = mutableListOf<List<Uri>>()
+
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, darkThemeMode = DarkThemeMode.TrueBlack, dynamicColor = false) {
+                Surface(Modifier.width(390.dp)) {
+                    ComposerPostCard(
+                        post = draft,
+                        isActive = true,
+                        isThread = false,
+                        onFocus = {},
+                        onTextChange = { text, _, _ -> draft = draft.copy(text = text) },
+                        onPasteImages = { uris -> pastedBatches += uris },
+                        onRemoveSticker = {},
+                        onRemovePost = {},
+                        onRemoveImage = {},
+                        onEditAlt = { _, _ -> },
+                        onEditVideoAlt = {},
+                        onEditVideoCaptions = {},
+                        onEditGifAlt = {},
+                        onCropImage = {},
+                        onRemoveVideo = {},
+                        onRemoveGif = {},
+                        onRemoveLink = {},
+                        onRemoveQuote = {},
+                    )
+                }
+            }
+        }
+
+        val clipboard =
+            ApplicationProvider
+                .getApplicationContext<Context>()
+                .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val input = composeTestRule.onNodeWithTag("composer_input")
+        input.performClick()
+
+        val imageUri = Uri.parse("content://media/external/images/media/101")
+        val mixedClip =
+            ClipData(
+                ClipDescription("mixed", arrayOf("image/png", ClipDescription.MIMETYPE_TEXT_PLAIN)),
+                ClipData.Item(imageUri),
+            ).apply {
+                addItem(ClipData.Item("Sunset caption"))
+            }
+        clipboard.setPrimaryClip(mixedClip)
+        input.performSemanticsAction(SemanticsActions.PasteText)
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(listOf(imageUri)), pastedBatches)
+        assertEquals("Sunset caption", draft.text)
+
+        clipboard.setPrimaryClip(ClipData.newPlainText("plain", " more text"))
+        input.performSemanticsAction(SemanticsActions.PasteText)
+        composeTestRule.waitForIdle()
+
+        assertEquals(1, pastedBatches.size)
+        assertEquals("Sunset caption more text", draft.text)
     }
 }

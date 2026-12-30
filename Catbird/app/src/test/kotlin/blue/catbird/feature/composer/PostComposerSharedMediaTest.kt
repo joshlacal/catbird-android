@@ -5,13 +5,16 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.repository.DraftRepository
 import blue.catbird.feature.composer.state.ComposerAction
+import blue.catbird.feature.composer.state.ComposerGif
 import blue.catbird.feature.composer.state.ComposerImageRef
 import blue.catbird.feature.composer.state.ComposerPostDraft
 import blue.catbird.feature.composer.state.ComposerThreadState
 import blue.catbird.feature.composer.state.ComposerVideoState
+import blue.catbird.feature.composer.state.MAX_GALLERY_IMAGES
 import blue.catbird.feature.composer.state.composerReduce
 import blue.catbird.navigation.ShareIntentParser
 import blue.catbird.services.posting.PostingService
@@ -26,7 +29,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -300,10 +305,108 @@ class PostComposerSharedMediaTest {
                 state,
                 ComposerAction.SetGif(
                     post.id,
-                    blue.catbird.feature.composer.state
-                        .ComposerGif("https://example.test/gif"),
+                    ComposerGif("https://example.test/gif"),
                 ),
             ),
         )
     }
+
+    @Test
+    fun `pasteImages respects MAX_GALLERY_IMAGES cap and emits toast feedback`() =
+        runTest {
+            val vm = createViewModel(SavedStateHandle())
+            val events = mutableListOf<ComposerEvent>()
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+            try {
+                val uris = (1..12).map { Uri.parse("content://clipboard/image/$it") }
+                mockkStatic(Context::processAndSaveImage)
+                try {
+                    for (index in uris.indices) {
+                        every { context.processAndSaveImage(uris[index], contentResolver) } returns
+                            Triple(File("/cache/pasted_${index + 1}.jpg"), 100, 100)
+                    }
+
+                    vm.pasteImages(uris, contentResolver)
+                    advanceUntilIdle()
+
+                    assertEquals(MAX_GALLERY_IMAGES, vm.uiState.value.activePost.images.size)
+                    assertTrue(
+                        events.any {
+                            it is ComposerEvent.ShowToast &&
+                                it.message.contains("Only $MAX_GALLERY_IMAGES of 12")
+                        },
+                    )
+
+                    vm.pasteImages(listOf(Uri.parse("content://clipboard/image/13")), contentResolver)
+                    advanceUntilIdle()
+
+                    assertEquals(MAX_GALLERY_IMAGES, vm.uiState.value.activePost.images.size)
+                    assertTrue(
+                        events.any {
+                            it is ComposerEvent.ShowToast &&
+                                it.message.contains("up to $MAX_GALLERY_IMAGES images")
+                        },
+                    )
+                } finally {
+                    unmockkStatic(Context::processAndSaveImage)
+                }
+            } finally {
+                collector.cancel()
+            }
+        }
+
+    @Test
+    fun `pasteImages emits toast and blocks import when post already has video, GIF, or Bluemoji sticker`() =
+        runTest {
+            val pastedUri = listOf(Uri.parse("content://clipboard/image/blocked"))
+            val did = "did:plc:w5pfavrjij2ax3ur34tvbkg2"
+            val asset = "bafkreid2gz6qqan76e5ixrw2tgrwof5aqhulxj2gqptryn7j7s4og5vepm"
+            val sticker =
+                BluemojiItem(
+                    uri = "at://$did/blue.moji.collection.item/wave",
+                    cid = "bafyreigcbejsa3332dexqnqg5t5nx5d46g57u2nndfotuiwjsq3hvsmkfa",
+                    did = did,
+                    name = ":catbird_wave:",
+                    alt = "Wave",
+                    inlineFormats = mapOf("png_128" to asset),
+                    stickerFormats = mapOf("png_512" to asset),
+                )
+
+            val blockedCases =
+                listOf<Pair<String, (PostComposerViewModel, String) -> Unit>>(
+                    "video" to { vm, postId ->
+                        vm.dispatch(ComposerAction.SetVideo(postId, ComposerVideoState.Idle("content://video/1")))
+                    },
+                    "GIF" to { vm, postId ->
+                        vm.dispatch(ComposerAction.SetGif(postId, ComposerGif("https://example.test/gif")))
+                    },
+                    "sticker" to { vm, postId ->
+                        vm.dispatch(ComposerAction.SetSticker(postId, sticker))
+                    },
+                )
+
+            for ((expectedLabel, attachBlocker) in blockedCases) {
+                val vm = createViewModel(SavedStateHandle())
+                val postId = vm.uiState.value.activePost.id
+                attachBlocker(vm, postId)
+                val events = mutableListOf<ComposerEvent>()
+                val collector = launch(UnconfinedTestDispatcher(testScheduler)) { vm.events.collect { events += it } }
+                try {
+                    vm.pasteImages(pastedUri, contentResolver, postId)
+                    advanceUntilIdle()
+
+                    assertTrue(
+                        "Expected images to stay empty when blocked by $expectedLabel",
+                        vm.uiState.value.activePost.images
+                            .isEmpty(),
+                    )
+                    assertTrue(
+                        "Expected ShowToast mentioning $expectedLabel, got $events",
+                        events.any { it is ComposerEvent.ShowToast && it.message.contains(expectedLabel) },
+                    )
+                } finally {
+                    collector.cancel()
+                }
+            }
+        }
 }
