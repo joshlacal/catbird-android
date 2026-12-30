@@ -1,14 +1,20 @@
 package blue.catbird.feature.settings.account
 
 import android.os.Build
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import blue.catbird.data.auth.AuthRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -67,6 +73,44 @@ class DangerZoneDialogsTest {
             .assertIsDisplayed()
             .performClick()
         assertEquals(1, resendClicks)
+    }
+
+    @Test
+    fun deleteAccountDialog_passwordRevealEndsOnPauseAndRecreation() {
+        val owner =
+            object : LifecycleOwner {
+                override val lifecycle = LifecycleRegistry(this)
+            }
+        composeTestRule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        val restoration = StateRestorationTester(composeTestRule)
+        restoration.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                DeleteAccountDialog(
+                    uiState = DangerZoneUiState(deleteStep = DeleteStep.VERIFY_CODE),
+                    onDismiss = {},
+                    onSendCode = {},
+                    onAdvanceToConfirm = { _, _ -> },
+                    onConfirmDelete = { _, _ -> },
+                    onSwitchToDeactivate = {},
+                )
+            }
+        }
+
+        fun reveal() {
+            composeTestRule.onNodeWithContentDescription("Show password").performScrollTo().performClick()
+            composeTestRule.onNodeWithContentDescription("Hide password").assertIsDisplayed()
+        }
+
+        composeTestRule.onNodeWithText("Account Password").performTextInput("synthetic")
+        reveal()
+        composeTestRule.runOnIdle {
+            owner.lifecycle.currentState = Lifecycle.State.STARTED
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        reveal()
+        restoration.emulateSavedInstanceStateRestore()
+        composeTestRule.onNodeWithContentDescription("Show password").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Hide password").assertDoesNotExist()
     }
 
     @Test
