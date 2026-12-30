@@ -527,10 +527,20 @@ class StarterPackViewModel
                                 description = current.pack.description,
                             ).fold(
                                 onSuccess = { newListUri ->
-                                    members.forEach { m ->
-                                        listRepository.addMember(newListUri, m.did)
-                                    }
-                                    _events.emit(StarterPackEvent.CreatedList(newListUri))
+                                    listRepository
+                                        .addMembersBatch(
+                                            listUri = newListUri,
+                                            dids = members.map { it.did },
+                                        ).fold(
+                                            onSuccess = {
+                                                _events.emit(StarterPackEvent.CreatedList(newListUri))
+                                            },
+                                            onFailure = { e ->
+                                                Timber.e(e, "Failed to add members to cloned list")
+                                                _events.emit(StarterPackEvent.Toast(UiErrorMapper.map(e).message))
+                                                _events.emit(StarterPackEvent.CreatedList(newListUri))
+                                            },
+                                        )
                                 },
                                 onFailure = { e ->
                                     Timber.e(e, "Failed to create list from members")

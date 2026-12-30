@@ -173,9 +173,6 @@
     <string name="settings_detail_muted_accounts_have_their_posts_removed">Las publicaciones de cuentas silenciadas se ocultan de tu feed y notificaciones. Los silenciamientos son privados.</string>
     <string name="settings_detail_blocked_accounts">Cuentas bloqueadas</string>
     <string name="settings_detail_blocked_accounts_cannot_reply_in_your">Las cuentas bloqueadas no pueden responder en tus hilos, mencionarte ni interactuar contigo. Los bloqueos son públicos.</string>
-    <string name="settings_detail_muted_blocked">Silenciados y bloqueados</string>
-    <string name="settings_detail_muted">Silenciados</string>
-    <string name="settings_detail_blocked">Bloqueados</string>
     <string name="settings_detail_no_muted_accounts">No hay cuentas silenciadas</string>
     <string name="settings_detail_no_blocked_accounts">No hay cuentas bloqueadas</string>
     <string name="settings_detail_muted_words_tags">Palabras y etiquetas silenciadas</string>

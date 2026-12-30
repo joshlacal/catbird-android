@@ -173,9 +173,6 @@
     <string name="settings_detail_muted_accounts_have_their_posts_removed">ミュートしたアカウントの投稿はフィードや通知から除外されます。ミュートは完全に非公開です。</string>
     <string name="settings_detail_blocked_accounts">ブロックしたアカウント</string>
     <string name="settings_detail_blocked_accounts_cannot_reply_in_your">ブロックしたアカウントはあなたのスレッドへの返信、メンション、その他のやり取りができません。ブロックは公開されます。</string>
-    <string name="settings_detail_muted_blocked">ミュートとブロック</string>
-    <string name="settings_detail_muted">ミュート</string>
-    <string name="settings_detail_blocked">ブロック</string>
     <string name="settings_detail_no_muted_accounts">ミュートしたアカウントはありません</string>
     <string name="settings_detail_no_blocked_accounts">ブロックしたアカウントはありません</string>
     <string name="settings_detail_muted_words_tags">ミュートワードとタグ</string>

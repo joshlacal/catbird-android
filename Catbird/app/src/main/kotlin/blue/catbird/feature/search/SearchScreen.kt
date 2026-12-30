@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -37,14 +36,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,10 +67,10 @@ import blue.catbird.domain.search.SearchFilters
 import blue.catbird.feature.search.explore.ExploreContent
 import blue.catbird.feature.search.explore.ExploreViewModel
 import blue.catbird.feature.video.TrendingVideosViewModel
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
-import blue.catbird.theme.topBarInlineTitleStyle
 import blue.catbird.ui.adaptive.adaptiveContentWidth
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdScaffold
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
 
@@ -135,32 +132,19 @@ fun SearchScreen(
         )
     }
 
-    Scaffold(
+    CatbirdScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (!searchActive && uiState.fixedAuthor == null) {
-                    TopAppBar(
-                        title = {
-                            Text(
-                                text =
-                                    if (uiState.showResults) {
-                                        stringResource(
-                                            R.string.nav_search,
-                                        )
-                                    } else {
-                                        stringResource(R.string.search_explore)
-                                    },
-                                style =
-                                    if (uiState.showResults) {
-                                        topBarInlineTitleStyle()
-                                    } else {
-                                        expressiveTopAppBarTitleStyle()
-                                    },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
+                    CatbirdTopAppBar(
+                        title =
+                            if (uiState.showResults) {
+                                stringResource(R.string.nav_search)
+                            } else {
+                                stringResource(R.string.search_explore)
+                            },
+                        expressive = !uiState.showResults,
                         actions = {
                             if (uiState.showResults) {
                                 IconButton(onClick = { showSaveSearch = true }) {
@@ -366,159 +350,152 @@ fun SearchScreen(
                 }
             }
         },
-    ) { padding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-        ) {
-            if (uiState.showResults) {
-                Column(modifier = Modifier.adaptiveContentWidth()) {
-                    // Detected languages admonition (shown on Top & Latest tabs)
-                    if (uiState.selectedTab in listOf(SearchTab.TOP, SearchTab.LATEST)) {
-                        DetectedLanguagesBanner(
-                            languageCodes = uiState.detectedLanguages,
-                            currentLangFilter = uiState.filters.lang,
-                            onSelectLanguage = { code -> viewModel.setLanguageFilter(code) },
-                        )
-                    }
-
-                    SearchResultTabs(uiState.visibleTabs, uiState.selectedTab, viewModel::selectTab)
-                    if (uiState.filters.activeCount > 0) {
-                        ActiveSearchFiltersStrip(
-                            filters = uiState.filters,
-                            fixedAuthor = uiState.fixedAuthor,
-                            onUpdateFilters = viewModel::applyFilters,
-                            onClearFilters = viewModel::clearFilters,
-                        )
-                    }
-                    if (uiState.selectedTab in listOf(SearchTab.PEOPLE, SearchTab.FEEDS, SearchTab.STARTER_PACKS)) {
-                        PostFiltersUnavailableHint()
-                    }
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+    ) {
+        if (uiState.showResults) {
+            Column(modifier = Modifier.adaptiveContentWidth()) {
+                // Detected languages admonition (shown on Top & Latest tabs)
+                if (uiState.selectedTab in listOf(SearchTab.TOP, SearchTab.LATEST)) {
+                    DetectedLanguagesBanner(
+                        languageCodes = uiState.detectedLanguages,
+                        currentLangFilter = uiState.filters.lang,
+                        onSelectLanguage = { code -> viewModel.setLanguageFilter(code) },
                     )
+                }
 
-                    // Tab Content
-                    val hasFilters = !uiState.filters.isEmpty()
-                    saveableStateHolder.SaveableStateProvider(key = uiState.selectedTab) {
-                        when (uiState.selectedTab) {
-                            SearchTab.TOP -> {
-                                PostResultsList(
-                                    page = uiState.topPosts,
-                                    query = uiState.query,
-                                    hasFilters = hasFilters,
-                                    onPostClick = onPostClick,
-                                    onAuthorClick = onAuthorClick,
-                                    onHashtagClick = onHashtagClick,
-                                    onLoadMore = { viewModel.loadMore() },
-                                    onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.topPosts.isRefreshing,
-                                    onLikePost = { viewModel.toggleLike(it) },
-                                    onRepostPost = { viewModel.toggleRepost(it) },
-                                    onBookmarkPost = { viewModel.toggleBookmark(it) },
-                                    onReplyToPost = onReplyToPost,
-                                    onQuotePost = onQuotePost,
-                                )
-                            }
-                            SearchTab.LATEST -> {
-                                PostResultsList(
-                                    page = uiState.latestPosts,
-                                    query = uiState.query,
-                                    hasFilters = hasFilters,
-                                    onPostClick = onPostClick,
-                                    onAuthorClick = onAuthorClick,
-                                    onHashtagClick = onHashtagClick,
-                                    onLoadMore = { viewModel.loadMore() },
-                                    onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.latestPosts.isRefreshing,
-                                    onLikePost = { viewModel.toggleLike(it) },
-                                    onRepostPost = { viewModel.toggleRepost(it) },
-                                    onBookmarkPost = { viewModel.toggleBookmark(it) },
-                                    onReplyToPost = onReplyToPost,
-                                    onQuotePost = onQuotePost,
-                                )
-                            }
-                            SearchTab.PEOPLE -> {
-                                PeopleResultsList(
-                                    page = uiState.people,
-                                    query = uiState.query,
-                                    onAuthorClick = onAuthorClick,
-                                    onFollowClick = { viewModel.toggleFollow(it) },
-                                    onLoadMore = { viewModel.loadMore() },
-                                    onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.people.isRefreshing,
-                                )
-                            }
-                            SearchTab.FEEDS -> {
-                                FeedResultsList(
-                                    page = uiState.feeds,
-                                    query = uiState.query,
-                                    onFeedClick = onFeedClick,
-                                    onLoadMore = { viewModel.loadMore() },
-                                    onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.feeds.isRefreshing,
-                                )
-                            }
-                            SearchTab.STARTER_PACKS -> {
-                                StarterPackResultsList(
-                                    page = uiState.starterPacks,
-                                    query = uiState.query,
-                                    onStarterPackClick = onStarterPackClick,
-                                    onLoadMore = { viewModel.loadMore() },
-                                    onRefresh = { viewModel.refresh() },
-                                    isRefreshing = uiState.starterPacks.isRefreshing,
-                                )
-                            }
+                SearchResultTabs(uiState.visibleTabs, uiState.selectedTab, viewModel::selectTab)
+                if (uiState.filters.activeCount > 0) {
+                    ActiveSearchFiltersStrip(
+                        filters = uiState.filters,
+                        fixedAuthor = uiState.fixedAuthor,
+                        onUpdateFilters = viewModel::applyFilters,
+                        onClearFilters = viewModel::clearFilters,
+                    )
+                }
+                if (uiState.selectedTab in listOf(SearchTab.PEOPLE, SearchTab.FEEDS, SearchTab.STARTER_PACKS)) {
+                    PostFiltersUnavailableHint()
+                }
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                )
+
+                // Tab Content
+                val hasFilters = !uiState.filters.isEmpty()
+                saveableStateHolder.SaveableStateProvider(key = uiState.selectedTab) {
+                    when (uiState.selectedTab) {
+                        SearchTab.TOP -> {
+                            PostResultsList(
+                                page = uiState.topPosts,
+                                query = uiState.query,
+                                hasFilters = hasFilters,
+                                onPostClick = onPostClick,
+                                onAuthorClick = onAuthorClick,
+                                onHashtagClick = onHashtagClick,
+                                onLoadMore = { viewModel.loadMore() },
+                                onRefresh = { viewModel.refresh() },
+                                isRefreshing = uiState.topPosts.isRefreshing,
+                                onLikePost = { viewModel.toggleLike(it) },
+                                onRepostPost = { viewModel.toggleRepost(it) },
+                                onBookmarkPost = { viewModel.toggleBookmark(it) },
+                                onReplyToPost = onReplyToPost,
+                                onQuotePost = onQuotePost,
+                            )
+                        }
+                        SearchTab.LATEST -> {
+                            PostResultsList(
+                                page = uiState.latestPosts,
+                                query = uiState.query,
+                                hasFilters = hasFilters,
+                                onPostClick = onPostClick,
+                                onAuthorClick = onAuthorClick,
+                                onHashtagClick = onHashtagClick,
+                                onLoadMore = { viewModel.loadMore() },
+                                onRefresh = { viewModel.refresh() },
+                                isRefreshing = uiState.latestPosts.isRefreshing,
+                                onLikePost = { viewModel.toggleLike(it) },
+                                onRepostPost = { viewModel.toggleRepost(it) },
+                                onBookmarkPost = { viewModel.toggleBookmark(it) },
+                                onReplyToPost = onReplyToPost,
+                                onQuotePost = onQuotePost,
+                            )
+                        }
+                        SearchTab.PEOPLE -> {
+                            PeopleResultsList(
+                                page = uiState.people,
+                                query = uiState.query,
+                                onAuthorClick = onAuthorClick,
+                                onFollowClick = { viewModel.toggleFollow(it) },
+                                onLoadMore = { viewModel.loadMore() },
+                                onRefresh = { viewModel.refresh() },
+                                isRefreshing = uiState.people.isRefreshing,
+                            )
+                        }
+                        SearchTab.FEEDS -> {
+                            FeedResultsList(
+                                page = uiState.feeds,
+                                query = uiState.query,
+                                onFeedClick = onFeedClick,
+                                onLoadMore = { viewModel.loadMore() },
+                                onRefresh = { viewModel.refresh() },
+                                isRefreshing = uiState.feeds.isRefreshing,
+                            )
+                        }
+                        SearchTab.STARTER_PACKS -> {
+                            StarterPackResultsList(
+                                page = uiState.starterPacks,
+                                query = uiState.query,
+                                onStarterPackClick = onStarterPackClick,
+                                onLoadMore = { viewModel.loadMore() },
+                                onRefresh = { viewModel.refresh() },
+                                isRefreshing = uiState.starterPacks.isRefreshing,
+                            )
                         }
                     }
                 }
-            } else {
-                // Explore Page Content
-                val videosHidden by exploreViewModel.videoVisibilityChanges.collectAsStateWithLifecycle(
-                    initialValue = exploreViewModel.videosHidden,
-                )
-                val videos = if (videosHidden) null else hiltViewModel<TrendingVideosViewModel>()
-                val videoState = videos?.uiState?.collectAsStateWithLifecycle()?.value
-                ExploreContent(
-                    videos = videoState,
-                    onVideoClick = { uri -> if (videos?.selectPreview(uri) == true) onVideoClick(uri) },
-                    onRetryVideos = { videos?.retry() },
-                    uiState = exploreUiState,
-                    savedSearches = uiState.savedSearches,
-                    onSavedSearchClick = viewModel::openSavedSearch,
-                    onSavedSearchRemove = viewModel::deleteSavedSearch,
-                    onRefresh = {
-                        exploreViewModel.refresh()
-                        videos?.retry()
-                    },
-                    onTopicClick = { topic ->
-                        val link = topic.link
-                        when {
-                            link.startsWith("/hashtag/") -> onHashtagClick(link.removePrefix("/hashtag/"))
-                            link.startsWith("/topic/") -> onTopicClick(link.removePrefix("/topic/"))
-                            else -> viewModel.submitSearch(topic.topic)
-                        }
-                    },
-                    onHideTrending = { exploreViewModel.hideTrending() },
-                    onSearchFeedsClick = {
-                        viewModel.beginScopedSearch(SearchTab.FEEDS)
-                        searchActive = true
-                    },
-                    onFeedClick = onFeedClick,
-                    onExpandFeeds = { exploreViewModel.expandFeeds() },
-                    onSearchUsersClick = {
-                        viewModel.beginScopedSearch(SearchTab.PEOPLE)
-                        searchActive = true
-                    },
-                    onSelectInterest = { exploreViewModel.selectInterest(it) },
-                    onAuthorClick = onAuthorClick,
-                    onFollowClick = { exploreViewModel.onFollowClick(it) },
-                    onStarterPackClick = onStarterPackClick,
-                )
             }
+        } else {
+            // Explore Page Content
+            val videosHidden by exploreViewModel.videoVisibilityChanges.collectAsStateWithLifecycle(
+                initialValue = exploreViewModel.videosHidden,
+            )
+            val videos = if (videosHidden) null else hiltViewModel<TrendingVideosViewModel>()
+            val videoState = videos?.uiState?.collectAsStateWithLifecycle()?.value
+            ExploreContent(
+                videos = videoState,
+                onVideoClick = { uri -> if (videos?.selectPreview(uri) == true) onVideoClick(uri) },
+                onRetryVideos = { videos?.retry() },
+                uiState = exploreUiState,
+                savedSearches = uiState.savedSearches,
+                onSavedSearchClick = viewModel::openSavedSearch,
+                onSavedSearchRemove = viewModel::deleteSavedSearch,
+                onRefresh = {
+                    exploreViewModel.refresh()
+                    videos?.retry()
+                },
+                onTopicClick = { topic ->
+                    val link = topic.link
+                    when {
+                        link.startsWith("/hashtag/") -> onHashtagClick(link.removePrefix("/hashtag/"))
+                        link.startsWith("/topic/") -> onTopicClick(link.removePrefix("/topic/"))
+                        else -> viewModel.submitSearch(topic.topic)
+                    }
+                },
+                onHideTrending = { exploreViewModel.hideTrending() },
+                onSearchFeedsClick = {
+                    viewModel.beginScopedSearch(SearchTab.FEEDS)
+                    searchActive = true
+                },
+                onFeedClick = onFeedClick,
+                onExpandFeeds = { exploreViewModel.expandFeeds() },
+                onSearchUsersClick = {
+                    viewModel.beginScopedSearch(SearchTab.PEOPLE)
+                    searchActive = true
+                },
+                onSelectInterest = { exploreViewModel.selectInterest(it) },
+                onAuthorClick = onAuthorClick,
+                onFollowClick = { exploreViewModel.onFollowClick(it) },
+                onStarterPackClick = onStarterPackClick,
+            )
         }
     }
 }

@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -368,6 +369,7 @@ fun PostCard(
     // its own separator.
     showDivider: Boolean = true,
     hasContext: Boolean = false,
+    stateDescription: String? = null,
 ) {
     var showOverflowMenu by remember { mutableStateOf(false) }
     var showLiveDialog by remember(post.postUri, post.authorDid, post.authorLiveStatus) { mutableStateOf(false) }
@@ -443,6 +445,9 @@ fun PostCard(
                     .testTag("post_card")
                     .semantics(mergeDescendants = true) {
                         contentDescription = a11yDescription
+                        if (stateDescription != null) {
+                            this.stateDescription = stateDescription
+                        }
                         customActions =
                             listOfNotNull(
                                 if (!post.viewerReplyDisabled) {
@@ -1069,6 +1074,7 @@ fun PostCard(
     threadConnectorAbove: Boolean = false,
     showDivider: Boolean = true,
     hasContext: Boolean = false,
+    stateDescription: String? = null,
 ) {
     val cardData = precomputedCardData ?: remember(post) { post.toPostCardData() }
     val postActionController = LocalPostActionController.current
@@ -1112,6 +1118,7 @@ fun PostCard(
         threadConnectorAbove = threadConnectorAbove,
         showDivider = showDivider,
         hasContext = hasContext,
+        stateDescription = stateDescription,
     )
 }
 
@@ -1902,17 +1909,6 @@ private fun VideoEmbed(
         modifier = modifier.fillMaxWidth(),
     )
 }
-
-/** Extracts a display domain (host without leading www.) from a URL. */
-private fun extractDomain(uri: String): String =
-    try {
-        java.net
-            .URI(uri)
-            .host
-            ?.removePrefix("www.") ?: ""
-    } catch (_: Exception) {
-        ""
-    }
 
 internal fun formatRelativeTime(isoTimestamp: String): String {
     if (isoTimestamp.isBlank()) return ""

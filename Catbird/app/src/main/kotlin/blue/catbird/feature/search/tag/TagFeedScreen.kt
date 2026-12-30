@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
@@ -15,11 +14,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -31,12 +28,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.feature.search.PostResultsList
 import blue.catbird.ui.adaptive.adaptiveContentWidth
+import blue.catbird.ui.components.CatbirdScaffold
+import blue.catbird.ui.components.CatbirdTopAppBar
 import blue.catbird.ui.components.SectionTabs
 import kotlinx.coroutines.launch
 
@@ -58,7 +57,7 @@ fun TagFeedScreen(
     val clipLabel = stringResource(R.string.tag_feed_link)
     val copied = stringResource(R.string.tag_feed_copied)
 
-    Scaffold(
+    CatbirdScaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TagFeedTopBar(
@@ -71,7 +70,7 @@ fun TagFeedScreen(
                 },
             )
         },
-    ) { padding ->
+    ) {
         TagFeedResults(
             uiState = uiState,
             onSelectSort = viewModel::selectSort,
@@ -85,7 +84,7 @@ fun TagFeedScreen(
             onBookmarkPost = viewModel::toggleBookmark,
             onReplyToPost = onReplyToPost,
             onQuotePost = onQuotePost,
-            modifier = Modifier.padding(padding).adaptiveContentWidth(),
+            modifier = Modifier.adaptiveContentWidth(),
         )
     }
 }
@@ -97,7 +96,7 @@ internal fun TagFeedTopBar(
     onBack: () -> Unit,
     onCopyLink: () -> Unit,
 ) {
-    TopAppBar(
+    CatbirdTopAppBar(
         title = {
             Column {
                 Text(
@@ -127,6 +126,7 @@ internal fun TagFeedTopBar(
                 Icon(Icons.Default.ContentCopy, contentDescription = stringResource(R.string.tag_feed_copy_link))
             }
         },
+        expressive = true,
     )
 }
 

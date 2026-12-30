@@ -34,12 +34,10 @@ import blue.catbird.petrel.generated.AppBskyGraphMuteActorInput
 import blue.catbird.petrel.generated.AppBskyGraphUnmuteActorInput
 import blue.catbird.petrel.generated.ComAtprotoIdentityResolveHandleParameters
 import blue.catbird.petrel.generated.ComAtprotoRepoCreateRecordInput
-import blue.catbird.petrel.generated.ComAtprotoRepoDeleteRecordInput
 import blue.catbird.petrel.generated.ComAtprotoRepoGetRecordParameters
 import blue.catbird.petrel.generated.ComAtprotoRepoPutRecordInput
 import blue.catbird.petrel.generated.ComAtprotoRepoUploadBlobInput
 import blue.catbird.petrel.generated.createRecord
-import blue.catbird.petrel.generated.deleteRecord
 import blue.catbird.petrel.generated.getActorFeeds
 import blue.catbird.petrel.generated.getActorLikes
 import blue.catbird.petrel.generated.getActorStarterPacks
@@ -865,23 +863,15 @@ class ProfileRepositoryImpl
         // ── Private helpers ──────────────────────────────────────────────────
 
         private suspend fun deleteRecord(recordUri: String) {
-            val parts = recordUri.removePrefix("at://").split("/")
-            if (parts.size < 3) throw IllegalArgumentException("Invalid record URI: $recordUri")
-            val repo = parts[0]
-            val collection = parts[1]
-            val rkey = parts[2]
-
-            val response =
-                atProtoClient.com.atproto.repo.deleteRecord(
-                    ComAtprotoRepoDeleteRecordInput(
-                        repo = ATIdentifier.parse(repo),
-                        collection = NSID.parse(collection),
-                        rkey = rkey,
-                    ),
-                )
-            if (response.responseCode !in 200..299) {
-                throw IllegalStateException("deleteRecord failed with HTTP ${response.responseCode}")
-            }
+            val parsed =
+                parseAtRecordUriOrNull(recordUri)
+                    ?: throw IllegalArgumentException("Invalid record URI: $recordUri")
+            atProtoClient.deleteRepoRecord(
+                repo = parsed.repo,
+                collection = parsed.collection,
+                rkey = parsed.rkey,
+                requireHttpSuccess = true,
+            )
         }
 
         private fun Blob.toJsonElement(): JsonElement =
