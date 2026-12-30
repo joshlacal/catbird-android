@@ -288,5 +288,78 @@ class PreferencesRepositoryTest {
 
             val items = mutedWordItems(putSlot.captured.preferences)
             assertEquals(listOf("keep-id", "keep-null"), items.map { it.value })
+            assertEquals("tid-keep", items[0].id)
+            assertTrue("Surviving legacy row should be migrated to a non-blank ID", !items[1].id.isNullOrBlank())
+        }
+
+    @Test
+    fun updateMutedWord_edits_only_selected_original_legacy_row_when_same_value_rows_exist() =
+        runTest {
+            val initialRaw =
+                mutedWordsPref(
+                    rawMutedWord(id = null, value = "spoiler", targets = listOf("tag"), actorTarget = "all"),
+                    rawMutedWord(id = null, value = "spoiler", targets = listOf("content", "tag"), actorTarget = "all"),
+                )
+
+            val (repo, putSlot) = createRepository(initialRaw)
+
+            val originalSecondRow =
+                MutedWord(
+                    id = null,
+                    value = "spoiler",
+                    targets = setOf(MutedWordTarget.CONTENT, MutedWordTarget.TAG),
+                    actorTarget = "all",
+                    expiresAt = null,
+                )
+            val editedSecondRow =
+                originalSecondRow.copy(
+                    targets = setOf(MutedWordTarget.TAG),
+                    actorTarget = "exclude-following",
+                )
+
+            repo.updateMutedWord(word = editedSecondRow, original = originalSecondRow).getOrThrow()
+
+            val items = mutedWordItems(putSlot.captured.preferences)
+            assertEquals(2, items.size)
+            assertTrue(items.all { !it.id.isNullOrBlank() })
+            assertEquals(2, items.map { it.id }.toSet().size)
+
+            assertEquals("spoiler", items[0].value)
+            assertEquals(listOf("tag"), items[0].targets.map { it.value })
+            assertEquals("all", items[0].actorTarget)
+
+            assertEquals("spoiler", items[1].value)
+            assertEquals(listOf("tag"), items[1].targets.map { it.value })
+            assertEquals("exclude-following", items[1].actorTarget)
+        }
+
+    @Test
+    fun removeMutedWords_removes_only_selected_legacy_row_when_same_value_rows_exist() =
+        runTest {
+            val initialRaw =
+                mutedWordsPref(
+                    rawMutedWord(id = null, value = "spoiler", targets = listOf("tag"), actorTarget = "all"),
+                    rawMutedWord(id = null, value = "spoiler", targets = listOf("content", "tag"), actorTarget = "all"),
+                )
+
+            val (repo, putSlot) = createRepository(initialRaw)
+
+            val secondRow =
+                MutedWord(
+                    id = null,
+                    value = "spoiler",
+                    targets = setOf(MutedWordTarget.CONTENT, MutedWordTarget.TAG),
+                    actorTarget = "all",
+                    expiresAt = null,
+                )
+
+            repo.removeMutedWords(listOf(secondRow)).getOrThrow()
+
+            val items = mutedWordItems(putSlot.captured.preferences)
+            assertEquals(1, items.size)
+            assertTrue("Surviving legacy row should be assigned a stable ID", !items[0].id.isNullOrBlank())
+            assertEquals("spoiler", items[0].value)
+            assertEquals(listOf("tag"), items[0].targets.map { it.value })
+            assertEquals("all", items[0].actorTarget)
         }
 }

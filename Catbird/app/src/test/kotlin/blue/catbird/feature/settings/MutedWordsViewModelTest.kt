@@ -89,7 +89,10 @@ class MutedWordsViewModelTest {
     fun updateMutedWord_preserves_existing_expiry_when_duration_is_null() =
         runTest {
             val captured = slot<MutedWord>()
-            coEvery { preferencesRepository.updateMutedWord(capture(captured)) } returns Result.success(Unit)
+            val capturedOriginal = slot<MutedWord>()
+            coEvery {
+                preferencesRepository.updateMutedWord(capture(captured), capture(capturedOriginal))
+            } returns Result.success(Unit)
 
             val existingExpiry = Instant.now().plusSeconds(3600)
             val original =
@@ -112,6 +115,7 @@ class MutedWordsViewModelTest {
             )
             advanceUntilIdle()
 
+            assertEquals(original, capturedOriginal.captured)
             assertEquals("tid-1", captured.captured.id)
             assertEquals("spoiler", captured.captured.value)
             assertEquals(setOf(MutedWordTarget.TAG), captured.captured.targets)
@@ -125,7 +129,10 @@ class MutedWordsViewModelTest {
     fun updateMutedWord_updates_and_clears_expiry_when_duration_changes() =
         runTest {
             val captured = mutableListOf<MutedWord>()
-            coEvery { preferencesRepository.updateMutedWord(capture(captured)) } returns Result.success(Unit)
+            val capturedOriginals = mutableListOf<MutedWord>()
+            coEvery {
+                preferencesRepository.updateMutedWord(capture(captured), capture(capturedOriginals))
+            } returns Result.success(Unit)
 
             val original =
                 MutedWord(
@@ -157,6 +164,8 @@ class MutedWordsViewModelTest {
             advanceUntilIdle()
 
             assertEquals(2, captured.size)
+            assertEquals(original, capturedOriginals[0])
+            assertEquals(captured[0], capturedOriginals[1])
             assertEquals(setOf(MutedWordTarget.CONTENT, MutedWordTarget.TAG), captured[0].targets)
             assertEquals("all", captured[0].actorTarget)
             assertNotNull(captured[0].expiresAt)
@@ -169,7 +178,9 @@ class MutedWordsViewModelTest {
     @Test
     fun updateMutedWord_failure_surfaces_error() =
         runTest {
-            coEvery { preferencesRepository.updateMutedWord(any()) } returns Result.failure(RuntimeException("Network error"))
+            coEvery {
+                preferencesRepository.updateMutedWord(any(), any())
+            } returns Result.failure(RuntimeException("Network error"))
 
             val original =
                 MutedWord(
@@ -200,7 +211,10 @@ class MutedWordsViewModelTest {
     fun renewMutedWord_updates_expiry_and_preserves_other_fields() =
         runTest {
             val captured = slot<MutedWord>()
-            coEvery { preferencesRepository.updateMutedWord(capture(captured)) } returns Result.success(Unit)
+            val capturedOriginal = slot<MutedWord>()
+            coEvery {
+                preferencesRepository.updateMutedWord(capture(captured), capture(capturedOriginal))
+            } returns Result.success(Unit)
 
             val expired =
                 MutedWord(
@@ -218,6 +232,7 @@ class MutedWordsViewModelTest {
             viewModel.renew(expired, MuteDuration.HOURS_24)
             advanceUntilIdle()
 
+            assertEquals(expired, capturedOriginal.captured)
             assertNull(captured.captured.id)
             assertEquals("legacy-word", captured.captured.value)
             assertEquals(setOf(MutedWordTarget.TAG), captured.captured.targets)

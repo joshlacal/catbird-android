@@ -140,7 +140,7 @@ class MutedWordsViewModel @Inject constructor(
         _uiState.update { it.copy(isSaving = true, error = null) }
 
         viewModelScope.launch {
-            preferencesRepository.updateMutedWord(updated)
+            preferencesRepository.updateMutedWord(updated, original = word)
                 .onSuccess {
                     _uiState.update { it.copy(isSaving = false) }
                 }
@@ -186,7 +186,7 @@ class MutedWordsViewModel @Inject constructor(
 
         viewModelScope.launch {
             preferencesRepository
-                .updateMutedWord(updated)
+                .updateMutedWord(updated, original = word)
                 .onSuccess {
                     _uiState.update { it.copy(isSaving = false) }
                 }.onFailure { e ->

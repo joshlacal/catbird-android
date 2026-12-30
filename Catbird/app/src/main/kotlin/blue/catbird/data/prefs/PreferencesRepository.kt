@@ -404,25 +404,27 @@ class PreferencesRepository
                 current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = map.values.toList()))
             }
 
-        suspend fun updateMutedWord(word: MutedWord): Result<Unit> =
+        suspend fun updateMutedWord(
+            word: MutedWord,
+            original: MutedWord? = null,
+        ): Result<Unit> =
             mutate { current ->
                 val existing = current.moderationPrefs.mutedWords
-                val targetId = word.id?.takeIf { it.isNotBlank() }
+                val targetId = original?.id?.takeIf { it.isNotBlank() } ?: word.id?.takeIf { it.isNotBlank() }
                 val targetIndex =
                     if (targetId != null) {
                         existing.indexOfFirst { it.id == targetId }
                     } else {
-                        existing
-                            .indexOfFirst { item ->
-                                val sameValueAndTargets = item.value == word.value && item.targets == word.targets
-                                item.id.isNullOrBlank() && sameValueAndTargets && item.actorTarget == word.actorTarget
-                            }.takeIf { it >= 0 }
-                            ?: existing.indexOfFirst { it.id.isNullOrBlank() && it.value == word.value }
+                        findLegacyMutedWordIndex(
+                            existing = existing,
+                            target = original ?: word,
+                            allowValueFallback = original == null,
+                        )
                     }
                 val updated =
                     existing.mapIndexed { index, item ->
                         when {
-                            index == targetIndex -> if (word.id.isNullOrBlank()) word.copy(id = Tid.next()) else word
+                            index == targetIndex -> word.copy(id = targetId ?: Tid.next())
                             item.id.isNullOrBlank() -> item.copy(id = Tid.next())
                             else -> item
                         }
@@ -432,15 +434,67 @@ class PreferencesRepository
 
         suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> =
             mutate { current ->
+                val existing = current.moderationPrefs.mutedWords
                 val removeIds = words.mapNotNull { it.id?.takeIf { id -> id.isNotBlank() } }.toSet()
-                val removeValues = words.filter { it.id.isNullOrBlank() }.map { it.value }.toSet()
-                val filtered =
-                    current.moderationPrefs.mutedWords.filterNot {
-                        val existingId = it.id?.takeIf { id -> id.isNotBlank() }
-                        (existingId != null && existingId in removeIds) || (existingId == null && it.value in removeValues)
+                val indicesToRemove = mutableSetOf<Int>()
+                existing.forEachIndexed { index, item ->
+                    val existingId = item.id?.takeIf { id -> id.isNotBlank() }
+                    if (existingId != null && existingId in removeIds) {
+                        indicesToRemove.add(index)
                     }
-                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = filtered))
+                }
+                for (target in words) {
+                    if (target.id.isNullOrBlank()) {
+                        val matchIndex =
+                            findLegacyMutedWordIndex(
+                                existing = existing,
+                                target = target,
+                                excludedIndices = indicesToRemove,
+                                allowValueFallback = false,
+                            )
+                        if (matchIndex >= 0) {
+                            indicesToRemove.add(matchIndex)
+                        }
+                    }
+                }
+                val remaining =
+                    existing.mapIndexedNotNull { index, item ->
+                        when {
+                            index in indicesToRemove -> null
+                            item.id.isNullOrBlank() -> item.copy(id = Tid.next())
+                            else -> item
+                        }
+                    }
+                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = remaining))
             }
+
+        private fun findLegacyMutedWordIndex(
+            existing: List<MutedWord>,
+            target: MutedWord,
+            excludedIndices: Set<Int> = emptySet(),
+            allowValueFallback: Boolean = false,
+        ): Int {
+            val isEligible = { index: Int -> index !in excludedIndices && existing[index].id.isNullOrBlank() }
+            return existing.indices.firstOrNull { index ->
+                isEligible(index) && existing[index].matchesLegacyFields(target, includeExpiry = true)
+            } ?: existing.indices.firstOrNull { index ->
+                isEligible(index) && existing[index].matchesLegacyFields(target, includeExpiry = false)
+            } ?: if (allowValueFallback) {
+                existing.indices.firstOrNull { index ->
+                    isEligible(index) && existing[index].value == target.value
+                } ?: -1
+            } else {
+                -1
+            }
+        }
+
+        private fun MutedWord.matchesLegacyFields(
+            other: MutedWord,
+            includeExpiry: Boolean,
+        ): Boolean {
+            val matchesCore = value == other.value && targets == other.targets && actorTarget == other.actorTarget
+            return matchesCore && (!includeExpiry || expiresAt == other.expiresAt)
+        }
 
         suspend fun hidePost(uri: String): Result<Unit> =
             mutate { current ->
