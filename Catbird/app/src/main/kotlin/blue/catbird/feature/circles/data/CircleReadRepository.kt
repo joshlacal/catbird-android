@@ -12,9 +12,10 @@ import blue.catbird.services.moderation.ModerationContext
 import blue.catbird.services.moderation.ModerationEngine
 import blue.catbird.services.moderation.ModerationUi
 import blue.catbird.services.moderation.toModerationSubject
-import com.fasterxml.jackson.core.JsonToken
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -61,6 +62,7 @@ class CircleReadRepository
                 val key = canonicalDid(accountDid)
                 capabilitiesCache.update { it - key }
             }
+            runCatching { transport.clearVolatileCaches() }
         }
 
         suspend fun resolveCapabilities(
@@ -85,38 +87,34 @@ class CircleReadRepository
         suspend fun capabilitiesDetail(accountDid: String): CircleCapabilitiesInfo {
             val info =
                 withAccount(transport, io, accountDid) { session ->
-                    val probe =
-                        try {
-                            session.request("com.atproto.space.listSpaces", mapOf("spaceType" to CIRCLE, "limit" to "1"))
-                        } catch (_: CircleAccessRequiredException) {
-                            return@withAccount CircleCapabilitiesInfo(CircleAvailability.AccessRequired)
-                        }
-                    val unsupported =
-                        when (probe.status) {
-                            501 -> probe.errorName() == "MethodNotImplemented"
-                            404 -> probe.errorName() == "permissioned_endpoint_unavailable"
-                            else -> false
-                        }
-                    if (unsupported) {
-                        return@withAccount CircleCapabilitiesInfo(CircleAvailability.Unsupported)
-                    }
-                    probe.requireObject().requireField("spaces").array()
-                    val caps = transport.publicCapabilities()
-                    val supportsImages = caps["supportsImages"]?.token == JsonToken.VALUE_TRUE
-                    val supportsEncrypted = caps["supportsEncryptedPosts"]?.token != JsonToken.VALUE_FALSE
-                    when (caps.requireField("enabled").token) {
-                        JsonToken.VALUE_FALSE ->
-                            CircleCapabilitiesInfo(CircleAvailability.Disabled, supportsImages, supportsEncrypted)
-                        JsonToken.VALUE_TRUE -> {
-                            val availability =
-                                if (caps.requireField("protocolRevision").string == CIRCLE_PROTOCOL_REVISION) {
-                                    CircleAvailability.Available
-                                } else {
-                                    CircleAvailability.Unsupported
+                    coroutineScope {
+                        val capsDeferred = async { runCatchingCancellable { transport.publicCapabilities() } }
+                        val probeDeferred =
+                            async {
+                                runCatchingCancellable {
+                                    session.request("com.atproto.space.listSpaces", mapOf("spaceType" to CIRCLE, "limit" to "1"))
                                 }
-                            CircleCapabilitiesInfo(availability, supportsImages, supportsEncrypted)
+                            }
+                        val probeResult = probeDeferred.await()
+                        val probeError = probeResult.exceptionOrNull()
+                        if (probeError != null) {
+                            capsDeferred.cancel()
+                            if (probeError is CircleAccessRequiredException) {
+                                return@coroutineScope CircleCapabilitiesInfo(CircleAvailability.AccessRequired)
+                            }
+                            throw probeError
                         }
-                        else -> error("Invalid Circle capabilities.")
+                        val probe = probeResult.getOrThrow()
+                        if (isUnsupportedSpaceProbe(probe)) {
+                            capsDeferred.cancel()
+                            return@coroutineScope CircleCapabilitiesInfo(CircleAvailability.Unsupported)
+                        }
+                        val validated = runCatchingCancellable { probe.requireObject().requireField("spaces").array() }
+                        if (validated.isFailure) {
+                            capsDeferred.cancel()
+                            throw validated.exceptionOrNull()!!
+                        }
+                        parseCircleCapabilities(capsDeferred.await().getOrThrow())
                     }
                 }
             capabilitiesCache.update { it + (canonicalDid(accountDid) to info) }
@@ -150,7 +148,7 @@ class CircleReadRepository
                 val root = session.request("$CIRCLE.getFeed", params).requireObject()
                 val items =
                     CirclePostReader(session, transport, mls, pinStore).use { reader ->
-                        root.requireField("feed").array().map { item ->
+                        mapBounded(root.requireField("feed").array(), CIRCLE_READ_CONCURRENCY) { item ->
                             val circle = CircleSummary(item.requireField("circle"))
                             check(circle.space.value == space) { "The Circle response did not match the requested Space." }
                             pinStore.checkAndPin(accountDid, circle.info)
@@ -185,7 +183,7 @@ class CircleReadRepository
                 val thread = root.requireField("thread")
                 check(thread.isThreadView(root = true) && thread.requireField("post").requireField("uri").string == uri)
                 CirclePostReader(session, transport, mls, pinStore).use { reader ->
-                    orderedThread(thread).map { (node, depth) ->
+                    mapBounded(orderedThread(thread), CIRCLE_READ_CONCURRENCY) { (node, depth) ->
                         if (!node.isThreadView(root = node === thread) || node["post"] == null) {
                             CirclePostItem(node["uri"]?.string ?: node.unavailableId(), null, "This Circle post is unavailable.", depth)
                         } else {
@@ -280,6 +278,7 @@ private suspend fun readCircleItem(
     } catch (_: CircleMissingKey) {
         unavailable("The key for this private post is unavailable on this device.")
     } catch (_: Exception) {
+        reader.session.checkActive()
         unavailable("This Circle post could not be verified.")
     }
 }

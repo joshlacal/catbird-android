@@ -4,7 +4,26 @@ import blue.catbird.mls.CirclePostOpenRequest
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.core.types.SpaceRef
 import blue.catbird.petrel.core.types.TID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.util.Base64
+
+private const val EPOCH_PROBE_WAVE_SIZE = 8
+private const val MAX_EPOCH_LOOKBACK = 64L
 
 internal class CircleSummary(
     raw: CircleRawJson,
@@ -38,8 +57,16 @@ internal class CirclePostReader(
     private val pinStore: CirclePinStore? = null,
 ) : AutoCloseable {
     private val native = mls.activeCircleClient(session.did)
-    private val keys = mutableMapOf<Triple<String, String, Long>, ByteArray?>()
-    private val epochs = mutableMapOf<Pair<String, String>, String>()
+    private val scopeJob = SupervisorJob()
+    private val keyMutex = Mutex()
+    private val keyJobs = mutableMapOf<Triple<String, String, Long>, Deferred<ByteArray?>>()
+    private val epochMutex = Mutex()
+    private val epochJobs = mutableMapOf<Pair<String, String>, Deferred<String>>()
+    private val keysLock = Any()
+    private val openedKeys = mutableListOf<ByteArray>()
+
+    @Volatile
+    private var closed = false
 
     suspend fun open(
         view: CircleRawJson,
@@ -54,17 +81,13 @@ internal class CirclePostReader(
         val prefix = "at://$author/$ENCRYPTED_POST/"
         check(uri.startsWith(prefix) && TID.isValid(uri.removePrefix(prefix)))
         val client = activeClient()
-        val key = keyFor(circle, version)
         val head = record.requireField("authorEpochHead").requireField("\$bytes").string
         val expected = Base64.getDecoder().decode(checkNotNull(head)).also { check(it.size == 32) }
-        val epochIndex = author to Base64.getEncoder().encodeToString(expected)
-        val epoch =
-            epochs[epochIndex] ?: run {
-                val pds = transport.authorPds(author)
-                findAuthorEpoch(expected) { rkey ->
-                    activeClient()
-                    transport.mailboxRecord(author, pds, rkey)
-                }.also { epochs[epochIndex] = it }
+        val (key, epoch) =
+            coroutineScope {
+                val keyDeferred = async { keyFor(circle, version) }
+                val epochDeferred = async { epochFor(author, expected) }
+                keyDeferred.await() to epochDeferred.await()
             }
         activeClient()
         val payload = client.circlePostOpen(CirclePostOpenRequest(record.raw(), uri, author, key, epoch))
@@ -84,58 +107,148 @@ internal class CirclePostReader(
         version: Long,
     ): ByteArray {
         val index = Triple(circle.space.value, circle.circleId, version)
-        if (!keys.containsKey(index)) {
-            val params = mapOf("space" to circle.space.value, "sinceVersion" to (version - 1).toString(), "limit" to "1")
-            val page = session.request("$CIRCLE.getKeys", params).requireObject()
-            val entry =
-                page
-                    .requireField("keys")
-                    .array()
-                    .singleOrNull()
-                    ?.takeIf { it.requireField("keyVersion").number == version }
-            val opened =
-                entry?.let {
-                    activeClient().circleKeyOpen(it.requireField("record").raw(), circle.space.value, circle.space.spaceDID)
-                }
-            if (opened != null) {
-                val matches = opened.keyVersion == version.toULong() && opened.circleId == circle.circleId && opened.circleKey.size == 32
-                if (!matches) {
-                    opened.circleKey.fill(0)
-                    error("Invalid Circle key.")
+        val dispatcherContext = currentCoroutineContext().minusKey(Job)
+        val deferred =
+            keyMutex.withLock {
+                keyJobs.getOrPut(index) {
+                    CoroutineScope(scopeJob + dispatcherContext).async(start = CoroutineStart.LAZY) {
+                        fetchAndOpenKey(circle, version)
+                    }
                 }
             }
-            keys[index] = opened?.circleKey
+        val result = runCatching { deferred.await() }
+        if (result.isFailure) {
+            withContext(NonCancellable) {
+                keyMutex.withLock {
+                    if (keyJobs[index] === deferred) {
+                        keyJobs.remove(index)
+                    }
+                }
+            }
+            throw result.exceptionOrNull()!!
         }
-        return keys[index] ?: throw CircleMissingKey()
+        return result.getOrNull() ?: throw CircleMissingKey()
+    }
+
+    private suspend fun fetchAndOpenKey(
+        circle: CircleSummary,
+        version: Long,
+    ): ByteArray? {
+        val params = mapOf("space" to circle.space.value, "sinceVersion" to (version - 1).toString(), "limit" to "1")
+        val page = session.request("$CIRCLE.getKeys", params).requireObject()
+        val entry =
+            page
+                .requireField("keys")
+                .array()
+                .singleOrNull()
+                ?.takeIf { it.requireField("keyVersion").number == version }
+        val opened =
+            entry?.let {
+                activeClient().circleKeyOpen(it.requireField("record").raw(), circle.space.value, circle.space.spaceDID)
+            }
+        if (opened != null) {
+            val matches = opened.keyVersion == version.toULong() && opened.circleId == circle.circleId && opened.circleKey.size == 32
+            if (!matches) {
+                opened.circleKey.fill(0)
+                error("Invalid Circle key.")
+            }
+            synchronized(keysLock) {
+                if (closed) {
+                    opened.circleKey.fill(0)
+                    throw CancellationException("CirclePostReader is closed.")
+                }
+                openedKeys += opened.circleKey
+            }
+        }
+        return opened?.circleKey
+    }
+
+    private suspend fun epochFor(
+        author: String,
+        expected: ByteArray,
+    ): String {
+        val epochIndex = author to Base64.getEncoder().encodeToString(expected)
+        val dispatcherContext = currentCoroutineContext().minusKey(Job)
+        val deferred =
+            epochMutex.withLock {
+                epochJobs.getOrPut(epochIndex) {
+                    CoroutineScope(scopeJob + dispatcherContext).async(start = CoroutineStart.LAZY) {
+                        val pds = transport.authorPds(author)
+                        findAuthorEpoch(expected) { rkey ->
+                            activeClient()
+                            transport.mailboxRecord(author, pds, rkey)
+                        }
+                    }
+                }
+            }
+        val result = runCatching { deferred.await() }
+        if (result.isFailure) {
+            withContext(NonCancellable) {
+                epochMutex.withLock {
+                    if (epochJobs[epochIndex] === deferred) {
+                        epochJobs.remove(epochIndex)
+                    }
+                }
+            }
+            throw result.exceptionOrNull()!!
+        }
+        return result.getOrThrow()
     }
 
     override fun close() {
-        keys.values.filterNotNull().forEach { it.fill(0) }
-        keys.clear()
-        epochs.clear()
+        synchronized(keysLock) {
+            closed = true
+            openedKeys.forEach { it.fill(0) }
+            openedKeys.clear()
+        }
+        scopeJob.cancel()
     }
 }
+
+private fun parseAuthorEpoch(record: CircleRawJson): Pair<Long, ByteArray>? =
+    runCatching {
+        val epoch = record["current"] ?: record
+        val number = checkNotNull(epoch.requireField("epochNumber").number)
+        check(number in 0..(1L shl 40))
+        val head = checkNotNull(epoch.requireField("epochHead").requireField("\$bytes").string)
+        number to Base64.getDecoder().decode(head)
+    }.getOrNull()
 
 internal suspend fun findAuthorEpoch(
     expected: ByteArray,
     fetch: suspend (String) -> CircleRawJson?,
 ): String {
-    fun parse(record: CircleRawJson): Pair<Long, ByteArray>? =
-        runCatching {
-            val epoch = record["current"] ?: record
-            val number = checkNotNull(epoch.requireField("epochNumber").number)
-            check(number in 0..(1L shl 40))
-            val head = checkNotNull(epoch.requireField("epochHead").requireField("\$bytes").string)
-            number to Base64.getDecoder().decode(head)
-        }.getOrNull()
     val current = checkNotNull(fetch("self"))
-    val (number, head) = checkNotNull(parse(current))
+    val (number, head) = checkNotNull(parseAuthorEpoch(current))
     if (head.contentEquals(expected)) return current.raw()
-    for (delta in 1..minOf(number, 64L)) {
-        val candidate = number - delta
-        val record = fetch(candidate.toString().padStart(12, '0')) ?: continue
-        val copy = parse(record)
-        if (copy?.first == candidate && copy.second.contentEquals(expected)) return record.raw()
+    val candidates = (1L..minOf(number, MAX_EPOCH_LOOKBACK)).map { number - it }
+    for (wave in candidates.chunked(EPOCH_PROBE_WAVE_SIZE)) {
+        val matched = probeEpochWave(wave, expected, fetch)
+        if (matched != null) return matched
     }
     error("The author's verification record is unavailable.")
 }
+
+private suspend fun probeEpochWave(
+    wave: List<Long>,
+    expected: ByteArray,
+    fetch: suspend (String) -> CircleRawJson?,
+): String? =
+    coroutineScope {
+        val matched = CompletableDeferred<String>()
+        val probeJobs = mutableListOf<Job>()
+        val allProbes =
+            wave.map { candidate ->
+                launch {
+                    val record = fetch(candidate.toString().padStart(12, '0')) ?: return@launch
+                    val copy = parseAuthorEpoch(record)
+                    if (copy?.first == candidate && copy.second.contentEquals(expected)) {
+                        if (matched.complete(record.raw())) {
+                            probeJobs.forEach { it.cancel() }
+                        }
+                    }
+                }.also { probeJobs += it }
+            }
+        allProbes.joinAll()
+        if (matched.isCompleted) matched.await() else null
+    }

@@ -128,6 +128,7 @@ internal class CirclesViewModel
             request?.cancel()
             writes.cancelChildren()
             fetchedCursors.clear()
+            runCatching { repository.invalidateCapabilities() }
             val did = (auth.authState.value as? AuthState.Authenticated)?.did
             val mlsReady = did != null && mlsSdkManager?.activeCircleClient(did) != null
             mutableState.value =
