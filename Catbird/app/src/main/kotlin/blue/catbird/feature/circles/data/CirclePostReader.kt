@@ -14,9 +14,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicReferenceArray
 import kotlin.coroutines.CoroutineContext
 
 private const val EPOCH_PROBE_WAVE_SIZE = 8
@@ -251,21 +254,39 @@ private suspend fun probeEpochWave(
     expected: ByteArray,
     fetch: suspend (String) -> CircleRawJson?,
 ): String? =
-    coroutineScope {
+    supervisorScope {
+        val waveJob = SupervisorJob(coroutineContext[Job])
         val matched = CompletableDeferred<String>()
-        val probeJobs = mutableListOf<Job>()
-        val allProbes =
-            wave.map { candidate ->
-                launch {
-                    val record = fetch(candidate.toString().padStart(12, '0')) ?: return@launch
-                    val copy = parseAuthorEpoch(record)
-                    if (copy?.first == candidate && copy.second.contentEquals(expected)) {
-                        if (matched.complete(record.raw())) {
-                            probeJobs.forEach { it.cancel() }
+        val failures = AtomicReferenceArray<Throwable?>(wave.size)
+        try {
+            val probeJobs =
+                wave.mapIndexed { index, candidate ->
+                    launch(waveJob, start = CoroutineStart.LAZY) {
+                        val record =
+                            runCatchingCancellable {
+                                fetch(candidate.toString().padStart(12, '0'))
+                            }.onFailure { failure ->
+                                failures.set(index, failure)
+                            }.getOrNull() ?: return@launch
+                        val copy = parseAuthorEpoch(record)
+                        if (copy?.first == candidate && copy.second.contentEquals(expected)) {
+                            if (matched.complete(record.raw())) {
+                                waveJob.cancel()
+                            }
                         }
                     }
-                }.also { probeJobs += it }
+                }
+            probeJobs.forEach { it.start() }
+            probeJobs.joinAll()
+        } finally {
+            waveJob.cancel()
+        }
+        coroutineContext.ensureActive()
+        when {
+            matched.isCompleted -> matched.await()
+            else -> {
+                (0 until wave.size).firstNotNullOfOrNull { failures.get(it) }?.let { throw it }
+                null
             }
-        allProbes.joinAll()
-        if (matched.isCompleted) matched.await() else null
+        }
     }
