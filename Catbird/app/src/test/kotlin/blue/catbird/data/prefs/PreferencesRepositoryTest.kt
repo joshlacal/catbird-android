@@ -224,7 +224,9 @@ class PreferencesRepositoryTest {
             assertTrue(holderWrite.await().isSuccess)
             val queuedResult = queuedInterestsWrite.await()
             assertTrue(queuedResult.isFailure)
-            assertTrue(queuedResult.exceptionOrNull() is PreferencesAccountChangedException)
+            val queuedError = queuedResult.exceptionOrNull()
+            assertTrue(queuedError is PreferencesAccountChangedException)
+            assertFalse(queuedError?.message?.contains("did:plc:") == true)
             // Only the holder write called putPreferences; Alice's stale setInterests never wrote to Bob
             coVerify(exactly = 1) { any<ATProtoClient.App.Bsky.Actor>().putPreferences(any()) }
             assertTrue(
@@ -266,7 +268,9 @@ class PreferencesRepositoryTest {
 
             val result = repo.setInterests(listOf("gaming"), expectedDid = "did:plc:testuser123")
             assertTrue(result.isFailure)
-            assertTrue(result.exceptionOrNull() is PreferencesAccountChangedException)
+            val error = result.exceptionOrNull()
+            assertTrue(error is PreferencesAccountChangedException)
+            assertFalse(error?.message?.contains("did:plc:") == true)
             coVerify(exactly = 0) { any<ATProtoClient.App.Bsky.Actor>().putPreferences(any()) }
         }
 
@@ -301,7 +305,9 @@ class PreferencesRepositoryTest {
 
             val result = repo.setInterests(listOf("gaming"), expectedDid = "did:plc:testuser123")
             assertTrue(result.isFailure)
-            assertTrue(result.exceptionOrNull() is PreferencesAccountChangedException)
+            val error = result.exceptionOrNull()
+            assertTrue(error is PreferencesAccountChangedException)
+            assertFalse(error?.message?.contains("did:plc:") == true)
             assertEquals(listOf("science"), repo.preferences.value.interests)
         }
 

@@ -44,9 +44,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 class PreferencesAccountChangedException(
-    val expectedDid: String,
-    val actualDid: String?,
-) : IllegalStateException("Active account changed during preferences update: expected=$expectedDid actual=$actualDid")
+    message: String = "Active account changed during preferences update",
+) : IllegalStateException(message)
 
 @Singleton
 class PreferencesRepository
@@ -186,12 +185,7 @@ class PreferencesRepository
                     (authRepository.authState.value as? AuthState.Authenticated)?.did
                         ?: return Result.failure(IllegalStateException("User is not authenticated"))
                 if (expectedDid != null && currentDid != expectedDid) {
-                    return Result.failure(
-                        PreferencesAccountChangedException(
-                            expectedDid = expectedDid,
-                            actualDid = currentDid,
-                        ),
-                    )
+                    return Result.failure(PreferencesAccountChangedException())
                 }
 
                 runCatching {
@@ -226,10 +220,7 @@ class PreferencesRepository
             if (expectedDid == null) return
             val activeDid = (authRepository.authState.value as? AuthState.Authenticated)?.did
             if (activeDid != expectedDid) {
-                throw PreferencesAccountChangedException(
-                    expectedDid = expectedDid,
-                    actualDid = activeDid,
-                )
+                throw PreferencesAccountChangedException()
             }
         }
 
