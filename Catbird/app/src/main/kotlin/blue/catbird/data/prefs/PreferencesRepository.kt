@@ -29,9 +29,14 @@ import blue.catbird.petrel.generated.putPreferences
 import blue.catbird.util.Tid
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -47,6 +52,7 @@ class PreferencesAccountChangedException(
     message: String = "Active account changed during preferences update",
 ) : IllegalStateException(message)
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @Singleton
 class PreferencesRepository
     @Inject
@@ -61,6 +67,11 @@ class PreferencesRepository
         private val _preferences = MutableStateFlow(PreferencesMapper.LOGGED_OUT_DEFAULTS)
         val preferences: StateFlow<BskyPreferences> = _preferences.asStateFlow()
 
+        private val _loadedAccountDid = MutableStateFlow<String?>(null)
+        val loadedAccountDid: Flow<String?> = _loadedAccountDid.asStateFlow()
+
+        fun currentLoadedAccountDid(): String? = _loadedAccountDid.value
+
         private val writeMutex = Mutex()
         private val prefs: SharedPreferences = context.getSharedPreferences("catbird_preferences_meta", Context.MODE_PRIVATE)
 
@@ -73,26 +84,33 @@ class PreferencesRepository
 
         init {
             scope.launch {
-                authRepository.authState.collect { authState ->
-                    when (authState) {
-                        is AuthState.Authenticated -> {
-                            loadCachedPreferences(authState.did)
+                authRepository.authState
+                    .map { (it as? AuthState.Authenticated)?.did }
+                    .distinctUntilChanged()
+                    .collectLatest { did ->
+                        if (did != null) {
+                            if (_loadedAccountDid.value != did) {
+                                _loadedAccountDid.value = null
+                            }
+                            loadCachedPreferences(did)
                             refresh()
-                        }
-                        else -> {
+                        } else {
+                            _loadedAccountDid.value = null
                             _preferences.value = PreferencesMapper.LOGGED_OUT_DEFAULTS
                         }
                     }
-                }
             }
         }
+
+        private fun currentAuthenticatedDid(): String? = (authRepository.authState.value as? AuthState.Authenticated)?.did
 
         private suspend fun loadCachedPreferences(did: String) {
             try {
                 val cached = dao.get(did)
-                if (cached != null) {
+                if (cached != null && currentAuthenticatedDid() == did) {
                     val raw = json.decodeFromString<List<AppBskyActorDefsPreferencesPreferencesUnion>>(cached.rawJson)
                     _preferences.value = withLocalThreadView(did, PreferencesMapper.fromUnion(raw))
+                    _loadedAccountDid.value = did
                 }
             } catch (e: Exception) {
                 Timber.w(e, "Failed to load cached preferences for $did")
@@ -101,11 +119,14 @@ class PreferencesRepository
 
         suspend fun refresh(): Result<BskyPreferences> {
             val currentDid =
-                (authRepository.authState.value as? AuthState.Authenticated)?.did
+                currentAuthenticatedDid()
                     ?: return Result.success(PreferencesMapper.LOGGED_OUT_DEFAULTS)
 
             return runCatching {
                 val raw = fetchRemote().getOrThrow()
+                if (currentAuthenticatedDid() != currentDid) {
+                    return@runCatching _preferences.value
+                }
                 val parsed = PreferencesMapper.fromUnion(raw)
 
                 // Check and run one-shot legacy migration if needed
@@ -115,6 +136,9 @@ class PreferencesRepository
                         // Legacy prefs were migrated and pushed
                         migrated
                     } else {
+                        if (currentAuthenticatedDid() != currentDid) {
+                            return@runCatching _preferences.value
+                        }
                         publish(currentDid, raw, parsed)
                         parsed
                     }
@@ -164,6 +188,7 @@ class PreferencesRepository
         ) {
             val parsed = withLocalThreadView(did, decoded)
             _preferences.value = parsed
+            _loadedAccountDid.value = did
             try {
                 val rawJson = json.encodeToString(raw)
                 dao.put(PreferencesCacheEntity(ownerDid = did, rawJson = rawJson, fetchedAtMs = System.currentTimeMillis()))

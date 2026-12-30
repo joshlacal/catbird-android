@@ -97,6 +97,7 @@ fun InterestsSettingsScreen(
                         val selected = tag.id in uiState.selectedInterests
                         FilterChip(
                             modifier = Modifier.heightIn(min = 48.dp),
+                            enabled = !uiState.isLoading,
                             selected = selected,
                             onClick = { viewModel.toggleInterest(tag.id) },
                             label = { Text("${tag.emoji}  ${tag.label}") },
@@ -118,6 +119,7 @@ fun InterestsSettingsScreen(
                     uiState.legacyInterests.forEach { legacyTag ->
                         FilterChip(
                             modifier = Modifier.heightIn(min = 48.dp),
+                            enabled = !uiState.isLoading,
                             selected = true,
                             onClick = { viewModel.toggleInterest(legacyTag) },
                             label = { Text(legacyTag) },
@@ -133,7 +135,7 @@ fun InterestsSettingsScreen(
                 }
             }
 
-            if (uiState.selectedInterests.isEmpty()) {
+            if (!uiState.isLoading && uiState.selectedInterests.isEmpty()) {
                 item(key = "interests_empty_tip") {
                     Card(
                         modifier = Modifier.fillMaxWidth(),

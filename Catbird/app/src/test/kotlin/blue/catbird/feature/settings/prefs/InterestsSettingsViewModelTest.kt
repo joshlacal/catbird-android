@@ -445,6 +445,151 @@ class InterestsSettingsViewModelTest {
             assertEquals(listOf(InterestsSettingsViewModel.SAVE_ERROR_MESSAGE), toasts)
         }
 
+    @Test
+    fun `delayed account switch load ignores edits until new account preferences arrive on timed save path`() =
+        runTest(testDispatcher) {
+            preferencesFlow.value = createPreferences(interests = listOf("sports"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
+                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                Result.success(Unit)
+            }
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+            assertEquals(setOf("sports"), vm.uiState.value.selectedInterests)
+            assertFalse(vm.uiState.value.isLoading)
+
+            // Switch to Bob while preferencesFlow still holds Alice's snapshot
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            runCurrent()
+
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Tap music before Bob's preferences arrive
+            vm.toggleInterest("music")
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Emit Bob's preferences containing art, then advance the save timer
+            preferencesFlow.value = createPreferences(interests = listOf("art"))
+            runCurrent()
+            assertFalse(vm.uiState.value.isLoading)
+            assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
+
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+
+            // Must not overwrite Bob's art with Alice's sports + music
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
+
+            // Tapping music after Bob's snapshot arrives writes [art, music] for Bob
+            vm.toggleInterest("music")
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("art", "music"), expectedDid = BOB_DID)
+            }
+            assertEquals(setOf("art", "music"), vm.uiState.value.selectedInterests)
+        }
+
+    @Test
+    fun `delayed account switch load ignores edits on explicit flushPendingSave path`() =
+        runTest(testDispatcher) {
+            preferencesFlow.value = createPreferences(interests = listOf("sports"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
+                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                Result.success(Unit)
+            }
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, this)
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+
+            // Switch to Bob without emitting Bob's preferences yet
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            vm.toggleInterest("music")
+            vm.flushPendingSave()
+            advanceUntilIdle()
+
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            // Emit Bob's preferences and verify subsequent toggle + explicit flush writes Bob's list
+            preferencesFlow.value = createPreferences(interests = listOf("art"))
+            runCurrent()
+            assertEquals(setOf("art"), vm.uiState.value.selectedInterests)
+
+            vm.toggleInterest("music")
+            vm.flushPendingSave()
+            advanceUntilIdle()
+
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("art", "music"), expectedDid = BOB_DID)
+            }
+            assertEquals(setOf("art", "music"), vm.uiState.value.selectedInterests)
+        }
+
+    @Test
+    fun `delayed account switch load unlocks editing when loadedAccountDid confirms identical preferences`() =
+        runTest(testDispatcher) {
+            val loadedDidFlow = MutableStateFlow<String?>(ALICE_DID)
+            every { preferencesRepository.loadedAccountDid } returns loadedDidFlow
+            every { preferencesRepository.currentLoadedAccountDid() } answers { loadedDidFlow.value }
+            preferencesFlow.value = createPreferences(interests = listOf("sports"))
+            coEvery { preferencesRepository.setInterests(any(), any()) } coAnswers {
+                preferencesFlow.value = preferencesFlow.value.copy(interests = firstArg())
+                Result.success(Unit)
+            }
+
+            val vm = InterestsSettingsViewModel(preferencesRepository, authRepository, backgroundScope)
+            backgroundScope.launch { vm.uiState.collect {} }
+            runCurrent()
+            assertEquals(setOf("sports"), vm.uiState.value.selectedInterests)
+
+            // Switch to Bob while Bob's cache is loading (loadedAccountDid clears to null)
+            loadedDidFlow.value = null
+            authStateFlow.value = AuthState.Authenticated(BOB_DID)
+            runCurrent()
+            assertTrue(vm.uiState.value.isLoading)
+            assertTrue(
+                vm.uiState.value.selectedInterests
+                    .isEmpty(),
+            )
+
+            vm.toggleInterest("music")
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+            coVerify(exactly = 0) { preferencesRepository.setInterests(any(), any()) }
+
+            // Bob's preferences happen to be identical ([sports]), confirmed via loadedAccountDid
+            loadedDidFlow.value = BOB_DID
+            runCurrent()
+            assertFalse(vm.uiState.value.isLoading)
+            assertEquals(setOf("sports"), vm.uiState.value.selectedInterests)
+
+            vm.toggleInterest("music")
+            advanceTimeBy(InterestsSettingsViewModel.SAVE_DEBOUNCE_MS)
+            advanceUntilIdle()
+            coVerify(exactly = 1) {
+                preferencesRepository.setInterests(listOf("sports", "music"), expectedDid = BOB_DID)
+            }
+        }
+
     companion object {
         private const val ALICE_DID = "did:plc:alice"
         private const val BOB_DID = "did:plc:bob"
