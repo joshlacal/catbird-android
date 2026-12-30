@@ -15,14 +15,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,12 +29,10 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,33 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
-import blue.catbird.ui.components.CatbirdTopAppBar
-import blue.catbird.ui.insets.CatbirdWindowInsets
+import blue.catbird.theme.LocalCatbirdMaterials
+import blue.catbird.ui.components.CatbirdSurfaceCard
 import blue.catbird.util.AppLocales
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun LanguageSettingsTopBar(
-    showBackButton: Boolean,
-    onBack: () -> Unit,
-) {
-    CatbirdTopAppBar(
-        title = stringResource(R.string.languages_title),
-        navigationIcon = {
-            if (showBackButton) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.settings_back),
-                    )
-                }
-            }
-        },
-    )
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -91,14 +65,12 @@ fun LanguageSettingsScreen(
     var appLangExpanded by remember { mutableStateOf(false) }
     var primaryLangExpanded by remember { mutableStateOf(false) }
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            LanguageSettingsTopBar(
-                showBackButton = showBackButton,
-                onBack = onBack,
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.languages_title),
+        onBack = onBack,
+        showBackButton = showBackButton,
+        titleStyle = null,
+        backContentDescription = stringResource(R.string.settings_back),
     ) { paddingValues ->
         LazyColumn(
             modifier =
@@ -168,30 +140,7 @@ fun LanguageSettingsScreen(
                         }
                     }
 
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                            ),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(12.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Info,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                            Text(
-                                text = stringResource(R.string.languages_rollout_notice),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            )
-                        }
-                    }
+                    LanguageRolloutNoticeCard()
                 }
             }
 
@@ -271,15 +220,9 @@ fun LanguageSettingsScreen(
 
             if (uiState.contentLanguages.isEmpty()) {
                 item {
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                            ),
+                    CatbirdSurfaceCard(
+                        modifier = Modifier.padding(16.dp),
+                        material = LocalCatbirdMaterials.current.glassSubtle,
                     ) {
                         Text(
                             text = stringResource(R.string.languages_content_all_shown),
@@ -395,5 +338,36 @@ fun LanguageSettingsScreen(
                 }
             },
         )
+    }
+}
+
+@Composable
+private fun LanguageRolloutNoticeCard() {
+    val rolloutMaterial = LocalCatbirdMaterials.current.glassSubtle
+    CatbirdSurfaceCard(
+        containerColor =
+            if (rolloutMaterial.isOpaqueFallback) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
+            },
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+                text = stringResource(R.string.languages_rollout_notice),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+        }
     }
 }

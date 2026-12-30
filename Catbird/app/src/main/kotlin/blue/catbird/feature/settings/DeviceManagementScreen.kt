@@ -1,7 +1,7 @@
 package blue.catbird.feature.settings
 
 import androidx.compose.runtime.Composable
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import blue.catbird.mls.LabyrinthViewModel
 
 /**

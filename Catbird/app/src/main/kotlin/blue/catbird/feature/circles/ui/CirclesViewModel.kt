@@ -141,6 +141,7 @@ internal class CirclesViewModel
             verifyJobs.clear()
             writes.cancelChildren()
             fetchedCursors.clear()
+            runCatching { repository.invalidateCapabilities() }
             val did = (auth.authState.value as? AuthState.Authenticated)?.did
             if (lastAccountDid != null && lastAccountDid != did) {
                 writeRepository?.caches?.clear()

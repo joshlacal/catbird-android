@@ -3,6 +3,7 @@ package blue.catbird.feature.notifications
 import blue.catbird.data.notifications.UnreadNotificationsManager
 import blue.catbird.data.repository.NotificationPrefsRepository
 import blue.catbird.data.repository.NotificationRepository
+import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.domain.model.AppNotification
 import blue.catbird.domain.model.NotificationAuthor
 import blue.catbird.domain.model.NotificationFeedPage
@@ -10,6 +11,7 @@ import blue.catbird.domain.model.NotificationFilter
 import blue.catbird.domain.model.NotificationItem
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.domain.model.NotificationType
+import blue.catbird.services.feed.ProfileShadowManager
 import blue.catbird.services.interactions.PostInteractionService
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -18,12 +20,15 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -90,7 +95,15 @@ class NotificationsLoadMoreTest {
                 Result.success(page(listOf("d"), cursor = null))
             }
 
-            val vm = NotificationsViewModel(repository, unread, prefs, mockk<PostInteractionService>(relaxed = true))
+            val vm =
+                NotificationsViewModel(
+                    repository,
+                    unread,
+                    prefs,
+                    mockk<PostInteractionService>(relaxed = true),
+                    mockk<ProfileRepository>(relaxed = true),
+                    ProfileShadowManager(),
+                )
             advanceUntilIdle()
             vm.loadMore()
             advanceUntilIdle()
@@ -133,7 +146,15 @@ class NotificationsLoadMoreTest {
                 n++
                 Result.success(page(emptyList(), cursor = "c$n")) // everything grouped/filtered away
             }
-            val vm = NotificationsViewModel(repository, unread, prefs, mockk(relaxed = true))
+            val vm =
+                NotificationsViewModel(
+                    repository,
+                    unread,
+                    prefs,
+                    mockk(relaxed = true),
+                    mockk(relaxed = true),
+                    ProfileShadowManager(),
+                )
             advanceUntilIdle()
             vm.loadMore()
             advanceUntilIdle()
@@ -142,4 +163,75 @@ class NotificationsLoadMoreTest {
             assertTrue(vm.uiState.value.hasMore)
             assertFalse(vm.uiState.value.isLoadingMore)
         }
+
+    @Test
+    fun refreshRetiresInFlightLoadMoreRejectsNewLoadMoreAndIgnoresStaleCompletion() =
+        runTest(testDispatcher) {
+            val loadMoreStarted = CompletableDeferred<Unit>()
+            val staleLoadMoreGate = CompletableDeferred<Unit>()
+            val refreshGate = CompletableDeferred<Unit>()
+            var initialCalls = 0
+
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, null, any(), any(), any()) } coAnswers {
+                initialCalls++
+                if (initialCalls == 1) {
+                    Result.success(page(listOf("a"), cursor = "c1"))
+                } else {
+                    refreshGate.await()
+                    Result.success(page(listOf("fresh-1", "fresh-2"), cursor = "c-fresh"))
+                }
+            }
+            coEvery { repository.getFeedPage(NotificationFilter.ALL, "c1", any(), any(), any()) } coAnswers {
+                loadMoreStarted.complete(Unit)
+                withContext(NonCancellable) {
+                    staleLoadMoreGate.await()
+                }
+                Result.success(page(listOf("stale-b"), cursor = "c2"))
+            }
+
+            val vm =
+                NotificationsViewModel(
+                    repository,
+                    unread,
+                    prefs,
+                    mockk<PostInteractionService>(relaxed = true),
+                    mockk<ProfileRepository>(relaxed = true),
+                    ProfileShadowManager(),
+                )
+            advanceUntilIdle()
+
+            vm.loadMore()
+            runCurrent()
+            loadMoreStarted.await()
+            assertTrue(vm.uiState.value.isLoadingMore)
+
+            vm.refresh()
+            runCurrent()
+            assertTrue(vm.uiState.value.isRefreshing)
+            assertFalse(vm.uiState.value.isLoadingMore)
+
+            // Rejects new loadMore() calls while a refresh is in progress.
+            vm.loadMore()
+            runCurrent()
+            assertFalse(vm.uiState.value.isLoadingMore)
+
+            refreshGate.complete(Unit)
+            runCurrent()
+            assertFalse(vm.uiState.value.isRefreshing)
+            assertEquals(listOf("fresh-1", "fresh-2"), vm.itemKeys())
+            assertEquals("c-fresh", vm.uiState.value.cursor)
+
+            // Stale loadMore completion after refresh finishes must not overwrite refreshed items.
+            staleLoadMoreGate.complete(Unit)
+            advanceUntilIdle()
+            assertEquals(listOf("fresh-1", "fresh-2"), vm.itemKeys())
+            assertEquals("c-fresh", vm.uiState.value.cursor)
+            assertFalse(vm.uiState.value.isLoadingMore)
+            assertFalse(vm.uiState.value.isRefreshing)
+            coVerify(exactly = 1) {
+                repository.getFeedPage(NotificationFilter.ALL, match { it != null }, any(), true, any())
+            }
+        }
+
+    private fun NotificationsViewModel.itemKeys(): List<String> = uiState.value.items.map { it.key }
 }

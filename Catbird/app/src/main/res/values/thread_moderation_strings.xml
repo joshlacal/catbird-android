@@ -66,6 +66,9 @@
     <string name="thread_mod_no">No</string>
     <string name="thread_mod_choose_moderation_service">Choose moderation service</string>
     <string name="thread_mod_select_which_moderation_service_should_review">Select which moderation service should review this report.</string>
+    <string name="thread_mod_loading_moderation_services">Loading moderation services…</string>
+    <string name="thread_mod_labelers_load_error">Couldn\'t load your subscribed moderation services. You can try again or send this report to Bluesky Moderation Service.</string>
+    <string name="thread_mod_ncii_open_browser_error">Couldn\'t open a browser on this device. Please open forms.bsky.app/f/ncii in your browser to submit an NCII report.</string>
     <string name="thread_mod_reason">Reason: %1$s</string>
     <string name="thread_mod_additional_details_optional">Additional details (optional)</string>
     <string name="thread_mod_provide_any_extra_context">Provide any extra context…</string>

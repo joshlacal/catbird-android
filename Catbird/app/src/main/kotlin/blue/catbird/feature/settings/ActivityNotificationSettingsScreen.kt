@@ -18,21 +18,16 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,16 +40,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.data.repository.AllowSubscriptions
 import blue.catbird.data.repository.NotificationPref
 import blue.catbird.domain.model.ProfileSummary
 import blue.catbird.feature.profile.SubscribeActivitySheet
+import blue.catbird.theme.LocalCatbirdMaterials
 import blue.catbird.ui.components.AvatarImage
-import blue.catbird.ui.components.CatbirdTopAppBar
-import blue.catbird.ui.insets.CatbirdWindowInsets
+import blue.catbird.ui.components.CatbirdSurfaceCard
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,23 +62,11 @@ fun ActivityNotificationSettingsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var editingProfile by remember { mutableStateOf<ProfileSummary?>(null) }
 
-    Scaffold(
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            CatbirdTopAppBar(
-                title = stringResource(R.string.settings_detail_activity_notifications),
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Back",
-                            )
-                        }
-                    }
-                },
-            )
-        },
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_detail_activity_notifications),
+        onBack = onBack,
+        showBackButton = showBackButton,
+        titleStyle = null,
     ) { padding ->
         LazyColumn(
             modifier =
@@ -94,15 +77,9 @@ fun ActivityNotificationSettingsScreen(
         ) {
             // Header explainer card
             item {
-                Card(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        ),
+                CatbirdSurfaceCard(
+                    modifier = Modifier.padding(16.dp),
+                    material = LocalCatbirdMaterials.current.glassRegular,
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -186,15 +163,9 @@ fun ActivityNotificationSettingsScreen(
                 }
             } else if (uiState.subscriptions.isEmpty()) {
                 item {
-                    Card(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                        colors =
-                            CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                            ),
+                    CatbirdSurfaceCard(
+                        modifier = Modifier.padding(16.dp),
+                        material = LocalCatbirdMaterials.current.glassSubtle,
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),

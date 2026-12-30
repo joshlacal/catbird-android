@@ -24,6 +24,7 @@ import blue.catbird.petrel.generated.AppBskyGraphDefsListView
 import blue.catbird.petrel.generated.AppBskyGraphGetListParameters
 import blue.catbird.petrel.generated.AppBskyGraphGetListsParameters
 import blue.catbird.petrel.generated.AppBskyGraphGetListsWithMembershipParameters
+import blue.catbird.petrel.generated.ComAtprotoRepoApplyWritesCreate
 import blue.catbird.petrel.generated.ComAtprotoRepoApplyWritesDelete
 import blue.catbird.petrel.generated.ComAtprotoRepoApplyWritesInput
 import blue.catbird.petrel.generated.ComAtprotoRepoApplyWritesInputWritesUnion
@@ -60,6 +61,7 @@ import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
 
+@Suppress("TooManyFunctions")
 interface ListRepository {
     suspend fun getUserLists(
         actor: String,
@@ -99,6 +101,11 @@ interface ListRepository {
         listUri: String,
         did: String,
     ): Result<String>
+
+    suspend fun addMembersBatch(
+        listUri: String,
+        dids: List<String>,
+    ): Result<Unit>
 
     suspend fun removeMember(itemUri: String): Result<Unit>
 
@@ -433,6 +440,51 @@ class ListRepositoryImpl
                     response.data
                         ?: throw IllegalStateException("Failed to add member (HTTP ${response.responseCode})")
                 output.uri.value
+            }
+
+        override suspend fun addMembersBatch(
+            listUri: String,
+            dids: List<String>,
+        ): Result<Unit> =
+            runCatching {
+                val uniqueDids = dids.distinct()
+                if (uniqueDids.isEmpty()) return@runCatching
+
+                val repo = ATIdentifier.parse(currentDid)
+                val listItemCollection = NSID.parse("app.bsky.graph.listitem")
+                val createdAt = Instant.now().toString()
+                val writes =
+                    uniqueDids.map { did ->
+                        val record =
+                            buildJsonObject {
+                                put("\$type", "app.bsky.graph.listitem")
+                                put("subject", did)
+                                put("list", listUri)
+                                put("createdAt", createdAt)
+                            }
+                        ComAtprotoRepoApplyWritesInputWritesUnion.Create(
+                            ComAtprotoRepoApplyWritesCreate(
+                                collection = listItemCollection,
+                                rkey = null,
+                                value = record,
+                            ),
+                        )
+                    }
+
+                writes.chunked(50).forEach { chunk ->
+                    val resp =
+                        atProtoClient.com.atproto.repo.applyWrites(
+                            ComAtprotoRepoApplyWritesInput(
+                                repo = repo,
+                                writes = chunk,
+                            ),
+                        )
+                    if (resp.responseCode !in 200..299) {
+                        throw IllegalStateException(
+                            "Failed to add list members chunk (HTTP ${resp.responseCode}: ${resp.errorBody})",
+                        )
+                    }
+                }
             }
 
         override suspend fun removeMember(itemUri: String): Result<Unit> =

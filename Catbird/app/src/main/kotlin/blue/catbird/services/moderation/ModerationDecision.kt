@@ -172,12 +172,3 @@ data class PostModeration(
     val view: ModerationUi,
     val media: ModerationUi,
 )
-
-/** Decisions attached to each profile for the UI layer. */
-data class ProfileModeration(
-    val decision: ModerationDecision,
-    val screen: ModerationUi,
-    val listRow: ModerationUi,
-    val avatar: ModerationUi,
-    val banner: ModerationUi,
-)

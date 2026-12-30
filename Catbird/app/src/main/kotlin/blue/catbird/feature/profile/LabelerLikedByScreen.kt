@@ -24,9 +24,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,11 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.LikeUser
 import blue.catbird.ui.components.AvatarImage
+import blue.catbird.ui.components.CatbirdPullToRefreshBox
+import blue.catbird.ui.components.CatbirdScaffold
 import blue.catbird.ui.components.CatbirdTopAppBar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -66,7 +66,7 @@ fun LabelerLikedByScreen(
         }
     }
 
-    Scaffold(
+    CatbirdScaffold(
         topBar = {
             CatbirdTopAppBar(
                 title = stringResource(R.string.profile_liked_by),
@@ -77,14 +77,12 @@ fun LabelerLikedByScreen(
                 },
             )
         },
-    ) { padding ->
-        PullToRefreshBox(
-            isRefreshing = uiState.isLoading,
-            onRefresh = { viewModel.loadLikes(reset = true) },
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+    ) {
+        CatbirdPullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            isInitialLoading = uiState.isLoading && uiState.likes.isEmpty(),
+            onRefresh = { viewModel.loadLikes(reset = true, isRefresh = true) },
+            modifier = Modifier.fillMaxSize(),
         ) {
             if (uiState.isLoading && uiState.likes.isEmpty()) {
                 Box(
