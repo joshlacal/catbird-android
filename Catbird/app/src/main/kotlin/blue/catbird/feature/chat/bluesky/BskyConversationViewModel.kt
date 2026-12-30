@@ -21,7 +21,9 @@ import blue.catbird.domain.model.BlueskyEmbedInput
 import blue.catbird.domain.model.BlueskyMessage
 import blue.catbird.domain.model.BlueskyProfile
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.components.ChatMessageTranslationController
 import blue.catbird.petrel.client.ATProtoClient
+import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.components.MentionSuggestion
 import blue.catbird.ui.components.MentionSuggestionsState
 import blue.catbird.ui.components.MentionToken
@@ -33,6 +35,7 @@ import blue.catbird.util.Graphemes
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -69,6 +72,8 @@ data class BskyConversationUiState(
     val typingState: TypingIndicatorState = TypingIndicatorState.None,
 )
 
+// Pre-existing large ViewModel; message translation is delegated to ChatMessageTranslationController.
+@Suppress("LargeClass")
 @HiltViewModel
 class BskyConversationViewModel
     @Inject
@@ -84,6 +89,7 @@ class BskyConversationViewModel
         private val savedStateHandle: SavedStateHandle,
         private val typingIndicatorManager: TypingIndicatorManager? = null,
         private val searchRepository: SearchRepository? = null,
+        private val translationService: TranslationService? = null,
     ) : ViewModel() {
         companion object {
             private const val KEY_DRAFT_TEXT = "draft_text"
@@ -125,6 +131,8 @@ class BskyConversationViewModel
         private var dismissedMentionToken: MentionToken? = null
         private var lastComposerText: String = ""
         private val selectedMentionDids = mutableMapOf<String, String>()
+        private val translationController =
+            ChatMessageTranslationController("bsky_dm", convoId, translationService, viewModelScope)
 
         init {
             session.init()
@@ -735,6 +743,16 @@ class BskyConversationViewModel
             session.clearSnackbar()
             _uiState.update { it.copy(snackbarMessage = null) }
         }
+
+        fun observeMessageTranslation(messageId: String): Flow<TranslationService.TranslationState> =
+            translationController.observe(messageId)
+
+        fun translateMessage(
+            messageId: String,
+            text: String,
+        ) = translationController.translate(messageId, text)
+
+        fun clearMessageTranslation(messageId: String) = translationController.clear(messageId)
 
         override fun onCleared() {
             super.onCleared()

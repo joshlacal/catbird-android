@@ -19,6 +19,7 @@ import blue.catbird.di.ApplicationScope
 import blue.catbird.di.IoDispatcher
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.components.ChatMessageTranslationController
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
 import blue.catbird.feature.chat.voice.VoiceMessagePlayer
 import blue.catbird.feature.chat.voice.VoicePlaybackState
@@ -42,12 +43,14 @@ import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.mls.attributedStatusLine
 import blue.catbird.mls.parseMlsPayload
 import blue.catbird.mls.unsupportedAttachmentLabel
+import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.components.LocalMentionController
 import blue.catbird.ui.components.MentionSuggestionsState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -211,6 +214,7 @@ class ConversationDetailViewModel
         @param:ApplicationScope private val applicationScope: CoroutineScope,
         private val draftStore: MessageDraftStore? = null,
         private val typingIndicatorManager: TypingIndicatorManager? = null,
+        private val translationService: TranslationService? = null,
     ) : ViewModel() {
         companion object {
             private const val KEY_DRAFT_TEXT = "draft_text"
@@ -251,6 +255,8 @@ class ConversationDetailViewModel
         val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
         private val mentionController = LocalMentionController(selfDidProvider = ::currentUserDid)
         val mentionState: StateFlow<MentionSuggestionsState> = mentionController.state
+        private val translationController =
+            ChatMessageTranslationController("mls_dm", conversationId, translationService, viewModelScope)
 
         private val senderNames = mutableMapOf<String, String>()
         private val memberLabels = mutableMapOf<String, String>()
@@ -1063,6 +1069,16 @@ class ConversationDetailViewModel
         fun clearReportSuccess() {
             _uiState.value = _uiState.value.copy(reportSuccess = false)
         }
+
+        fun observeMessageTranslation(messageId: String): Flow<TranslationService.TranslationState> =
+            translationController.observe(messageId)
+
+        fun translateMessage(
+            messageId: String,
+            text: String,
+        ) = translationController.translate(messageId, text)
+
+        fun clearMessageTranslation(messageId: String) = translationController.clear(messageId)
 
         override fun onCleared() {
             super.onCleared()
