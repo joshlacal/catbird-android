@@ -287,6 +287,56 @@ class NestedScaffoldInsetsTest {
     }
 
     @Test
+    fun `single-owner bottom inset without bottomBar navigationBarsPadding clears navBar closed and sits flush on IME`() {
+        var density = Density(1f)
+        var rootHeightPx = 0
+        var composerBounds = Rect.Zero
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            MaterialTheme {
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .onGloballyPositioned { coords -> rootHeightPx = coords.size.height },
+                ) {
+                    Scaffold(
+                        modifier = Modifier.chatNestedScaffoldImePadding(),
+                        bottomBar = {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .height(56.dp)
+                                        .onGloballyPositioned { coords -> composerBounds = coords.boundsInRoot() },
+                            ) {
+                                Text("Composer")
+                            }
+                        },
+                    ) { padding ->
+                        Box(modifier = Modifier.fillMaxSize().padding(padding))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val navBarPx = with(density) { 48.dp.roundToPx() }
+        val gestureNavPx = with(density) { 24.dp.roundToPx() }
+        val imePx = with(density) { 300.dp.roundToPx() }
+
+        dispatchWindowInsets(navBarBottomPx = navBarPx, imeBottomPx = 0)
+        assertEquals((rootHeightPx - navBarPx).toFloat(), composerBounds.bottom, 1f)
+
+        dispatchWindowInsets(navBarBottomPx = navBarPx, imeBottomPx = imePx)
+        assertEquals((rootHeightPx - imePx).toFloat(), composerBounds.bottom, 1f)
+
+        dispatchWindowInsets(navBarBottomPx = gestureNavPx, imeBottomPx = imePx)
+        assertEquals((rootHeightPx - imePx).toFloat(), composerBounds.bottom, 1f)
+    }
+
+    @Test
     fun `calculateOuterConsumedBottomPx clamps negative delta to zero`() {
         assertEquals(0, calculateOuterConsumedBottomPx(rootHeightPx = 2400, screenBottomPx = 2400f))
         assertEquals(0, calculateOuterConsumedBottomPx(rootHeightPx = 2400, screenBottomPx = 2420f))

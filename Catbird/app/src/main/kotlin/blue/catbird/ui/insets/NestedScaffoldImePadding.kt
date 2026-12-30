@@ -1,8 +1,13 @@
 package blue.catbird.ui.insets
 
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -19,14 +24,16 @@ import kotlin.math.roundToInt
 /**
  * Measures bottom chrome already occupying space below a nested scaffold (for example an outer
  * bottom navigation bar whose height includes system navigation bar insets) and unions it into
- * the consumed window insets before applying [imePadding].
+ * the consumed window insets before applying the union of `navigationBars` and `ime` bottom
+ * insets as a single owner.
  *
  * Uses [WindowInsets] consumption (union/max) rather than
  * [androidx.compose.foundation.layout.PaddingValues] consumption (additive) because
  * `rootHeight - screenBottom` is an absolute distance from the window bottom edge and already
  * includes any `WindowInsets.navigationBars` consumed by an outer shell such as
- * [blue.catbird.ui.CatbirdScaffold]. Additive padding consumption would subtract
- * `navigationBars` twice and clip 24–48dp of content behind the IME.
+ * [blue.catbird.ui.CatbirdScaffold]. Applying `navigationBars.union(ime)` here also consumes
+ * `navigationBars` for descendants so chat composers never stack 24–48dp of dead navigation-bar
+ * padding above the open keyboard.
  */
 @Composable
 internal fun Modifier.nestedScaffoldImePadding(): Modifier {
@@ -56,7 +63,11 @@ internal fun Modifier.nestedScaffoldImePadding(): Modifier {
             val screenBottom = coordinates.positionInRoot().y + coordinates.size.height
             consumedBottomPx = calculateOuterConsumedBottomPx(rootHeight, screenBottom)
         }.consumeWindowInsets(outerBottomInsets)
-        .imePadding()
+        .windowInsetsPadding(
+            WindowInsets.navigationBars
+                .union(WindowInsets.ime)
+                .only(WindowInsetsSides.Bottom),
+        )
 }
 
 internal fun calculateOuterConsumedBottomPx(
