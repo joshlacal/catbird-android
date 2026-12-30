@@ -40,11 +40,13 @@ class OnboardingViewModel
         val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
 
         private var lastPersistedInterests: Set<String>? = null
+        private var loadedSuggestedAccountsInterests: Set<String>? = null
         private var stepLoadJob: Job? = null
         private var stepLoadGeneration: Long = 0L
         private val suggestionPermits = Semaphore(MAX_CONCURRENT_SUGGESTION_REQUESTS)
 
         fun toggleInterest(interestId: String) {
+            loadedSuggestedAccountsInterests = null
             _uiState.update { state ->
                 val updated =
                     if (state.selectedInterests.contains(interestId)) {
@@ -52,7 +54,10 @@ class OnboardingViewModel
                     } else {
                         state.selectedInterests + interestId
                     }
-                state.copy(selectedInterests = updated)
+                state.copy(
+                    selectedInterests = updated,
+                    suggestedAccounts = emptyList(),
+                )
             }
         }
 
@@ -63,7 +68,7 @@ class OnboardingViewModel
                     cancelStepLoad()
                     val selected = _uiState.value.selectedInterests
                     _uiState.update { it.copy(currentStep = OnboardingStep.SUGGESTED_ACCOUNTS, error = null, actionError = null) }
-                    if (selected.isNotEmpty()) {
+                    if (selected.isNotEmpty() && selected != lastPersistedInterests) {
                         viewModelScope.launch { persistInterests(selected) }
                     }
                     loadSuggestedAccounts()
@@ -104,9 +109,20 @@ class OnboardingViewModel
             val state = _uiState.value
             if (target == state.currentStep) return
             cancelStepLoad()
+            if (state.currentStep == OnboardingStep.INTERESTS &&
+                state.selectedInterests.isNotEmpty() &&
+                state.selectedInterests != lastPersistedInterests
+            ) {
+                val selected = state.selectedInterests
+                viewModelScope.launch { persistInterests(selected) }
+            }
+            val needsAccountsReload =
+                target == OnboardingStep.SUGGESTED_ACCOUNTS &&
+                    (state.suggestedAccounts.isEmpty() || loadedSuggestedAccountsInterests != state.selectedInterests)
             _uiState.update {
                 it.copy(
                     currentStep = target,
+                    suggestedAccounts = if (needsAccountsReload) emptyList() else it.suggestedAccounts,
                     isLoading = false,
                     error = null,
                     actionError = null,
@@ -115,7 +131,7 @@ class OnboardingViewModel
             when (target) {
                 OnboardingStep.INTERESTS -> Unit
                 OnboardingStep.SUGGESTED_ACCOUNTS -> {
-                    if (state.suggestedAccounts.isEmpty()) {
+                    if (needsAccountsReload) {
                         loadSuggestedAccounts()
                     }
                 }
@@ -261,8 +277,20 @@ class OnboardingViewModel
             val generation = stepLoadGeneration
             stepLoadJob =
                 viewModelScope.launch {
-                    _uiState.update { it.copy(isLoading = true, error = null) }
-                    val interests = _uiState.value.selectedInterests.toList()
+                    val selectedInterests = _uiState.value.selectedInterests
+                    val interests = selectedInterests.toList()
+                    _uiState.update {
+                        it.copy(
+                            suggestedAccounts =
+                                if (loadedSuggestedAccountsInterests == selectedInterests) {
+                                    it.suggestedAccounts
+                                } else {
+                                    emptyList()
+                                },
+                            isLoading = true,
+                            error = null,
+                        )
+                    }
                     val merged = linkedMapOf<String, ProfileView>()
                     var lastError: Throwable? = null
 
@@ -304,15 +332,17 @@ class OnboardingViewModel
                     }
 
                     if (generation != stepLoadGeneration) return@launch
-                    updateSuggestedAccountsState(merged, lastError)
+                    updateSuggestedAccountsState(merged, lastError, selectedInterests)
                 }
         }
 
         private fun updateSuggestedAccountsState(
             merged: Map<String, ProfileView>,
             lastError: Throwable?,
+            loadedForInterests: Set<String>,
         ) {
             if (merged.isNotEmpty() || lastError == null) {
+                loadedSuggestedAccountsInterests = loadedForInterests
                 _uiState.update {
                     it.copy(
                         suggestedAccounts = merged.values.toList(),
