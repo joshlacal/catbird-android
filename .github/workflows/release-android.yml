@@ -55,12 +55,16 @@ jobs:
       version_name: ${{ steps.version.outputs.version_name }}
       version_code: ${{ steps.version.outputs.version_code }}
       is_prerelease: ${{ steps.version.outputs.is_prerelease }}
+      signing_cert_sha256: ${{ steps.verify_signatures.outputs.signing_cert_sha256 }}
     steps:
       - name: Checkout catbird-android
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           path: android
           persist-credentials: false
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
 
       # Monotonic versionCode across alpha/beta/rc/final; rules and tests in
       # Catbird/scripts/derive_release_version.py.
@@ -96,10 +100,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
+      # Release builds never restore or save Gradle caches.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
         with:
-          gradle-home-cache-cleanup: true
+          cache-disabled: true
 
       # Release builds never trust a cache entry: always download the bundle
       # for the committed manifest and verify it byte for byte.
@@ -136,7 +141,7 @@ jobs:
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           set -euo pipefail
-          ./gradlew --no-daemon \
+          ./gradlew --no-daemon --no-build-cache \
             -PcatbirdStrictSiblingPins=true \
             -PcatbirdSiblingOnly=Petrel,PetrelCatbird \
             -PcatbirdSiblingWorkspaceRoot="${{ github.workspace }}" \
@@ -149,6 +154,23 @@ jobs:
             :mlsffi:verifyMlsJniBundle \
             :app:bundleRelease \
             :app:assembleRelease
+
+      - name: Verify release APK & AAB signatures
+        id: verify_signatures
+        env:
+          CATBIRD_RELEASE_STORE_FILE: ${{ runner.temp }}/catbird-release.keystore
+          CATBIRD_RELEASE_STORE_PASSWORD: ${{ secrets.CATBIRD_RELEASE_STORE_PASSWORD }}
+          CATBIRD_RELEASE_KEY_ALIAS: ${{ secrets.CATBIRD_RELEASE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          python3 android/Catbird/scripts/verify_release_signatures.py \
+            --apk android/Catbird/app/build/outputs/apk/release/app-release.apk \
+            --aab android/Catbird/app/build/outputs/bundle/release/app-release.aab \
+            --min-sdk-version 26 \
+            --keystore "$CATBIRD_RELEASE_STORE_FILE" \
+            --key-alias "$CATBIRD_RELEASE_KEY_ALIAS" \
+            --storepass-env CATBIRD_RELEASE_STORE_PASSWORD \
+            --github-output "$GITHUB_OUTPUT"
 
       - name: Stage release artifacts and generate SHA256SUMS.txt
         env:
@@ -253,6 +275,14 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Checkout verification scripts
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          path: android
+          sparse-checkout: Catbird/scripts
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
       - name: Download signed AAB artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -271,6 +301,13 @@ jobs:
           name: catbird-android-mapping-${{ needs.build-release.outputs.version_name }}
           path: release-assets
 
+      - name: Download native debug symbols artifact (if present)
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: catbird-android-native-symbols-${{ needs.build-release.outputs.version_name }}
+          path: release-assets
+
       - name: Download SHA256SUMS artifact
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -280,6 +317,18 @@ jobs:
       - name: Verify SHA-256 checksums before attestation and publication
         working-directory: release-assets
         run: sha256sum -c SHA256SUMS.txt
+
+      - name: Verify downloaded APK & AAB signatures before attestation
+        env:
+          VERSION_NAME: ${{ needs.build-release.outputs.version_name }}
+          EXPECTED_SHA256: ${{ needs.build-release.outputs.signing_cert_sha256 }}
+        run: |
+          set -euo pipefail
+          python3 android/Catbird/scripts/verify_release_signatures.py \
+            --apk "release-assets/catbird-android-${VERSION_NAME}.apk" \
+            --aab "release-assets/catbird-android-${VERSION_NAME}.aab" \
+            --min-sdk-version 26 \
+            --expected-sha256 "$EXPECTED_SHA256"
 
       - name: Attest SLSA build provenance for signed AAB & APK
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -301,12 +350,19 @@ jobs:
           if [[ "$IS_PRERELEASE" == "true" ]]; then
             EXTRA_ARGS+=(--prerelease)
           fi
+          RELEASE_FILES=(
+            "release-assets/catbird-android-${VERSION_NAME}.aab"
+            "release-assets/catbird-android-${VERSION_NAME}.apk"
+            "release-assets/catbird-android-mapping-${VERSION_NAME}.txt"
+          )
+          SYM_PATH="release-assets/catbird-android-native-debug-symbols-${VERSION_NAME}.zip"
+          if [[ -f "$SYM_PATH" ]]; then
+            RELEASE_FILES+=("$SYM_PATH")
+          fi
+          RELEASE_FILES+=("release-assets/SHA256SUMS.txt")
           gh release create "$TAG_NAME" \
             --repo "$GH_REPO" \
-            "release-assets/catbird-android-${VERSION_NAME}.aab" \
-            "release-assets/catbird-android-${VERSION_NAME}.apk" \
-            "release-assets/catbird-android-mapping-${VERSION_NAME}.txt" \
-            "release-assets/SHA256SUMS.txt" \
+            "${RELEASE_FILES[@]}" \
             --verify-tag \
             --title "Catbird Android ${TAG_NAME}" \
             --generate-notes \
