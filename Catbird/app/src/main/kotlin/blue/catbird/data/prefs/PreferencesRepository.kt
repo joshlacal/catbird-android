@@ -181,7 +181,13 @@ class PreferencesRepository
                 runCatching {
                     val freshRaw = fetchRemote().getOrThrow()
                     val freshDomain = PreferencesMapper.fromUnion(freshRaw)
-                    val updated = transform(freshDomain)
+                    val updated =
+                        try {
+                            transform(freshDomain)
+                        } catch (conflict: MutedWordConflictException) {
+                            publish(currentDid, freshRaw, freshDomain)
+                            throw conflict
+                        }
                     val updatedRaw = PreferencesMapper.toUnion(updated)
 
                     val input =
@@ -389,9 +395,13 @@ class PreferencesRepository
 
         suspend fun upsertMutedWords(words: List<MutedWord>): Result<Unit> =
             mutate { current ->
+                val migratedExisting =
+                    current.moderationPrefs.mutedWords.map {
+                        if (it.id.isNullOrBlank()) it.copy(id = Tid.next()) else it
+                    }
                 val assigned = words.map { if (it.id.isNullOrBlank()) it.copy(id = Tid.next()) else it }
                 val map =
-                    current.moderationPrefs.mutedWords
+                    migratedExisting
                         .associateBy { it.id }
                         .toMutableMap()
                 for (w in assigned) {
@@ -400,22 +410,117 @@ class PreferencesRepository
                 current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = map.values.toList()))
             }
 
-        suspend fun updateMutedWord(word: MutedWord): Result<Unit> =
+        suspend fun updateMutedWord(
+            word: MutedWord,
+            original: MutedWord? = null,
+        ): Result<Unit> =
             mutate { current ->
-                val updated = current.moderationPrefs.mutedWords.map { if (it.id == word.id) word else it }
+                val existing = current.moderationPrefs.mutedWords
+                val targetId = original?.id?.takeIf { it.isNotBlank() } ?: word.id?.takeIf { it.isNotBlank() }
+                val targetIndex =
+                    if (targetId != null) {
+                        existing.indexOfFirst { it.id == targetId }
+                    } else {
+                        resolveLegacyMutedWordIndex(
+                            existing = existing,
+                            target = original ?: word,
+                            allowLegacyFallbacks = original == null,
+                        )
+                    }
+                if (targetIndex < 0) {
+                    throw MutedWordConflictException()
+                }
+                val resolvedId = existing[targetIndex].id?.takeIf { it.isNotBlank() } ?: targetId ?: Tid.next()
+                val updated =
+                    existing.mapIndexed { index, item ->
+                        when {
+                            index == targetIndex -> word.copy(id = resolvedId)
+                            item.id.isNullOrBlank() -> item.copy(id = Tid.next())
+                            else -> item
+                        }
+                    }
                 current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = updated))
             }
 
-        suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> =
-            mutate { current ->
-                val removeIds = words.mapNotNull { it.id }.toSet()
-                val removeValues = words.filter { it.id == null }.map { it.value }.toSet()
-                val filtered =
-                    current.moderationPrefs.mutedWords.filterNot {
-                        (it.id != null && it.id in removeIds) || (it.id == null && it.value in removeValues)
+        suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> {
+            if (words.isEmpty()) return Result.success(Unit)
+            return mutate { current ->
+                val existing = current.moderationPrefs.mutedWords
+                val indicesToRemove = mutableSetOf<Int>()
+                for (target in words) {
+                    val targetId = target.id?.takeIf { it.isNotBlank() }
+                    if (targetId != null) {
+                        val matched =
+                            existing.indices.filter { index ->
+                                index !in indicesToRemove && existing[index].id == targetId
+                            }
+                        if (matched.isEmpty()) {
+                            throw MutedWordConflictException()
+                        }
+                        indicesToRemove.addAll(matched)
+                    } else {
+                        val matchIndex =
+                            resolveLegacyMutedWordIndex(
+                                existing = existing,
+                                target = target,
+                                excludedIndices = indicesToRemove,
+                                allowLegacyFallbacks = false,
+                            )
+                        if (matchIndex < 0) {
+                            throw MutedWordConflictException()
+                        }
+                        indicesToRemove.add(matchIndex)
                     }
-                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = filtered))
+                }
+                val remaining =
+                    existing.mapIndexedNotNull { index, item ->
+                        when {
+                            index in indicesToRemove -> null
+                            item.id.isNullOrBlank() -> item.copy(id = Tid.next())
+                            else -> item
+                        }
+                    }
+                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = remaining))
             }
+        }
+
+        private fun resolveLegacyMutedWordIndex(
+            existing: List<MutedWord>,
+            target: MutedWord,
+            excludedIndices: Set<Int> = emptySet(),
+            allowLegacyFallbacks: Boolean = false,
+        ): Int {
+            val isLegacy = { index: Int -> index !in excludedIndices && existing[index].id.isNullOrBlank() }
+            val legacyMatch =
+                existing.indices.firstOrNull { index ->
+                    isLegacy(index) && existing[index].matchesLegacyFields(target, includeExpiry = true)
+                } ?: if (allowLegacyFallbacks) {
+                    existing.indices.firstOrNull { index ->
+                        isLegacy(index) && existing[index].matchesLegacyFields(target, includeExpiry = false)
+                    } ?: existing.indices.firstOrNull { index ->
+                        isLegacy(index) && existing[index].value == target.value
+                    }
+                } else {
+                    null
+                }
+            if (legacyMatch != null) return legacyMatch
+
+            val migratedExactMatches =
+                existing.indices.filter { index ->
+                    index !in excludedIndices &&
+                        !existing[index].id.isNullOrBlank() &&
+                        existing[index].matchesLegacyFields(target, includeExpiry = true)
+                }
+            return migratedExactMatches.singleOrNull() ?: -1
+        }
+
+        private fun MutedWord.matchesLegacyFields(
+            other: MutedWord,
+            includeExpiry: Boolean,
+        ): Boolean {
+            val matchesCore = value == other.value && targets == other.targets && actorTarget == other.actorTarget
+            return matchesCore && (!includeExpiry || expiresAt == other.expiresAt)
+        }
 
         suspend fun hidePost(uri: String): Result<Unit> =
             mutate { current ->
@@ -467,3 +572,7 @@ class PreferencesRepository
                 current.copy(postInteractionSettings = newPref)
             }
     }
+
+class MutedWordConflictException(
+    message: String = "Muted word was modified or removed on another device",
+) : IllegalStateException(message)

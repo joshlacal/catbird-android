@@ -96,7 +96,7 @@ class FeedPagerInterstitialTest {
         }
 
     @Test
-    fun `Discover feed emits all five interstitial slots`() =
+    fun `Discover feed omits progress guide and emits remaining four interstitial slots`() =
         runTest {
             val descriptor = FeedDescriptor.Feedgen(FeedConstants.DISCOVER_FEED_URI)
             val source = FakeFeedSource({ _, _ -> FeedFetchResult(emptyList(), null) }, descriptor = descriptor)
@@ -114,7 +114,6 @@ class FeedPagerInterstitialTest {
             val interstitials = rows.filterIsInstance<FeedRow.InterstitialSlot>()
             assertEquals(
                 listOf(
-                    InterstitialKind.PROGRESS_GUIDE,
                     InterstitialKind.COMPOSER_PROMPT,
                     InterstitialKind.TRENDING_TOPICS,
                     InterstitialKind.SUGGESTED_FOLLOWS,

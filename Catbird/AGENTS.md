@@ -36,6 +36,7 @@ bash scripts/lint-infra.sh                                                 # inf
 (cd mlsffi && python3 -m unittest discover -s . -p 'test_*.py' -v && python3 manifest_paths.py check)
 ./gradlew :verifySiblingPins :petrel-kotlin:compileKotlin :petrel-ozone-kotlin:compileKotlin :petrel-catbird-kotlin:compileKotlin
 ./gradlew :mlsffi:verifyMlsJniBundle :app:verifyLocalizedComposeStrings :app:ktlintCheck :baselineprofile:ktlintCheck :app:detekt :baselineprofile:detekt :mlsffi:assembleDebug :app:assembleDebug :app:compileDebugAndroidTestKotlin :baselineprofile:compileNonMinifiedReleaseKotlin :mlsffi:lintDebug :app:lintDebug
+./gradlew :mlsffi:verifyMlsJniBundle :app:assembleRelease :app:lintVitalRelease -PcatbirdAllowDebugReleaseSigning=true  # android-r8-release-smoke (CI uses ephemeral keystore + -PcatbirdRequireReleaseSigning=true)
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:testDebugNativeUnitTest -PcatbirdEnableNativeTests=true   # host JNA + MlsffiArtifactCoherenceTest (+ Golden50 when CATBIRD_GOLDEN_50_DIR set)
 ./gradlew :app:connectedAndroidTest                                      # emulator/device UI tests
@@ -54,7 +55,13 @@ adb shell am start -n blue.catbird.debug/blue.catbird.MainActivity
 
 ### Release Signing & Provenance (`.github/workflows/release-android.yml`)
 - Release tasks (`assembleRelease`, `bundleRelease`, `packageRelease`, `signReleaseBundle`) **fail closed** unless all four credentials (`storeFile`, `storePassword`, `keyAlias`, `keyPassword` in gitignored `keystore.properties` or `CATBIRD_RELEASE_*` env vars) exist. Pass `-PcatbirdAllowDebugReleaseSigning=true` only for local `~/.android/debug.keystore` testing (never ship); CI enforces `-PcatbirdRequireReleaseSigning=true`.
-- Annotated `v*.*.*` tags gate on reusable `android-ci.yml` + `secret-hygiene.yml`, build signed AAB/APK artifacts in the protected `android-release` environment, emit `SHA256SUMS.txt` + SLSA provenance (`actions/attest-build-provenance`), and publish a GitHub Release. Use `release-android-dry-run.yml` for throwaway-keystore rehearsals.
+- Annotated `v*.*.*` tags gate on reusable `android-ci.yml` + `secret-hygiene.yml`, build signed AAB/APK artifacts in the protected `android-release` environment, verify both signatures (`scripts/verify_release_signatures.py`), emit `SHA256SUMS.txt` + SLSA provenance (`actions/attest-build-provenance`), and publish a GitHub Release. Use `release-android-dry-run.yml` for throwaway-keystore rehearsals.
+- Verify local release APK and AAB signatures (checks `apksigner --min-sdk-version 26`, `jarsigner -verify -strict`, and matching certificate SHA-256 digests; pass `--keystore` + `--key-alias` + `--storepass-env` or `--expected-sha256` to pin a specific certificate):
+  ```bash
+  python3 scripts/verify_release_signatures.py \
+    --apk app/build/outputs/apk/release/app-release.apk \
+    --aab app/build/outputs/bundle/release/app-release.aab
+  ```
 - Monotonic `versionCode` (`scripts/derive_release_version.py`): `(X*10000 + Y*100 + Z)*1000 + channel` (`100+N` alpha, `200+N` beta, `300+N` rc, `999` final; `X <= 209`, `Y/Z/N <= 99`).
 
 ## Rust JNI Bridge (`:mlsffi`)

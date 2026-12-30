@@ -68,12 +68,10 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.ui.PlayerView
 import blue.catbird.R
-import blue.catbird.feature.video.VideoFeedCaptions
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.LocalAccessibilityPreferences
@@ -112,9 +110,9 @@ fun VideoFullscreenDialog(
     val hideControls = if (reduceMotion) ExitTransition.None else CatbirdMotionTransitions.fadeOutFast()
 
     val muted by coordinator.muted.collectAsStateWithLifecycle()
+    val captionsEnabled by coordinator.captionsEnabled.collectAsStateWithLifecycle()
     var isPlaying by remember(player) { mutableStateOf(player.isPlaying) }
     var tracks by remember(player) { mutableStateOf(player.currentTracks) }
-    var captionsEnabled by remember(player) { mutableStateOf(false) }
     var chromeVisible by remember { mutableStateOf(true) }
     var chromeInteractionTick by remember { mutableIntStateOf(0) }
     var isScrubbing by remember { mutableStateOf(false) }
@@ -148,6 +146,7 @@ fun VideoFullscreenDialog(
                     tracks = newTracks
                 }
             }
+        tracks = player.currentTracks
         player.addListener(listener)
 
         videoPipManager?.registerPlayer(
@@ -174,18 +173,8 @@ fun VideoFullscreenDialog(
         }
     }
 
-    val captionsAvailable = VideoFeedCaptions.available(tracks)
+    val captionsAvailable = VideoCaptions.available(tracks)
     val showCaptions = captionsEnabled && captionsAvailable
-    LaunchedEffect(player, showCaptions, tracks) {
-        val override = if (showCaptions) VideoFeedCaptions.override(tracks) else null
-        val builder =
-            player.trackSelectionParameters
-                .buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, override == null)
-        override?.let { builder.setOverrideForType(it) }
-        player.trackSelectionParameters = builder.build()
-    }
 
     // Unified 3-second auto-hide timer that resets on interaction and pauses while scrubbing or paused.
     val isInteractingWithOverlay = isScrubbing || altDialogOpen
@@ -304,6 +293,9 @@ fun VideoFullscreenDialog(
                                 if (videoPipManager?.requestPipHandoff(it) == true) onDismiss()
                             }
                         },
+                        captionsAvailable = captionsAvailable,
+                        captionsEnabled = showCaptions,
+                        onToggleCaptions = { coordinator.setCaptionsEnabled(!captionsEnabled) },
                         muted = muted,
                         onToggleMute = {
                             val nextMuted = !muted
@@ -405,7 +397,7 @@ fun VideoFullscreenDialog(
                                 },
                                 onToggleCaptions = {
                                     registerInteraction()
-                                    captionsEnabled = !captionsEnabled
+                                    coordinator.setCaptionsEnabled(!captionsEnabled)
                                 },
                                 onSeekFinished = { targetMs ->
                                     scrubPreviewMs = null
@@ -622,6 +614,9 @@ fun TabletopVideoControls(
     onClose: () -> Unit,
     onEnterPip: () -> Unit,
     modifier: Modifier = Modifier,
+    captionsAvailable: Boolean = false,
+    captionsEnabled: Boolean = false,
+    onToggleCaptions: () -> Unit = {},
     muted: Boolean? = null,
     onToggleMute: (() -> Unit)? = null,
 ) {
@@ -744,64 +739,101 @@ fun TabletopVideoControls(
                 )
             }
 
-            // Bottom: Desk Action Controls (Play/Pause, Skip, Mute)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = { player.seekTo((player.currentPosition - SEEK_SKIP_MS).coerceAtLeast(0L)) }) {
-                    Icon(Icons.Default.FastRewind, contentDescription = "Rewind 10 seconds")
-                }
-
-                IconButton(
-                    onClick = {
-                        if (player.isPlaying) player.pause() else player.play()
-                    },
-                    modifier =
-                        Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(32.dp),
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        val maxDur = player.duration.coerceAtLeast(0L)
-                        val target =
-                            if (maxDur > 0L) {
-                                (player.currentPosition + SEEK_SKIP_MS).coerceAtMost(maxDur)
-                            } else {
-                                player.currentPosition + SEEK_SKIP_MS
-                            }
-                        player.seekTo(target)
-                    },
-                ) {
-                    Icon(Icons.Default.FastForward, contentDescription = "Fast forward 10 seconds")
-                }
-
-                IconButton(
-                    onClick = {
-                        if (onToggleMute != null) {
-                            onToggleMute()
+            // Bottom: Desk Action Controls (Play/Pause, Skip, Mute, Captions)
+            TabletopDeskActionControls(
+                isPlaying = isPlaying,
+                isMuted = isMuted,
+                captionsAvailable = captionsAvailable,
+                captionsEnabled = captionsEnabled,
+                onRewind = { player.seekTo((player.currentPosition - SEEK_SKIP_MS).coerceAtLeast(0L)) },
+                onTogglePlayPause = { if (player.isPlaying) player.pause() else player.play() },
+                onFastForward = {
+                    val maxDur = player.duration.coerceAtLeast(0L)
+                    val target =
+                        if (maxDur > 0L) {
+                            (player.currentPosition + SEEK_SKIP_MS).coerceAtMost(maxDur)
                         } else {
-                            localMuted = !localMuted
-                            player.volume = if (localMuted) 0f else 1f
+                            player.currentPosition + SEEK_SKIP_MS
                         }
-                    },
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = if (isMuted) "Unmute" else "Mute",
-                    )
-                }
+                    player.seekTo(target)
+                },
+                onToggleMute = {
+                    if (onToggleMute != null) {
+                        onToggleMute()
+                    } else {
+                        localMuted = !localMuted
+                        player.volume = if (localMuted) 0f else 1f
+                    }
+                },
+                onToggleCaptions = onToggleCaptions,
+            )
+        }
+    }
+}
+
+@Composable
+private fun TabletopDeskActionControls(
+    isPlaying: Boolean,
+    isMuted: Boolean,
+    captionsAvailable: Boolean,
+    captionsEnabled: Boolean,
+    onRewind: () -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onFastForward: () -> Unit,
+    onToggleMute: () -> Unit,
+    onToggleCaptions: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onRewind) {
+            Icon(Icons.Default.FastRewind, contentDescription = "Rewind 10 seconds")
+        }
+
+        IconButton(
+            onClick = onTogglePlayPause,
+            modifier =
+                Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+        ) {
+            Icon(
+                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = if (isPlaying) "Pause" else "Play",
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(32.dp),
+            )
+        }
+
+        IconButton(onClick = onFastForward) {
+            Icon(Icons.Default.FastForward, contentDescription = "Fast forward 10 seconds")
+        }
+
+        IconButton(onClick = onToggleMute) {
+            Icon(
+                imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = if (isMuted) "Unmute" else "Mute",
+            )
+        }
+
+        if (captionsAvailable) {
+            IconButton(
+                onClick = onToggleCaptions,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = if (captionsEnabled) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                    contentDescription = if (captionsEnabled) "Turn captions off" else "Turn captions on",
+                    tint =
+                        if (captionsEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                )
             }
         }
     }

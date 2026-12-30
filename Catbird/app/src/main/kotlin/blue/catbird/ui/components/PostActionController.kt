@@ -53,6 +53,7 @@ import blue.catbird.data.repository.ThreadgateRepository
 import blue.catbird.data.repository.UnifiedChatRepository
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.domain.model.ShareSubject
 import blue.catbird.domain.model.UnifiedConversation
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.feature.thread.PostInteractionSettingsSheet
@@ -85,19 +86,41 @@ data class PostMenuRequest(
 )
 
 data class PostShareRequest(
-    val target: PostMenuTarget,
-)
+    val subject: ShareSubject,
+    val target: PostMenuTarget? = null,
+) {
+    constructor(target: PostMenuTarget) : this(
+        subject =
+            ShareSubject.Post(
+                uri = target.uri,
+                authorHandleOrDid = target.authorHandle.ifBlank { target.authorDid },
+                labels = target.labels,
+            ),
+        target = target,
+    )
+}
 
 data class ChatPickerRequest(
-    val postUri: String,
+    val postUri: String?,
     val shareUrl: String,
 )
 
+internal fun buildBskyShareRoute(
+    convoId: String,
+    postUri: String?,
+    shareUrl: String,
+): String =
+    if (postUri != null) {
+        Routes.bskyConversation(convoId = convoId, pendingEmbedUri = postUri)
+    } else {
+        Routes.bskyConversation(convoId = convoId, pendingText = shareUrl)
+    }
+
 /**
- * Navigation-root post action controller exposed via [LocalPostActionController].
- * Allows every [PostCard] and [blue.catbird.feature.thread.ThreadScreen] surface to open
- * unified [PostMenuSheet] and [PostShareMenu] sheets with live session DID, moderation,
- * author controls, inline translation, and Bluesky/MLS chat sharing.
+ * Navigation-root post and entity action controller exposed via [LocalPostActionController].
+ * Allows every [PostCard], [blue.catbird.feature.thread.ThreadScreen], profile, feed, and list
+ * surface to open unified [PostMenuSheet] and [EntityShareSheet] sheets with live session DID,
+ * moderation, author controls, inline translation, and Bluesky/MLS chat sharing.
  */
 @Stable
 class PostActionController(
@@ -128,6 +151,8 @@ class PostActionController(
     fun openShare(post: FeedPost) = onOpenShare(PostShareRequest(post.toPostMenuTarget()))
 
     fun openShare(target: PostMenuTarget) = onOpenShare(PostShareRequest(target))
+
+    fun openShare(subject: ShareSubject) = onOpenShare(PostShareRequest(subject = subject))
 
     fun openReport(
         uri: String,
@@ -379,11 +404,10 @@ fun PostActionControllerHost(
     }
 
     activeShareRequest?.let { req ->
-        val target = req.target
-        PostShareMenu(
-            postUri = target.uri,
-            authorHandleOrDid = target.authorHandle.ifBlank { target.authorDid },
-            labels = target.labels,
+        val subject = req.subject
+        val postUri = (subject as? ShareSubject.Post)?.uri
+        EntityShareSheet(
+            subject = subject,
             postShareService = viewModel.postShareService,
             sessionManager = viewModel.sessionManager,
             unifiedChatRepository = viewModel.unifiedChatRepository,
@@ -391,18 +415,22 @@ fun PostActionControllerHost(
             onSendInChat = { convoId, isMls, shareUrl ->
                 if (isMls) {
                     viewModel.executeAction {
-                        viewModel.coordinator.sendPostToMlsChat(convoId, shareUrl)
+                        viewModel.coordinator.sendLinkToMlsChat(convoId, shareUrl)
                     }
                 } else {
                     navController.navigate(
-                        Routes.bskyConversation(convoId = convoId, pendingEmbedUri = target.uri),
+                        buildBskyShareRoute(
+                            convoId = convoId,
+                            postUri = postUri,
+                            shareUrl = shareUrl,
+                        ),
                     )
                 }
             },
             onOpenChatPicker = { shareUrl ->
                 activeChatPickerRequest =
                     ChatPickerRequest(
-                        postUri = target.uri,
+                        postUri = postUri,
                         shareUrl = shareUrl,
                     )
             },
@@ -417,11 +445,15 @@ fun PostActionControllerHost(
                 activeChatPickerRequest = null
                 if (isMls) {
                     viewModel.executeAction {
-                        viewModel.coordinator.sendPostToMlsChat(convoId, pickerReq.shareUrl)
+                        viewModel.coordinator.sendLinkToMlsChat(convoId, pickerReq.shareUrl)
                     }
                 } else {
                     navController.navigate(
-                        Routes.bskyConversation(convoId = convoId, pendingEmbedUri = pickerReq.postUri),
+                        buildBskyShareRoute(
+                            convoId = convoId,
+                            postUri = pickerReq.postUri,
+                            shareUrl = pickerReq.shareUrl,
+                        ),
                     )
                 }
             },

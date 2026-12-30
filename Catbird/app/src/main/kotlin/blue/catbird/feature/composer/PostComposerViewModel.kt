@@ -78,6 +78,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -88,7 +90,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -298,7 +301,89 @@ class PostComposerViewModel
             )
         val uiState: StateFlow<ComposerUiState> = _uiState.asStateFlow()
 
+        private val _canPost = MutableStateFlow(_uiState.value.canPost)
+        val canPost: StateFlow<Boolean> = _canPost.asStateFlow()
+
+        private val _activeCharCount = MutableStateFlow(_uiState.value.activeShortenedCharCount())
+        val activeCharCount: StateFlow<Int> = _activeCharCount.asStateFlow()
+
+        private val _postIds =
+            MutableStateFlow(
+                _uiState.value.threadState.posts
+                    .map { it.id },
+            )
+        val postIds: StateFlow<List<String>> = _postIds.asStateFlow()
+
+        private val _topBarState = MutableStateFlow(_uiState.value.toTopBarState())
+        internal val topBarState: StateFlow<ComposerTopBarState> = _topBarState.asStateFlow()
+
+        private val _bannersState = MutableStateFlow(_uiState.value.toBannersState())
+        internal val bannersState: StateFlow<ComposerBannersState> = _bannersState.asStateFlow()
+
+        private val _mentionState = MutableStateFlow(_uiState.value.toMentionState())
+        internal val mentionState: StateFlow<ComposerMentionState> = _mentionState.asStateFlow()
+
+        private val _footerState = MutableStateFlow(_uiState.value.toFooterState())
+        internal val footerState: StateFlow<ComposerFooterState> = _footerState.asStateFlow()
+
+        private val _requiresCloseConfirmation = MutableStateFlow(_uiState.value.requiresCloseConfirmation())
+        internal val requiresCloseConfirmation: StateFlow<Boolean> = _requiresCloseConfirmation.asStateFlow()
+
+        private val _openGalleryOnStart = MutableStateFlow(_uiState.value.openGalleryOnStart)
+        internal val openGalleryOnStart: StateFlow<Boolean> = _openGalleryOnStart.asStateFlow()
+
+        private val _videoGuardState = MutableStateFlow(_uiState.value.toVideoGuardState())
+        internal val videoGuardState: StateFlow<ComposerVideoGuardState> = _videoGuardState.asStateFlow()
+
+        private val _overlayTriggerState = MutableStateFlow(_uiState.value.toOverlayTriggerState())
+        internal val overlayTriggerState: StateFlow<ComposerOverlayTriggerState> = _overlayTriggerState.asStateFlow()
+
+        fun observePostText(postId: String): Flow<String> =
+            uiState
+                .map { ui ->
+                    ui.threadState.posts
+                        .firstOrNull { it.id == postId }
+                        ?.text
+                        .orEmpty()
+                }.distinctUntilChanged()
+
+        internal fun observePostCardState(postId: String): Flow<ComposerPostCardState?> =
+            uiState.map { it.toPostCardState(postId) }.distinctUntilChanged()
+
+        internal fun currentPostCardState(postId: String): ComposerPostCardState? = _uiState.value.toPostCardState(postId)
+
+        internal fun requiresCloseConfirmationNow(): Boolean = _uiState.value.requiresCloseConfirmation()
+
+        internal fun hasBluemojiNow(): Boolean =
+            _uiState.value.threadState.posts
+                .any { it.hasBluemoji }
+
+        private inline fun updateUiState(transform: (ComposerUiState) -> ComposerUiState) {
+            val updated = _uiState.updateAndGet(transform)
+            syncDerivedFlows(updated)
+        }
+
+        private fun syncDerivedFlows(state: ComposerUiState) {
+            _canPost.value = state.canPost
+            _activeCharCount.value = state.activeShortenedCharCount()
+            val ids = state.threadState.posts.map { it.id }
+            if (_postIds.value != ids) {
+                _postIds.value = ids
+            }
+            _topBarState.value = state.toTopBarState()
+            _bannersState.value = state.toBannersState()
+            _mentionState.value = state.toMentionState()
+            _footerState.value = state.toFooterState()
+            _requiresCloseConfirmation.value = state.requiresCloseConfirmation()
+            _openGalleryOnStart.value = state.openGalleryOnStart
+            _videoGuardState.value = state.toVideoGuardState()
+            _overlayTriggerState.value = state.toOverlayTriggerState()
+        }
+
         private var searchJob: Job? = null
+        private var languageSuggestionJob: Job? = null
+        private var persistStateJob: Job? = null
+        private var hasPendingStatePersistence: Boolean = false
         private var activeMentionToken: MentionToken? = null
         private var draftLoadJob: Job? = null
         private var autosaveJob: Job? = null
@@ -313,7 +398,27 @@ class PostComposerViewModel
         companion object {
             internal const val AUTOSAVE_DEBOUNCE_MS = 3_000L
             internal const val GIF_SEARCH_DEBOUNCE_MS = 300L
+            internal const val LANGUAGE_SUGGESTION_DEBOUNCE_MS = 400L
+            internal const val PERSIST_STATE_DEBOUNCE_MS = 300L
             private const val CAPTION_STAGING_DIR = "composer-captions"
+            internal val URL_REGEX: Regex = composerLinkPattern
+
+            internal fun detectLinksInText(text: String): List<LinkCardSuggester.DetectedLink> {
+                if (!text.contains("http://") && !text.contains("https://")) {
+                    return emptyList()
+                }
+                return URL_REGEX
+                    .findAll(text)
+                    .map { match ->
+                        val end = match.range.last + 1
+                        val textAfter = text.substring(end)
+                        LinkCardSuggester.DetectedLink(
+                            url = match.value,
+                            byteEnd = end,
+                            textAfter = textAfter,
+                        )
+                    }.toList()
+            }
 
             /**
              * Pre-upload check against the shared limits in [DraftPost]; null when the video fits.
@@ -344,7 +449,7 @@ class PostComposerViewModel
             if (savedJson != null) {
                 try {
                     val state = json.decodeFromString<ComposerThreadState>(savedJson)
-                    _uiState.update { it.copy(threadState = state) }
+                    updateUiState { it.copy(threadState = state) }
                     isRestored = true
                 } catch (e: Exception) {
                     Timber.w(e, "Failed to restore composerState from SavedStateHandle")
@@ -366,7 +471,7 @@ class PostComposerViewModel
                             authorDisplayName = restoredQuote.authorDisplayName,
                             text = restoredQuote.text,
                         )
-                    _uiState.update { it.copy(hasResolvedQuoteTarget = true) }
+                    updateUiState { it.copy(hasResolvedQuoteTarget = true) }
                 }
                 val targetUri = replyToUri ?: quoteUri
                 if (targetUri != null && replyRef == null && quoteRef == null) {
@@ -429,7 +534,7 @@ class PostComposerViewModel
                 }
             }
 
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     threadState = state,
                     savedDefaultThreadgate = initThreadgate,
@@ -501,7 +606,7 @@ class PostComposerViewModel
                         isDirty = false,
                     )
 
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         threadState = hydratedThread,
                         isReplying = hydratedReplyRef != null,
@@ -629,7 +734,7 @@ class PostComposerViewModel
                 val restoredReplyRef = buildOutboxReplyRef(payload)
                 if (restoredReplyRef != null) {
                     replyRef = restoredReplyRef
-                    _uiState.update {
+                    updateUiState {
                         it.copy(
                             isReplying = true,
                             hasResolvedReplyTarget = true,
@@ -643,7 +748,7 @@ class PostComposerViewModel
                         .any { it.quoteUri != null }
                 if (hasRestoredQuote && payload.quoteUri != null && payload.quoteCid != null) {
                     quoteRef = QuoteRef(uri = payload.quoteUri, cid = payload.quoteCid)
-                    _uiState.update {
+                    updateUiState {
                         it.copy(
                             isQuoting = true,
                             hasResolvedQuoteTarget = true,
@@ -694,7 +799,7 @@ class PostComposerViewModel
                         )
                     }
 
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         targetAuthorHandle = authorHandle,
                         targetText = text,
@@ -715,7 +820,7 @@ class PostComposerViewModel
         }
 
         private fun observePreferences() {
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     requireAltText = settingsRepository.requireAltText,
                     postLanguageHistory = settingsRepository.postLanguageHistory,
@@ -727,14 +832,14 @@ class PostComposerViewModel
                     .observePostLanguageHistory()
                     .distinctUntilChanged()
                     .collect { history ->
-                        _uiState.update { it.copy(postLanguageHistory = history) }
+                        updateUiState { it.copy(postLanguageHistory = history) }
                     }
             }
             viewModelScope.launch {
                 networkMonitor.isOnline
                     .distinctUntilChanged()
                     .collect { online ->
-                        _uiState.update { it.copy(isOnline = online) }
+                        updateUiState { it.copy(isOnline = online) }
                     }
             }
             viewModelScope.launch {
@@ -742,7 +847,7 @@ class PostComposerViewModel
                     .observeRequireAltText()
                     .distinctUntilChanged()
                     .collect { required ->
-                        _uiState.update { it.copy(requireAltText = required) }
+                        updateUiState { it.copy(requireAltText = required) }
                     }
             }
 
@@ -752,7 +857,7 @@ class PostComposerViewModel
                 viewModelScope.launch {
                     settingsRepository.observePostLanguage().take(1).collect { language ->
                         val codes = postLanguageTags(listOf(language))
-                        _uiState.update { ui ->
+                        updateUiState { ui ->
                             val thread = ui.threadState
                             val hasLockedLanguages =
                                 thread.hasExplicitLanguages || thread.draftId != null || editingOutboxId != null
@@ -772,7 +877,7 @@ class PostComposerViewModel
                     .distinctUntilChanged()
                     .collect { pref ->
                         val (settings, quotesDisabled) = threadgateSettingsFromPref(pref)
-                        _uiState.update { ui ->
+                        updateUiState { ui ->
                             val shouldSeedThread =
                                 !isRestored &&
                                     !hasEditedInteractionSettings &&
@@ -800,12 +905,12 @@ class PostComposerViewModel
                 val gatewaySession = sessionManager.getGatewaySession()
                 val activeDid = gatewaySession?.did ?: session?.did ?: atProtoClient.getDid()
                 if (activeDid != null) {
-                    _uiState.update { it.copy(userDid = activeDid) }
+                    updateUiState { it.copy(userDid = activeDid) }
                     val meta = runCatching { sessionManager.getAccountsMetadata()[activeDid] }.getOrNull()
                     val cachedHandle = meta?.first ?: gatewaySession?.handle ?: session?.handle
                     val cachedAvatar = meta?.second
                     if (cachedHandle != null || cachedAvatar != null) {
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 userAvatarUrl = cachedAvatar ?: it.userAvatarUrl,
                                 userHandle = cachedHandle ?: it.userHandle,
@@ -827,7 +932,7 @@ class PostComposerViewModel
                             if (profile != null) {
                                 val avatar = profile.avatar?.toString()
                                 val handle = profile.handle.toString()
-                                _uiState.update {
+                                updateUiState {
                                     it.copy(
                                         userAvatarUrl = avatar ?: it.userAvatarUrl,
                                         userHandle = handle.ifBlank { it.userHandle },
@@ -857,13 +962,16 @@ class PostComposerViewModel
                             )
                         } ?: emptyList()
                     }.onSuccess { lists ->
-                        _uiState.update { it.copy(myLists = lists) }
+                        updateUiState { it.copy(myLists = lists) }
                     }
                 }
             }
         }
 
         private fun persistState(state: ComposerThreadState) {
+            persistStateJob?.cancel()
+            persistStateJob = null
+            hasPendingStatePersistence = false
             try {
                 val encoded = json.encodeToString(state)
                 savedStateHandle["composerState"] = encoded
@@ -872,20 +980,71 @@ class PostComposerViewModel
             }
         }
 
-        fun dispatch(action: ComposerAction) {
-            if (action is ComposerAction.Clear || action is ComposerAction.RestoreFromDraft) selections.clear()
+        private fun scheduleDebouncedPersistState() {
+            hasPendingStatePersistence = true
+            persistStateJob?.cancel()
+            persistStateJob =
+                viewModelScope.launch {
+                    delay(PERSIST_STATE_DEBOUNCE_MS)
+                    flushPendingStatePersistence()
+                }
+        }
+
+        fun flushPendingStatePersistence() {
+            persistStateJob?.cancel()
+            persistStateJob = null
+            if (!hasPendingStatePersistence) return
+            persistState(_uiState.value.threadState)
+        }
+
+        override fun onCleared() {
+            cancelLanguageSuggestion()
+            flushPendingStatePersistence()
+        }
+
+        private fun cancelLanguageSuggestion() {
+            languageSuggestionJob?.cancel()
+            languageSuggestionJob = null
+        }
+
+        private fun prepareAction(action: ComposerAction): Boolean =
             when (action) {
                 is ComposerAction.SetThreadgate,
                 is ComposerAction.SetQuotesDisabled,
-                is ComposerAction.RestoreFromDraft,
-                -> hasEditedInteractionSettings = true
-                is ComposerAction.Clear -> hasEditedInteractionSettings = false
-                else -> Unit
+                -> {
+                    hasEditedInteractionSettings = true
+                    false
+                }
+                is ComposerAction.RestoreFromDraft -> {
+                    selections.clear()
+                    cancelLanguageSuggestion()
+                    hasEditedInteractionSettings = true
+                    true
+                }
+                is ComposerAction.Clear -> {
+                    selections.clear()
+                    cancelLanguageSuggestion()
+                    hasEditedInteractionSettings = false
+                    true
+                }
+                else -> false
             }
+
+        fun dispatch(action: ComposerAction) {
+            val resetsDraft = prepareAction(action)
             val previousState = _uiState.value.threadState
             val next = composerReduce(previousState, action)
-            _uiState.update { it.copy(threadState = next) }
-            persistState(next)
+            updateUiState {
+                it.copy(
+                    threadState = next,
+                    suggestedLanguage = if (resetsDraft) null else it.suggestedLanguage,
+                )
+            }
+            if (action is ComposerAction.UpdateText) {
+                scheduleDebouncedPersistState()
+            } else {
+                persistState(next)
+            }
 
             if (action is ComposerAction.AttachLink) {
                 val updatedPost = next.posts.firstOrNull { it.id == action.postId }
@@ -896,7 +1055,7 @@ class PostComposerViewModel
                 }
             } else if (action is ComposerAction.RemoveQuote && _uiState.value.isQuoting) {
                 quoteRef = null
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         isQuoting = false,
                         hasResolvedQuoteTarget = false,
@@ -940,6 +1099,7 @@ class PostComposerViewModel
         }
 
         fun saveDraft(closeOnSuccess: Boolean = true) {
+            flushPendingStatePersistence()
             if (!canInitiateDraftSave(closeOnSuccess)) return
             autosaveJob?.cancel()
             viewModelScope.launch {
@@ -984,13 +1144,13 @@ class PostComposerViewModel
         ): Boolean {
             if (!canPerformDraftSave(_uiState.value, isAutosave)) return false
             // Pin media keys in state so this and later autosaves reuse the same DraftMediaStore files.
-            _uiState.update { it.copy(threadState = DraftMapper.withStableLocalRefs(it.threadState)) }
+            updateUiState { it.copy(threadState = DraftMapper.withStableLocalRefs(it.threadState)) }
             val stateSnapshot = _uiState.value.threadState
             var succeeded = false
 
             val saveJob =
                 viewModelScope.launch {
-                    _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Saving) }
+                    updateUiState { it.copy(draftSaveStatus = DraftSaveStatus.Saving) }
                     val result = executeDraftSave(stateSnapshot) ?: return@launch
                     result.fold(
                         onSuccess = { savedId ->
@@ -1015,7 +1175,7 @@ class PostComposerViewModel
                     val savedId = (raw as Result<Any?>).getOrNull() as? String
                     if (savedId.isNullOrBlank()) {
                         // Guard against unstubbed relaxed mocks in unrelated unit tests
-                        _uiState.update { it.copy(draftSaveStatus = DraftSaveStatus.Idle) }
+                        updateUiState { it.copy(draftSaveStatus = DraftSaveStatus.Idle) }
                         null
                     } else {
                         Result.success(savedId)
@@ -1043,7 +1203,7 @@ class PostComposerViewModel
                 } else {
                     composerReduce(latestThread, ComposerAction.MarkSaved(savedId))
                 }
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     threadState = updatedThread,
                     draftSaveStatus = DraftSaveStatus.Saved,
@@ -1075,7 +1235,7 @@ class PostComposerViewModel
                         ).message
                 }
             Timber.w(err, "Draft save failed (autosave=$isAutosave)")
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     draftSaveStatus = DraftSaveStatus.Error(message = message, isLimitReached = isLimit),
                     autosaveDisabledForLimit = it.autosaveDisabledForLimit || isLimit,
@@ -1087,12 +1247,12 @@ class PostComposerViewModel
         }
 
         fun openDrafts() {
-            _uiState.update { it.copy(activePanel = ComposerPanel.DRAFTS) }
+            updateUiState { it.copy(activePanel = ComposerPanel.DRAFTS) }
             loadDrafts()
         }
 
         fun closeDrafts() {
-            _uiState.update {
+            updateUiState {
                 if (it.activePanel == ComposerPanel.DRAFTS) {
                     it.copy(activePanel = ComposerPanel.NONE, pendingDraftSelection = null)
                 } else {
@@ -1103,7 +1263,7 @@ class PostComposerViewModel
 
         fun loadDrafts() {
             viewModelScope.launch {
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         draftsPanelState = it.draftsPanelState.copy(isLoading = true, errorMessage = null),
                     )
@@ -1111,7 +1271,7 @@ class PostComposerViewModel
                 draftRepository
                     .list()
                     .onSuccess { page ->
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 draftsPanelState =
                                     it.draftsPanelState.copy(
@@ -1129,7 +1289,7 @@ class PostComposerViewModel
                                 fallbackTitle = "Couldn't load drafts",
                                 fallbackMessage = "We couldn't load your drafts right now. Please try again.",
                             )
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 draftsPanelState =
                                     it.draftsPanelState.copy(
@@ -1146,7 +1306,7 @@ class PostComposerViewModel
             val current = _uiState.value
             if (current.threadState.hasUnresolvedPhotos) return
             if (current.hasUnsavedDraftEdits) {
-                _uiState.update { it.copy(pendingDraftSelection = summary) }
+                updateUiState { it.copy(pendingDraftSelection = summary) }
                 return
             }
             loadAndReplaceDraft(summary)
@@ -1172,7 +1332,7 @@ class PostComposerViewModel
                             performDraftSave(isAutosave = false, closeOnSuccess = false)
                         }
                     if (!saved) {
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 pendingDraftSelection = null,
                                 activePanel = ComposerPanel.NONE,
@@ -1180,12 +1340,12 @@ class PostComposerViewModel
                         }
                         return@launch
                     }
-                    _uiState.update { it.copy(pendingDraftSelection = null) }
+                    updateUiState { it.copy(pendingDraftSelection = null) }
                     val restored =
                         try {
                             draftRepository.loadDraftState(pending)
                         } catch (_: DraftRepository.MissingDraftMediaException) {
-                            _uiState.update { it.copy(activePanel = ComposerPanel.NONE, incompleteDraft = pending) }
+                            updateUiState { it.copy(activePanel = ComposerPanel.NONE, incompleteDraft = pending) }
                             return@launch
                         }
                     replaceDraft(restored)
@@ -1199,13 +1359,13 @@ class PostComposerViewModel
             autosaveJob?.cancel()
             videoUploadJobs.values.forEach { it.cancel() }
             videoUploadJobs.clear()
-            _uiState.update { it.copy(pendingDraftSelection = null) }
+            updateUiState { it.copy(pendingDraftSelection = null) }
             loadAndReplaceDraft(pending)
         }
 
         fun cancelPendingDraftSwitch() {
             if (_uiState.value.isSavingDraft) return
-            _uiState.update { it.copy(pendingDraftSelection = null) }
+            updateUiState { it.copy(pendingDraftSelection = null) }
         }
 
         private fun loadAndReplaceDraft(summary: DraftSummary) {
@@ -1216,7 +1376,7 @@ class PostComposerViewModel
                         try {
                             draftRepository.loadDraftState(summary)
                         } catch (_: DraftRepository.MissingDraftMediaException) {
-                            _uiState.update { it.copy(activePanel = ComposerPanel.NONE, incompleteDraft = summary) }
+                            updateUiState { it.copy(activePanel = ComposerPanel.NONE, incompleteDraft = summary) }
                             return@launch
                         }
                     replaceDraft(restored)
@@ -1224,7 +1384,7 @@ class PostComposerViewModel
         }
 
         fun dismissIncompleteDraft() {
-            _uiState.update { it.copy(incompleteDraft = null) }
+            updateUiState { it.copy(incompleteDraft = null) }
         }
 
         fun copyIncompleteDraftText() {
@@ -1249,17 +1409,25 @@ class PostComposerViewModel
             videoMetadataBackfillJobs.clear()
             selections.clear()
             activeMentionToken = null
+            languageSuggestionJob?.cancel()
+            languageSuggestionJob = null
             val nextThread =
                 if (preserveDirty) {
                     restored
                 } else {
                     composerReduce(_uiState.value.threadState, ComposerAction.RestoreFromDraft(restored))
                 }
-            _uiState.update { it.copy(threadState = nextThread, pendingCursorSelection = null) }
+            updateUiState {
+                it.copy(
+                    threadState = nextThread,
+                    pendingCursorSelection = null,
+                    suggestedLanguage = null,
+                )
+            }
             persistState(nextThread)
             // Restored videos come back Idle with no job; without this Post waits forever.
             reconcileVideoUploads()
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     activePanel = ComposerPanel.NONE,
                     pendingDraftSelection = null,
@@ -1284,7 +1452,7 @@ class PostComposerViewModel
         fun deleteDraft(summary: DraftSummary) {
             viewModelScope.launch {
                 if (_uiState.value.draftsPanelState.deletingDraftId != null) return@launch
-                _uiState.update {
+                updateUiState {
                     it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = summary.id))
                 }
                 try {
@@ -1310,7 +1478,7 @@ class PostComposerViewModel
                             _events.emit(ComposerEvent.ShowToast(mapped.message))
                         }
                 } finally {
-                    _uiState.update { it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = null)) }
+                    updateUiState { it.copy(draftsPanelState = it.draftsPanelState.copy(deletingDraftId = null)) }
                 }
             }
         }
@@ -1318,7 +1486,7 @@ class PostComposerViewModel
         private fun detachDeletedDraft(id: String) {
             val active = _uiState.value.threadState.draftId == id
             if (active) autosaveJob?.cancel()
-            _uiState.update { ui ->
+            updateUiState { ui ->
                 ui.copy(
                     threadState = if (active) ui.threadState.copy(draftId = null, isDirty = true) else ui.threadState,
                     draftSaveStatus = if (active) DraftSaveStatus.Idle else ui.draftSaveStatus,
@@ -1330,7 +1498,7 @@ class PostComposerViewModel
         }
 
         fun openGifPicker() {
-            _uiState.update { it.copy(activePanel = ComposerPanel.GIF) }
+            updateUiState { it.copy(activePanel = ComposerPanel.GIF) }
             val gifState = _uiState.value.gifPanelState
             if (gifState.gifs.isEmpty() && !gifState.isLoading) {
                 loadGifs(query = gifState.query, isNewSearch = true)
@@ -1338,13 +1506,13 @@ class PostComposerViewModel
         }
 
         fun closeGifPicker() {
-            _uiState.update {
+            updateUiState {
                 if (it.activePanel == ComposerPanel.GIF) it.copy(activePanel = ComposerPanel.NONE) else it
             }
         }
 
         fun onGifQueryChanged(query: String) {
-            _uiState.update { it.copy(gifPanelState = it.gifPanelState.copy(query = query)) }
+            updateUiState { it.copy(gifPanelState = it.gifPanelState.copy(query = query)) }
             gifSearchJob?.cancel()
             gifSearchJob =
                 viewModelScope.launch {
@@ -1367,7 +1535,7 @@ class PostComposerViewModel
             if (_uiState.value.activePost.cardOnlyLink) return
             val activeId = _uiState.value.activePost.id
             dispatch(ComposerAction.SetGif(activeId, gif))
-            _uiState.update { it.copy(activePanel = ComposerPanel.NONE) }
+            updateUiState { it.copy(activePanel = ComposerPanel.NONE) }
         }
 
         private fun loadGifs(
@@ -1376,7 +1544,7 @@ class PostComposerViewModel
         ) {
             viewModelScope.launch {
                 val cursor = if (isNewSearch) null else _uiState.value.gifPanelState.nextCursor
-                _uiState.update { ui ->
+                updateUiState { ui ->
                     ui.copy(
                         gifPanelState =
                             if (isNewSearch) {
@@ -1394,7 +1562,7 @@ class PostComposerViewModel
                     }
                 result
                     .onSuccess { page ->
-                        _uiState.update { ui ->
+                        updateUiState { ui ->
                             ui.copy(
                                 gifPanelState =
                                     ui.gifPanelState.copy(
@@ -1414,7 +1582,7 @@ class PostComposerViewModel
                                 fallbackTitle = "Couldn't load GIFs",
                                 fallbackMessage = "We couldn't load GIFs right now. Please try again.",
                             )
-                        _uiState.update { ui ->
+                        updateUiState { ui ->
                             ui.copy(
                                 gifPanelState =
                                     ui.gifPanelState.copy(
@@ -1454,16 +1622,16 @@ class PostComposerViewModel
             val currentUi = _uiState.value
             if (url in currentUi.resolvedLinks || url in currentUi.loadingPreviewUrls) return
             viewModelScope.launch {
-                _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + url) }
+                updateUiState { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + url) }
                 try {
                     val resolved = safeResolveLink(url).getOrNull()
                     if (resolved is ResolvedLink.External) {
-                        _uiState.update { ui ->
+                        updateUiState { ui ->
                             ui.copy(resolvedLinks = ui.resolvedLinks + (url to resolved))
                         }
                     }
                 } finally {
-                    _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - url) }
+                    updateUiState { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - url) }
                 }
             }
         }
@@ -1474,7 +1642,7 @@ class PostComposerViewModel
         ) {
             if (quoteUrlOrUri in _uiState.value.loadingPreviewUrls) return
             viewModelScope.launch {
-                _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + quoteUrlOrUri) }
+                updateUiState { it.copy(loadingPreviewUrls = it.loadingPreviewUrls + quoteUrlOrUri) }
                 try {
                     val resolvedResult = safeResolveLink(quoteUrlOrUri)
                     if (resolvedResult.isFailure) {
@@ -1496,7 +1664,7 @@ class PostComposerViewModel
                                 authorAvatarUrl = record.authorAvatarUrl,
                                 text = record.text.orEmpty(),
                             )
-                        _uiState.update { ui ->
+                        updateUiState { ui ->
                             ui.copy(
                                 resolvedQuotes =
                                     ui.resolvedQuotes +
@@ -1537,7 +1705,7 @@ class PostComposerViewModel
                             authorAvatarUrl = postView.author.avatar?.toString(),
                             text = text,
                         )
-                    _uiState.update { ui ->
+                    updateUiState { ui ->
                         ui.copy(
                             resolvedQuotes =
                                 ui.resolvedQuotes +
@@ -1551,13 +1719,13 @@ class PostComposerViewModel
                 } catch (e: Exception) {
                     Timber.w(e, "Failed to resolve quote metadata for $quoteUrlOrUri")
                 } finally {
-                    _uiState.update { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - quoteUrlOrUri) }
+                    updateUiState { it.copy(loadingPreviewUrls = it.loadingPreviewUrls - quoteUrlOrUri) }
                 }
             }
         }
 
         private fun fetchTargetPost(uri: String) {
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     isLoadingTarget = true,
                     targetFetchFailed = false,
@@ -1624,7 +1792,7 @@ class PostComposerViewModel
                             dispatch(ComposerAction.SetQuote(_uiState.value.activePost.id, resolvedQuoteUri, preview))
                         }
 
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 isLoadingTarget = false,
                                 targetFetchFailed = false,
@@ -1640,7 +1808,7 @@ class PostComposerViewModel
                     } catch (e: Exception) {
                         Timber.e(e, "Failed to fetch target post")
                         val ui = _uiState.value
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 isLoadingTarget = false,
                                 targetFetchFailed = true,
@@ -1680,7 +1848,7 @@ class PostComposerViewModel
                     dispatch(ComposerAction.RemoveQuote(firstPost.id))
                 }
             }
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     isReplying = false,
                     isQuoting = false,
@@ -1696,7 +1864,7 @@ class PostComposerViewModel
         }
 
         fun dismissError() {
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     error = null,
                     canQueueOffline = false,
@@ -1726,7 +1894,7 @@ class PostComposerViewModel
             selections[post.id] = cursor..cursor
             activeMentionToken = null
             searchJob?.cancel()
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     mentionSuggestions = emptyList(),
                     mentionQueryActive = false,
@@ -1749,7 +1917,7 @@ class PostComposerViewModel
             if (_uiState.value.activePost.id == postId) {
                 activeMentionToken = null
                 searchJob?.cancel()
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         mentionSuggestions = emptyList(),
                         mentionQueryActive = false,
@@ -1770,7 +1938,7 @@ class PostComposerViewModel
                 activeMentionToken = null
                 searchJob?.cancel()
                 prevLinks = detectLinksInText(_uiState.value.activePost.linkDetectionText())
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         mentionSuggestions = emptyList(),
                         mentionQueryActive = false,
@@ -1795,27 +1963,27 @@ class PostComposerViewModel
             searchJob?.cancel()
 
             if (token != null && token.query.isNotEmpty()) {
-                _uiState.update { it.copy(mentionQueryActive = true) }
+                updateUiState { it.copy(mentionQueryActive = true) }
                 searchJob =
                     viewModelScope.launch {
                         delay(250)
                         searchRepository
                             .searchActorsTypeahead(token.query, limit = 6)
                             .onSuccess { list ->
-                                _uiState.update {
+                                updateUiState {
                                     it.copy(
                                         mentionSuggestions = list,
                                         mentionQueryActive = false,
                                     )
                                 }
                             }.onFailure {
-                                _uiState.update {
+                                updateUiState {
                                     it.copy(mentionSuggestions = emptyList(), mentionQueryActive = false)
                                 }
                             }
                     }
             } else {
-                _uiState.update { it.copy(mentionSuggestions = emptyList(), mentionQueryActive = false) }
+                updateUiState { it.copy(mentionSuggestions = emptyList(), mentionQueryActive = false) }
             }
 
             // Link suggestions
@@ -1835,36 +2003,45 @@ class PostComposerViewModel
                 dispatch(ComposerAction.AttachLink(postId, suggestedUrl))
             }
 
-            // Language suggestion
-            viewModelScope.launch {
-                val deviceLocales =
-                    listOf(
-                        java.util.Locale
-                            .getDefault()
-                            .language,
-                    )
-                val suggestion =
-                    languageSuggester.suggest(
-                        text = text,
-                        currentLanguages = _uiState.value.threadState.languages,
-                        deviceLocales = deviceLocales,
-                    )
-                _uiState.update { it.copy(suggestedLanguage = suggestion) }
-            }
+            // Language suggestion (debounced and cancellable)
+            scheduleLanguageSuggestion(postId = postId, text = text)
         }
 
-        private fun detectLinksInText(text: String): List<LinkCardSuggester.DetectedLink> {
-            return composerLinkPattern
-                .findAll(text)
-                .map { match ->
-                    val end = match.range.last + 1
-                    val textAfter = text.substring(end)
-                    LinkCardSuggester.DetectedLink(
-                        url = match.value,
-                        byteEnd = end,
-                        textAfter = textAfter,
-                    )
-                }.toList()
+        private fun scheduleLanguageSuggestion(
+            postId: String,
+            text: String,
+        ) {
+            languageSuggestionJob?.cancel()
+            languageSuggestionJob =
+                viewModelScope.launch {
+                    val currentJob = coroutineContext[Job]
+                    delay(LANGUAGE_SUGGESTION_DEBOUNCE_MS)
+                    ensureActive()
+                    if (languageSuggestionJob !== currentJob) return@launch
+                    val activeBeforeInference = _uiState.value.activePost
+                    if (activeBeforeInference.id != postId || activeBeforeInference.text != text) {
+                        return@launch
+                    }
+                    val deviceLocales =
+                        listOf(
+                            java.util.Locale
+                                .getDefault()
+                                .language,
+                        )
+                    val suggestion =
+                        languageSuggester.suggest(
+                            text = text,
+                            currentLanguages = _uiState.value.threadState.languages,
+                            deviceLocales = deviceLocales,
+                        )
+                    ensureActive()
+                    if (!isActive || languageSuggestionJob !== currentJob) return@launch
+                    val activeAfterInference = _uiState.value.activePost
+                    if (activeAfterInference.id != postId || activeAfterInference.text != text) {
+                        return@launch
+                    }
+                    updateUiState { it.copy(suggestedLanguage = suggestion) }
+                }
         }
 
         fun acceptMention(handle: String) {
@@ -1878,7 +2055,7 @@ class PostComposerViewModel
                 val newText = originalText.substring(0, token.startIndex) + replacement + originalText.substring(token.endIndex)
                 selections[active.id] = newCursor..newCursor
                 dispatch(ComposerAction.UpdateText(active.id, newText, newCursor))
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         mentionSuggestions = emptyList(),
                         mentionQueryActive = false,
@@ -1895,7 +2072,7 @@ class PostComposerViewModel
         }
 
         fun consumeCursorSelection(nonce: Long) {
-            _uiState.update { ui ->
+            updateUiState { ui ->
                 if (ui.pendingCursorSelection?.nonce == nonce) {
                     ui.copy(pendingCursorSelection = null)
                 } else {
@@ -1924,7 +2101,7 @@ class PostComposerViewModel
                         }
                     val result = preferencesRepository.setPostInteractionSettings(threadgateAllow, postgateRules)
                     if (result.isSuccess) {
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 savedDefaultThreadgate = threadgate,
                                 savedDefaultQuotesDisabled = quotesDisabled,
@@ -1961,20 +2138,25 @@ class PostComposerViewModel
         }
 
         fun acceptSuggestedLanguage(langCode: String) {
+            languageSuggestionJob?.cancel()
+            languageSuggestionJob = null
             dispatch(ComposerAction.SetLanguages(listOf(langCode)))
-            _uiState.update { it.copy(suggestedLanguage = null) }
+            updateUiState { it.copy(suggestedLanguage = null) }
         }
 
         fun dismissSuggestedLanguage() {
-            _uiState.update { it.copy(suggestedLanguage = null) }
+            languageSuggestionJob?.cancel()
+            languageSuggestionJob = null
+            updateUiState { it.copy(suggestedLanguage = null) }
         }
 
         internal fun beginPhotoPicker() {
             // Pin the owner before leaving the activity. A video in another post may finish while away.
+            flushPendingStatePersistence()
             val thread = _uiState.value.threadState
             persistState(thread)
             savedStateHandle["photoPickerOwner"] = thread.activePost.id
-            _uiState.update { it.copy(openGalleryOnStart = false, publishQueued = false) }
+            updateUiState { it.copy(openGalleryOnStart = false, publishQueued = false) }
         }
 
         internal fun finishPhotoPicker(uris: List<Uri>) {
@@ -2050,7 +2232,7 @@ class PostComposerViewModel
                 uris.take(MAX_GALLERY_IMAGES - currentImages.size).map { uri ->
                     ComposerImageRef(id = UUID.randomUUID().toString(), uri = "", importSource = uri.toString(), importing = true)
                 }
-            _uiState.update { it.copy(publishQueued = false) }
+            updateUiState { it.copy(publishQueued = false) }
             dispatch(ComposerAction.AddImages(activeId, slots))
             viewModelScope.launch {
                 for (slot in slots) importPhoto(activeId, slot, contentResolver)
@@ -2142,12 +2324,12 @@ class PostComposerViewModel
                         null
                     }
                 if (metadata == null) {
-                    _uiState.update { it.copy(error = "Failed to process video") }
+                    updateUiState { it.copy(error = "Failed to process video") }
                     return@launch
                 }
 
                 videoLimitError(metadata.durationMs, metadata.sizeBytes)?.let { message ->
-                    _uiState.update { it.copy(error = message) }
+                    updateUiState { it.copy(error = message) }
                     return@launch
                 }
 
@@ -2251,7 +2433,7 @@ class PostComposerViewModel
                                     checkAndPublishQueued()
                                 }
                             } else if (state is ComposerVideoState.Error) {
-                                _uiState.update { it.copy(publishQueued = false) }
+                                updateUiState { it.copy(publishQueued = false) }
                             }
                         }
                     } catch (e: CancellationException) {
@@ -2270,7 +2452,7 @@ class PostComposerViewModel
                                 message = mapped.message,
                             )
                         dispatch(ComposerAction.SetVideoState(postId, errorState))
-                        _uiState.update { it.copy(publishQueued = false) }
+                        updateUiState { it.copy(publishQueued = false) }
                     }
                 }
             videoUploadJobs[postId] = job
@@ -2322,9 +2504,9 @@ class PostComposerViewModel
                             ?.video
                             ?: return@launch
                     dispatch(ComposerAction.SetVideoCaptions(postId, current.captions + caption))
-                    _uiState.update { it.copy(captionError = null) }
+                    updateUiState { it.copy(captionError = null) }
                 } else {
-                    _uiState.update { it.copy(captionError = validationError ?: "Couldn't read the caption file") }
+                    updateUiState { it.copy(captionError = validationError ?: "Couldn't read the caption file") }
                 }
             }
         }
@@ -2338,11 +2520,11 @@ class PostComposerViewModel
                     .firstOrNull { it.id == postId }
                     ?.video ?: return
             dispatch(ComposerAction.SetVideoCaptions(postId, video.captions.filterNot { it.lang == lang }))
-            _uiState.update { it.copy(captionError = null) }
+            updateUiState { it.copy(captionError = null) }
         }
 
         fun clearCaptionError() {
-            _uiState.update { it.copy(captionError = null) }
+            updateUiState { it.copy(captionError = null) }
         }
 
         private fun queryDisplayName(
@@ -2367,13 +2549,14 @@ class PostComposerViewModel
         }
 
         fun publish() {
+            flushPendingStatePersistence()
             if (!_uiState.value.canPost) return
             autosaveJob?.cancel()
 
             // If device is offline, immediately surface actionable recovery (Queue Offline or Save Draft)
             if (!networkMonitor.isCurrentlyOnline()) {
                 val eligibleForOutbox = isEligibleForSinglePostOutbox()
-                _uiState.update {
+                updateUiState {
                     it.copy(
                         isOnline = false,
                         error =
@@ -2399,7 +2582,7 @@ class PostComposerViewModel
                 }
             if (hasInFlightVideo) {
                 reconcileVideoUploads()
-                _uiState.update { it.copy(publishQueued = true) }
+                updateUiState { it.copy(publishQueued = true) }
                 return
             }
 
@@ -2436,16 +2619,17 @@ class PostComposerViewModel
         }
 
         fun queuePostOffline() {
+            flushPendingStatePersistence()
             if (!_uiState.value.canPost || !isEligibleForSinglePostOutbox()) return
             autosaveJob?.cancel()
-            _uiState.update { it.copy(isPosting = true, error = null, canQueueOffline = false) }
+            updateUiState { it.copy(isPosting = true, error = null, canQueueOffline = false) }
 
             viewModelScope.launch {
                 try {
                     val post =
                         _uiState.value.threadState.posts
                             .firstOrNull { !it.isEmpty } ?: run {
-                            _uiState.update { it.copy(isPosting = false) }
+                            updateUiState { it.copy(isPosting = false) }
                             return@launch
                         }
                     val draftPost = buildDraftPost(post).copy(replyTo = replyRef)
@@ -2467,14 +2651,14 @@ class PostComposerViewModel
                         runCatching { draftRepository.delete(id, localRefs) }
                     }
                     savedStateHandle.remove<String>("composerState")
-                    _uiState.update { it.copy(isPosting = false) }
+                    updateUiState { it.copy(isPosting = false) }
                     _events.emit(ComposerEvent.ShowToast("Post queued — will send when back online"))
                     _events.emit(ComposerEvent.CloseComposer)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Timber.e(e, "Failed to enqueue post in outbox")
-                    _uiState.update {
+                    updateUiState {
                         it.copy(
                             isPosting = false,
                             error = "Couldn't queue this post offline. Try saving a draft instead.",
@@ -2549,14 +2733,14 @@ class PostComposerViewModel
                         it.video is ComposerVideoState.Idle
                 }
             if (!hasInFlight && _uiState.value.publishQueued) {
-                _uiState.update { it.copy(publishQueued = false) }
+                updateUiState { it.copy(publishQueued = false) }
                 executePublish()
             }
         }
 
         private fun executePublish() {
             if (!_uiState.value.canPost) return
-            _uiState.update {
+            updateUiState {
                 it.copy(
                     isPosting = true,
                     publishStage = null,
@@ -2572,7 +2756,7 @@ class PostComposerViewModel
                         _uiState.value.threadState.posts
                             .filterNot { it.isEmpty }
                     if (nonTrailingPosts.isEmpty()) {
-                        _uiState.update { it.copy(isPosting = false, publishStage = null) }
+                        updateUiState { it.copy(isPosting = false, publishStage = null) }
                         return@launch
                     }
 
@@ -2586,7 +2770,7 @@ class PostComposerViewModel
                             quotesDisabled = _uiState.value.threadState.quotesDisabled,
                             languages = _uiState.value.threadState.languages,
                             onStage = { stage ->
-                                _uiState.update { it.copy(publishStage = stage) }
+                                updateUiState { it.copy(publishStage = stage) }
                             },
                         )
 
@@ -2602,7 +2786,7 @@ class PostComposerViewModel
                         }
 
                         savedStateHandle.remove<String>("composerState")
-                        _uiState.update { it.copy(isPosting = false, publishStage = null, postedUri = rootUri) }
+                        updateUiState { it.copy(isPosting = false, publishStage = null, postedUri = rootUri) }
                         _events.emit(ComposerEvent.PostSuccess(rootUri))
                     } else {
                         val failure = result.exceptionOrNull()
@@ -2615,7 +2799,7 @@ class PostComposerViewModel
                                 isOnline = online,
                                 canQueueOffline = eligibleForOutbox,
                             )
-                        _uiState.update {
+                        updateUiState {
                             it.copy(
                                 isPosting = false,
                                 publishStage = null,
@@ -2633,7 +2817,7 @@ class PostComposerViewModel
                     val online = networkMonitor.isCurrentlyOnline()
                     val transient = !online || ComposerErrorCopy.isTransientNetworkError(e)
                     val eligibleForOutbox = transient && isEligibleForSinglePostOutbox()
-                    _uiState.update {
+                    updateUiState {
                         it.copy(
                             isPosting = false,
                             publishStage = null,
@@ -2649,7 +2833,7 @@ class PostComposerViewModel
                         )
                     }
                 } finally {
-                    _uiState.update { it.copy(publishStage = null) }
+                    updateUiState { it.copy(publishStage = null) }
                 }
             }
         }

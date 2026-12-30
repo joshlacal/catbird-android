@@ -7,7 +7,7 @@
     <string name="chat_leave_conversation">Salir de la conversación</string>
     <string name="chat_report_spam">Denunciar spam</string>
     <string name="chat_block_sender">Bloquear remitente</string>
-    <string name="chat_end_to_end_encrypted">" Cifrado de extremo a extremo"</string>
+    <string name="chat_end_to_end_encrypted">Cifrado de extremo a extremo</string>
     <string name="chat_leave_group_2">¿Salir del grupo?</string>
     <string name="chat_leave_conversation_2">¿Salir de la conversación?</string>
     <string name="chat_you_ll_no_longer_receive_messages">Ya no recibirás mensajes de esta conversación.</string>
@@ -179,6 +179,12 @@
     <string name="chat_recovery_not_set_up">Sin configurar</string>
     <string name="chat_block_user_confirm_title">¿Bloquear a %1$s?</string>
     <string name="chat_block_user_confirm_body">Las cuentas bloqueadas no pueden enviarte mensajes, responder a tus publicaciones ni ver tu perfil.</string>
+    <string name="chat_could_not_send">No se pudo enviar</string>
+    <string name="chat_encryption_and_safety_number">Cifrado y número de seguridad</string>
+    <string name="chat_copy_safety_number">Copiar número de seguridad</string>
+    <string name="chat_safety_number_copied">Copiado</string>
+    <string name="chat_e2e_summary_body">Los mensajes de esta conversación están cifrados de extremo a extremo. Solo los dispositivos aprobados de los participantes pueden leerlos.</string>
+    <string name="chat_loading_safety_number">Cargando número de seguridad…</string>
     <string name="chat_more_reactions">Más reacciones</string>
     <string name="chat_reject_request_title">Rechazar solicitud de %1$s</string>
     <string name="chat_block_requires_confirmation">Requiere confirmación antes de bloquear</string>

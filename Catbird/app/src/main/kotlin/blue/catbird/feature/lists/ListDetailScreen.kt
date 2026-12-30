@@ -1,6 +1,5 @@
 package blue.catbird.feature.lists
 
-import android.content.Intent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,6 +74,7 @@ import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.FeedPost
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.domain.model.ShareSubject
 import blue.catbird.domain.model.TypeaheadProfile
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.theme.PostSpacing
@@ -90,9 +90,11 @@ import blue.catbird.ui.components.CollectionMemberCard
 import blue.catbird.ui.components.DetailErrorState
 import blue.catbird.ui.components.DetailLoadingState
 import blue.catbird.ui.components.LazyListLoadMoreEffect
+import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostCard
 import blue.catbird.ui.components.SectionTabs
 import blue.catbird.ui.components.rememberHighlightedPostText
+import blue.catbird.util.ShareUtils
 import coil3.compose.AsyncImage
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -109,6 +111,7 @@ fun ListDetailScreen(
     viewModel: ListDetailViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val postActionController = LocalPostActionController.current
     val shareListTitle = stringResource(R.string.lists_share_chooser)
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -232,16 +235,21 @@ fun ListDetailScreen(
                                     leadingIcon = { Icon(Icons.Default.Share, contentDescription = null) },
                                     onClick = {
                                         showOverflowMenu = false
-                                        val rkey = state.list.uri.substringAfterLast("/")
-                                        val shareUrl = "https://bsky.app/profile/${state.list.creator.did}/lists/$rkey"
-                                        val intent =
-                                            Intent(Intent.ACTION_SEND).apply {
-                                                type = "text/plain"
-                                                putExtra(Intent.EXTRA_TEXT, shareUrl)
-                                            }
-                                        context.startActivity(
-                                            Intent.createChooser(intent, shareListTitle),
-                                        )
+                                        val shareUrl =
+                                            ShareUtils.listShareUrl(
+                                                creatorHandleOrDid = state.list.creator.did,
+                                                listUri = state.list.uri,
+                                            )
+                                        if (postActionController != null) {
+                                            postActionController.openShare(
+                                                ShareSubject.List(
+                                                    shareUrl = shareUrl,
+                                                    displayName = state.list.name,
+                                                ),
+                                            )
+                                        } else {
+                                            ShareUtils.shareText(context, shareUrl, shareListTitle)
+                                        }
                                     },
                                 )
 
