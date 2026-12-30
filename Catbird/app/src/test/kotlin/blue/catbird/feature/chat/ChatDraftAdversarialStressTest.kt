@@ -144,9 +144,9 @@ class ChatDraftAdversarialStressTest {
         val atClient = mockk<ATProtoClient>(relaxed = true)
         every { atClient.getDid() } returns "did:plc:me"
 
+        // Bluesky DM reporting now routes through ReportWizardSheet rather than BskyConversationViewModel.
         return BskyConversationViewModel(
             repository = fakeRepo,
-            moderationRepository = moderationRepository,
             profileRepository = profileRepo,
             postLookupRepository = postLookup,
             chatEventBus = chatBus,
