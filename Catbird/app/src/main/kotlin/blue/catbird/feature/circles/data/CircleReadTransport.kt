@@ -3,6 +3,7 @@ package blue.catbird.feature.circles.data
 import blue.catbird.BuildConfig
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.mls.AndroidPlatformTransport
+import blue.catbird.mls.MlsSdkManager
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.identity.DidDocument
@@ -130,8 +131,21 @@ internal class CircleReadTransport
                 cacheNulls = false,
                 clockMs = clockMs,
             )
+        private val accountLock = Any()
+        private var lastBoundDid: String? = null
+
+        fun clearPdsCache() {
+            authorPdsCache.clear()
+        }
 
         fun bind(did: String): CircleBoundSession {
+            val canonicalDid = MlsSdkManager.stripDidFragment(did)
+            synchronized(accountLock) {
+                if (lastBoundDid != null && lastBoundDid != canonicalDid) {
+                    authorPdsCache.clear()
+                }
+                lastBoundDid = canonicalDid
+            }
             if (client.getAuthMode() == AuthMode.OAuth) return bindDirect(did)
             val initial = sessions.getGatewaySession()
             val sessionId = initial?.gatewaySessionId
@@ -250,12 +264,6 @@ internal class CircleReadTransport
             }
         }
 
-        private fun requestHeaders(method: String): Map<String, String> =
-            buildMap {
-                put("Accept", if (method == "$CIRCLE.getMedia") "*/*" else "application/json")
-                if (method.startsWith("$CIRCLE.")) put("atproto-proxy", "did:web:circles.catbird.blue#atproto_circles")
-            }
-
         fun clearVolatileCaches() {
             capabilitiesCache.clear()
             selfMailboxCache.clear()
@@ -268,13 +276,15 @@ internal class CircleReadTransport
                 ).requireObject()
             }
 
-        suspend fun authorPds(did: String): HttpUrl =
-            authorPdsCache.getOrFetch(did) {
-                val url = checkNotNull(AndroidPlatformTransport.buildPeerDidDocumentUrl(did))
+        suspend fun authorPds(did: String): HttpUrl {
+            val canonicalDid = MlsSdkManager.stripDidFragment(did)
+            return authorPdsCache.getOrFetch(canonicalDid) {
+                val url = checkNotNull(AndroidPlatformTransport.buildPeerDidDocumentUrl(canonicalDid))
                 val doc = DidDocument.parseBytes(publicGet(url).requireObject().raw().encodeToByteArray())
-                check(doc.id.value == did)
+                check(doc.id.value == canonicalDid)
                 checkNotNull(AndroidPlatformTransport.validatePeerPdsEndpointUrl(doc.pdsEndpointOrNull()))
             }
+        }
 
         suspend fun mailboxRecord(
             did: String,
@@ -378,6 +388,12 @@ internal class CircleReadTransport
                     },
                 )
             }
+    }
+
+private fun requestHeaders(method: String): Map<String, String> =
+    buildMap {
+        put("Accept", if (method == "$CIRCLE.getMedia") "*/*" else "application/json")
+        if (method.startsWith("$CIRCLE.")) put("atproto-proxy", "did:web:circles.catbird.blue#atproto_circles")
     }
 
 internal fun CircleHttpResult.errorName(): String? = runCatching { CircleRawJson.parse(bytes)["error"]?.string }.getOrNull()

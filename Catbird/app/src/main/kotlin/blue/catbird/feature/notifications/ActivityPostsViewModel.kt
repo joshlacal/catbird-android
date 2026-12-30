@@ -70,7 +70,7 @@ class ActivityPostsViewModel
                                 AppBskyFeedGetPostsParameters(uris = chunk.map { ATProtocolURI(it) }),
                             )
                         response.data?.posts?.forEach { postView ->
-                            val domainPost = postView.toFeedPost()
+                            val domainPost = postView.toFeedPost(includeAuthorModeration = true)
                             if (domainPost != null) {
                                 postMap[postView.uri.value] = domainPost
                             }
