@@ -528,7 +528,9 @@ class PreferencesRepositoryTest {
 
             val ambiguousUpdate = ambiguousRepo.updateMutedWord(word = edited, original = original)
             assertTrue(ambiguousUpdate.isFailure)
-            assertTrue(ambiguousUpdate.exceptionOrNull() is MutedWordConflictException)
+            val ambiguousUpdateError = ambiguousUpdate.exceptionOrNull()
+            assertTrue(ambiguousUpdateError is MutedWordConflictException)
+            assertFalse(ambiguousUpdateError?.message?.contains("spoiler", ignoreCase = true) == true)
             assertFalse(ambiguousPutSlot.isCaptured)
             assertEquals(
                 listOf("tid-1", "tid-2"),
@@ -538,7 +540,16 @@ class PreferencesRepositoryTest {
 
             val ambiguousRemove = ambiguousRepo.removeMutedWords(listOf(original))
             assertTrue(ambiguousRemove.isFailure)
-            assertTrue(ambiguousRemove.exceptionOrNull() is MutedWordConflictException)
+            val ambiguousRemoveError = ambiguousRemove.exceptionOrNull()
+            assertTrue(ambiguousRemoveError is MutedWordConflictException)
+            assertFalse(ambiguousRemoveError?.message?.contains("spoiler", ignoreCase = true) == true)
+            assertFalse(ambiguousPutSlot.isCaptured)
+
+            val missingIdRemove = ambiguousRepo.removeMutedWords(listOf(original.copy(id = "tid-missing")))
+            assertTrue(missingIdRemove.isFailure)
+            val missingIdRemoveError = missingIdRemove.exceptionOrNull()
+            assertTrue(missingIdRemoveError is MutedWordConflictException)
+            assertFalse(missingIdRemoveError?.message?.contains("spoiler", ignoreCase = true) == true)
             assertFalse(ambiguousPutSlot.isCaptured)
         }
 }

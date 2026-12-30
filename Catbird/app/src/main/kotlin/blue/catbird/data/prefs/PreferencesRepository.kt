@@ -428,7 +428,7 @@ class PreferencesRepository
                         )
                     }
                 if (targetIndex < 0) {
-                    throw MutedWordConflictException("Muted word '${(original ?: word).value}' no longer matches server state")
+                    throw MutedWordConflictException()
                 }
                 val resolvedId = existing[targetIndex].id?.takeIf { it.isNotBlank() } ?: targetId ?: Tid.next()
                 val updated =
@@ -455,7 +455,7 @@ class PreferencesRepository
                                 index !in indicesToRemove && existing[index].id == targetId
                             }
                         if (matched.isEmpty()) {
-                            throw MutedWordConflictException("Muted word '${target.value}' no longer exists")
+                            throw MutedWordConflictException()
                         }
                         indicesToRemove.addAll(matched)
                     } else {
@@ -467,7 +467,7 @@ class PreferencesRepository
                                 allowLegacyFallbacks = false,
                             )
                         if (matchIndex < 0) {
-                            throw MutedWordConflictException("Muted word '${target.value}' no longer matches server state")
+                            throw MutedWordConflictException()
                         }
                         indicesToRemove.add(matchIndex)
                     }
