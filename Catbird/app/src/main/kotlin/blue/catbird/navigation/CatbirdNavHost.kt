@@ -78,10 +78,12 @@ import blue.catbird.feature.video.VideoFeedViewModel
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccessibilityPreferences
+import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionControllerHost
 import blue.catbird.ui.lightbox.LightboxController
 import blue.catbird.ui.lightbox.LightboxHost
 import blue.catbird.ui.lightbox.LocalLightboxController
+import blue.catbird.ui.richtext.HashtagUtils
 import blue.catbird.ui.video.FeedPlaybackCoordinator
 import blue.catbird.ui.video.LocalFeedPlaybackCoordinator
 import blue.catbird.ui.video.LocalVideoFeedLauncher
@@ -239,6 +241,10 @@ fun CatbirdNavHost(
             },
     ) {
         PostActionControllerHost(navController = navController) {
+            val postActionController = LocalPostActionController.current
+            val openHashtagMenu: (String) -> Unit = { tag ->
+                postActionController?.openHashtag(tag) ?: navController.navigate(Routes.hashtag(HashtagUtils.routeTag(tag)))
+            }
             Box(modifier = modifier.fillMaxSize()) {
                 NavHost(
                     navController = navController,
@@ -380,7 +386,7 @@ fun CatbirdNavHost(
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                             onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
                             onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
-                            onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
+                            onHashtagClick = openHashtagMenu,
                             onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
                             onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                             onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
@@ -395,7 +401,7 @@ fun CatbirdNavHost(
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
                             onFeedClick = { feedUri -> navController.navigate(Routes.feedDetail(feedUri)) },
                             onStarterPackClick = { uri -> navController.navigate(Routes.starterPack(uri)) },
-                            onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
+                            onHashtagClick = openHashtagMenu,
                             onTopicClick = { topic -> navController.navigate(Routes.topic(topic)) },
                             onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                             onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
@@ -742,7 +748,7 @@ fun CatbirdNavHost(
                                 navController.navigate(Routes.composer(quoteUri = uri))
                             },
                             onSearchPosts = { did -> navController.navigate(Routes.profileSearch(did)) },
-                            onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
+                            onHashtagClick = openHashtagMenu,
                         )
                     }
                     composable(
@@ -1205,7 +1211,10 @@ fun CatbirdNavHost(
                             onBack = { navController.popBackStack() },
                             onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
-                            onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
+                            onHashtagClick = openHashtagMenu,
+                            onComposeWithTag = { displayTag ->
+                                navController.navigate(Routes.composer(initialText = HashtagUtils.composerInitialText(displayTag)))
+                            },
                             onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                             onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
                         )
@@ -1222,7 +1231,7 @@ fun CatbirdNavHost(
                             onBack = { navController.popBackStack() },
                             onPostClick = { uri -> navController.navigate(Routes.thread(uri)) },
                             onAuthorClick = { did -> navController.navigate(Routes.profile(did)) },
-                            onHashtagClick = { tag -> navController.navigate(Routes.hashtag(tag)) },
+                            onHashtagClick = openHashtagMenu,
                             onReplyToPost = { uri -> navController.navigate(Routes.composer(replyToUri = uri)) },
                             onQuotePost = { uri -> navController.navigate(Routes.composer(quoteUri = uri)) },
                         )
