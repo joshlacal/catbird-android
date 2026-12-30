@@ -204,6 +204,8 @@
     <string name="settings_detail_enable_camera">カメラを有効にする</string>
     <string name="settings_detail_scan_qr_from_photo">写真から QR をスキャン</string>
     <string name="settings_detail_or_paste_pairing_link">またはペアリングリンクを貼り付け</string>
+    <string name="settings_detail_pairing_link_placeholder">ペアリングリンクを貼り付け</string>
+    <string name="settings_detail_close_scanner">スキャナーを閉じる</string>
     <string name="settings_detail_you_will_be_signed_out_of">このデバイス上のすべてのアカウントからサインアウトします。</string>
     <string name="settings_detail_sign_out_all">すべてサインアウト</string>
     <string name="settings_detail_encrypted_chat_2">暗号化チャット</string>
