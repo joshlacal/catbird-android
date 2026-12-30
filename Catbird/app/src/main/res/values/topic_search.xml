@@ -7,4 +7,17 @@
     <string name="tag_feed_link">Bluesky link</string>
     <string name="tag_feed_copied">Copied link to clipboard</string>
     <string name="tag_feed_author">From @%1$s</string>
+    <string name="tag_feed_more_options">More options</string>
+    <string name="tag_feed_retry">Retry</string>
+    <string name="hashtag_action_see_posts">See %1$s posts</string>
+    <string name="hashtag_action_see_posts_by_author">See %1$s posts by @%2$s</string>
+    <string name="hashtag_action_post_with">Post with %1$s</string>
+    <string name="hashtag_action_copy">Copy %1$s</string>
+    <string name="hashtag_action_mute">Mute %1$s</string>
+    <string name="hashtag_action_unmute">Unmute %1$s</string>
+    <string name="hashtag_clipboard_label">Hashtag</string>
+    <string name="hashtag_copied">Copied %1$s</string>
+    <string name="hashtag_muted">Muted %1$s</string>
+    <string name="hashtag_unmuted">Unmuted %1$s</string>
+    <string name="hashtag_mute_error">Couldn\'t update mute for %1$s</string>
 </resources>

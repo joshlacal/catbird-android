@@ -26,8 +26,19 @@ class RichLinkActionTest {
     }
 
     @Test
-    fun hashtagOpensTagFeed() {
-        assertEquals(RichLinkAction.Navigate(Routes.hashtag("kotlin")), resolveRichLinkAction(RichLinkTarget.Hashtag("kotlin")))
+    fun hashtagOpensActionMenuWithOptionalAuthor() {
+        assertEquals(
+            RichLinkAction.OpenHashtagMenu(tag = "kotlin", authorHandle = null),
+            resolveRichLinkAction(RichLinkTarget.Hashtag("kotlin")),
+        )
+        assertEquals(
+            RichLinkAction.OpenHashtagMenu(tag = "kotlin", authorHandle = "alice.bsky.social"),
+            resolveRichLinkAction(RichLinkTarget.Hashtag("kotlin", authorHandle = "@alice.bsky.social")),
+        )
+        assertEquals(
+            RichLinkAction.OpenHashtagMenu(tag = "kotlin", authorHandle = null),
+            resolveRichLinkAction(RichLinkTarget.Hashtag("kotlin", authorHandle = "   ")),
+        )
     }
 
     @Test

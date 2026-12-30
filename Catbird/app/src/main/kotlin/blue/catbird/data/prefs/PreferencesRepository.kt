@@ -38,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import timber.log.Timber
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import javax.inject.Inject
@@ -543,6 +544,32 @@ class PreferencesRepository
             mutate { current ->
                 current.copy(moderationPrefs = current.moderationPrefs.copy(labelers = current.moderationPrefs.labelers - did))
             }
+
+        /**
+         * Atomically applies a hashtag-only mute or unmute mutation against current server
+         * preferences, preserving unrelated targets, actor scope, expiry, identity, expired rules,
+         * and same-value legacy (`id == null`) rules.
+         */
+        suspend fun setHashtagMuted(
+            rawTag: String,
+            muted: Boolean,
+            now: Instant = Instant.now(),
+        ): Result<Unit> {
+            if (HashtagMuteRules.normalizeTagForMute(rawTag).isBlank()) {
+                return Result.success(Unit)
+            }
+            return mutate { current ->
+                val updatedWords =
+                    HashtagMuteRules.applyTagMuteMutation(
+                        mutedWords = current.moderationPrefs.mutedWords,
+                        rawTag = rawTag,
+                        muted = muted,
+                        now = now,
+                        nextId = Tid::next,
+                    )
+                current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = updatedWords))
+            }
+        }
 
         suspend fun setVerificationHideBadges(hide: Boolean): Result<Unit> =
             mutate { current ->
