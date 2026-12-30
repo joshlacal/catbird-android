@@ -68,6 +68,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -150,6 +151,7 @@ import blue.catbird.ui.components.MentionSuggestionsState
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -206,9 +208,6 @@ fun ConversationDetailScreen(
         isMls = true,
     ) {
         val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
-        val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
-        val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
-        val voiceAccountChangedText = stringResource(R.string.voice_account_changed_discarded)
         val voiceRecorder =
             remember(context, conversationId) {
                 VoiceMessageRecorder(
@@ -237,13 +236,6 @@ fun ConversationDetailScreen(
                 recorderState
             }
         val voiceMessageSentCount by viewModel.voiceMessageSentCount.collectAsStateWithLifecycle()
-        var handledVoiceSentCount by remember(conversationId) { mutableStateOf(voiceMessageSentCount) }
-        LaunchedEffect(voiceMessageSentCount) {
-            if (voiceMessageSentCount > handledVoiceSentCount) {
-                handledVoiceSentCount = voiceMessageSentCount
-                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
-            }
-        }
         val voicePreviewState by voicePreviewPlayer.state.collectAsStateWithLifecycle()
         DisposableEffect(voiceRecorder, voicePreviewPlayer) {
             onDispose {
@@ -251,27 +243,21 @@ fun ConversationDetailScreen(
                 voiceRecorder.cancel()
             }
         }
-        LaunchedEffect(voiceRecordingState) {
-            if (voiceRecordingState !is VoiceRecordingState.Reviewing &&
-                voiceRecordingState !is VoiceRecordingState.SendFailed
-            ) {
-                voicePreviewPlayer.stop()
-            }
-            val err = voiceRecordingState as? VoiceRecordingState.Error ?: return@LaunchedEffect
-            val message =
-                when (err.reason) {
-                    VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
-                    VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
-                    VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
-                    VoiceRecorderErrorReason.ACCOUNT_CHANGED -> voiceAccountChangedText
-                    VoiceRecorderErrorReason.SEND_FAILED -> null
-                }
-            voiceRecorder.clearError()
-            viewModel.clearVoiceSendError()
-            if (message != null) {
-                snackbarHostState.showSnackbar(message)
-            }
-        }
+        VoiceRecordingStateEffects(
+            conversationId = conversationId,
+            voiceRecordingState = voiceRecordingState,
+            voiceMessageSentCount = voiceMessageSentCount,
+            snackbarHostState = snackbarHostState,
+            coroutineScope = coroutineScope,
+            onStopPreview = voicePreviewPlayer::stop,
+            onClearError = {
+                voiceRecorder.clearError()
+                viewModel.clearVoiceSendError()
+            },
+            onVoiceMessageSent = {
+                feedback.play(FeedbackMoment.MESSAGE_SENT, view = view)
+            },
+        )
         val recordAudioPermissionLauncher =
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                 if (granted) {
@@ -1703,6 +1689,55 @@ internal fun QuarantineLearnMoreDialog(
             }
         },
     )
+}
+
+@Composable
+internal fun VoiceRecordingStateEffects(
+    conversationId: String,
+    voiceRecordingState: VoiceRecordingState,
+    voiceMessageSentCount: Long,
+    snackbarHostState: SnackbarHostState,
+    coroutineScope: CoroutineScope,
+    onStopPreview: () -> Unit,
+    onClearError: () -> Unit,
+    onVoiceMessageSent: () -> Unit,
+) {
+    val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
+    val voiceTooShortText = stringResource(R.string.voice_recording_too_short)
+    val voiceUnavailableText = stringResource(R.string.voice_recorder_unavailable)
+    val voiceAccountChangedText = stringResource(R.string.voice_account_changed_discarded)
+    val latestOnStopPreview by rememberUpdatedState(onStopPreview)
+    val latestOnClearError by rememberUpdatedState(onClearError)
+    val latestOnVoiceMessageSent by rememberUpdatedState(onVoiceMessageSent)
+    var handledVoiceSentCount by remember(conversationId) { mutableStateOf(voiceMessageSentCount) }
+    LaunchedEffect(voiceMessageSentCount) {
+        if (voiceMessageSentCount > handledVoiceSentCount) {
+            handledVoiceSentCount = voiceMessageSentCount
+            latestOnVoiceMessageSent()
+        }
+    }
+    LaunchedEffect(voiceRecordingState) {
+        if (voiceRecordingState !is VoiceRecordingState.Reviewing &&
+            voiceRecordingState !is VoiceRecordingState.SendFailed
+        ) {
+            latestOnStopPreview()
+        }
+        val err = voiceRecordingState as? VoiceRecordingState.Error ?: return@LaunchedEffect
+        val message =
+            when (err.reason) {
+                VoiceRecorderErrorReason.PERMISSION_DENIED -> voicePermissionDeniedText
+                VoiceRecorderErrorReason.RECORDING_TOO_SHORT -> voiceTooShortText
+                VoiceRecorderErrorReason.RECORDER_UNAVAILABLE -> voiceUnavailableText
+                VoiceRecorderErrorReason.ACCOUNT_CHANGED -> voiceAccountChangedText
+                VoiceRecorderErrorReason.SEND_FAILED -> null
+            }
+        latestOnClearError()
+        if (message != null) {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(message)
+            }
+        }
+    }
 }
 
 @Composable
