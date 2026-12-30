@@ -4,10 +4,12 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.annotation.StringRes
 import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPlacement
@@ -134,6 +136,10 @@ data class CursorSelectionRequest(
 sealed interface ComposerEvent {
     data class ShowToast(
         val message: String,
+    ) : ComposerEvent
+
+    data class ShowToastRes(
+        @StringRes val messageRes: Int,
     ) : ComposerEvent
 
     data class PostSuccess(
@@ -1999,16 +2005,16 @@ class PostComposerViewModel
                 } else {
                     ui.threadState.posts.firstOrNull { it.id == postId }
                 } ?: return
-            val blockedBy =
+            val blockedMessageRes =
                 when {
-                    post.video != null -> "a video"
-                    post.gif != null -> "a GIF"
-                    post.bluemojiSticker != null -> "a sticker"
+                    post.video != null -> R.string.composer_paste_images_blocked_video
+                    post.gif != null -> R.string.composer_paste_images_blocked_gif
+                    post.bluemojiSticker != null -> R.string.composer_paste_images_blocked_sticker
                     else -> null
                 }
-            if (blockedBy != null) {
+            if (blockedMessageRes != null) {
                 viewModelScope.launch {
-                    _events.emit(ComposerEvent.ShowToast("Remove $blockedBy before pasting images"))
+                    _events.emit(ComposerEvent.ShowToastRes(blockedMessageRes))
                 }
             } else {
                 addImages(uris, contentResolver, postId)

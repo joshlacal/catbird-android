@@ -1,9 +1,14 @@
 package blue.catbird.feature.composer
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ContentResolver
 import android.net.Uri
+import android.webkit.MimeTypeMap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.content.MediaType
 import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.TransferableContent
 import androidx.compose.foundation.content.consume
 import androidx.compose.foundation.content.contentReceiver
 import androidx.compose.foundation.content.hasMediaType
@@ -25,10 +30,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import blue.catbird.R
+import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -112,31 +119,138 @@ internal fun ComposerPostTextField(
     )
 }
 
+private const val IMAGE_MIME_PREFIX = "image/"
+private const val IMAGE_MIME_WILDCARD = "image/*"
+private val SUPPORTED_IMAGE_URI_SCHEMES =
+    setOf(
+        ContentResolver.SCHEME_CONTENT,
+        ContentResolver.SCHEME_FILE,
+        ContentResolver.SCHEME_ANDROID_RESOURCE,
+    )
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun rememberComposerReceiveContentListener(onPasteImages: (List<Uri>) -> Unit): ReceiveContentListener {
     val latestOnPasteImages by rememberUpdatedState(onPasteImages)
-    return remember {
+    val contentResolver = LocalContext.current.contentResolver
+    return remember(contentResolver) {
         ReceiveContentListener { transferableContent ->
-            if (!transferableContent.hasMediaType(MediaType.Image)) {
-                transferableContent
-            } else {
-                val imageUris = mutableListOf<Uri>()
-                val remaining =
-                    transferableContent.consume { item ->
-                        val uri = item.uri
-                        if (uri != null) {
-                            imageUris += uri
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                if (imageUris.isNotEmpty()) {
-                    latestOnPasteImages(imageUris)
-                }
-                remaining
-            }
+            handleComposerReceiveContent(
+                transferableContent = transferableContent,
+                contentResolver = contentResolver,
+                onPasteImages = { uris -> latestOnPasteImages(uris) },
+            )
         }
     }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+internal fun handleComposerReceiveContent(
+    transferableContent: TransferableContent,
+    contentResolver: ContentResolver,
+    onPasteImages: (List<Uri>) -> Unit,
+): TransferableContent? =
+    if (!transferableContent.hasMediaType(MediaType.Image)) {
+        transferableContent
+    } else {
+        val allowUnknownContentUriFallback =
+            isUnambiguousImageOnlyContentClip(
+                clipData = transferableContent.clipEntry.clipData,
+                clipDescription = transferableContent.clipMetadata.clipDescription,
+            )
+        val imageUris = mutableListOf<Uri>()
+        val remaining =
+            transferableContent.consume { item ->
+                val uri = item.uri
+                if (uri != null && isImageContentUri(uri, contentResolver, allowUnknownContentUriFallback)) {
+                    imageUris += uri
+                    true
+                } else {
+                    false
+                }
+            }
+        if (imageUris.isNotEmpty()) {
+            onPasteImages(imageUris)
+        }
+        remaining
+    }
+
+private fun isImageContentUri(
+    uri: Uri,
+    contentResolver: ContentResolver,
+    allowUnknownContentUriFallback: Boolean,
+): Boolean {
+    val scheme = uri.scheme?.lowercase(Locale.US)
+    return if (scheme == null || scheme !in SUPPORTED_IMAGE_URI_SCHEMES) {
+        false
+    } else {
+        val explicitMimeType =
+            resolveContentResolverMimeType(uri, scheme, contentResolver)
+                ?: resolveExtensionMimeType(uri)
+        when {
+            explicitMimeType != null -> explicitMimeType.startsWith(IMAGE_MIME_PREFIX, ignoreCase = true)
+            scheme == ContentResolver.SCHEME_CONTENT && allowUnknownContentUriFallback -> true
+            else -> false
+        }
+    }
+}
+
+private fun resolveContentResolverMimeType(
+    uri: Uri,
+    scheme: String,
+    contentResolver: ContentResolver,
+): String? =
+    if (scheme != ContentResolver.SCHEME_CONTENT && scheme != ContentResolver.SCHEME_ANDROID_RESOURCE) {
+        null
+    } else {
+        queryContentResolverType(uri, contentResolver) ?: queryImageStreamType(uri, contentResolver)
+    }
+
+private fun queryContentResolverType(
+    uri: Uri,
+    contentResolver: ContentResolver,
+): String? =
+    try {
+        contentResolver.getType(uri)
+    } catch (_: SecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+private fun queryImageStreamType(
+    uri: Uri,
+    contentResolver: ContentResolver,
+): String? =
+    try {
+        contentResolver
+            .getStreamTypes(uri, IMAGE_MIME_WILDCARD)
+            ?.firstOrNull { it.startsWith(IMAGE_MIME_PREFIX, ignoreCase = true) }
+    } catch (_: SecurityException) {
+        null
+    } catch (_: IllegalArgumentException) {
+        null
+    }
+
+private fun resolveExtensionMimeType(uri: Uri): String? {
+    val extension =
+        MimeTypeMap
+            .getFileExtensionFromUrl(uri.toString())
+            .ifBlank { uri.lastPathSegment?.substringAfterLast('.', missingDelimiterValue = "").orEmpty() }
+            .lowercase(Locale.US)
+    return extension.takeIf { it.isNotBlank() }?.let { MimeTypeMap.getSingleton().getMimeTypeFromExtension(it) }
+}
+
+private fun isUnambiguousImageOnlyContentClip(
+    clipData: ClipData,
+    clipDescription: ClipDescription,
+): Boolean {
+    val uriItemCount = (0 until clipData.itemCount).count { clipData.getItemAt(it).uri != null }
+    return uriItemCount == 1 &&
+        (0 until clipDescription.mimeTypeCount).all { index ->
+            val mimeType = clipDescription.getMimeType(index)
+            mimeType.startsWith(IMAGE_MIME_PREFIX, ignoreCase = true) ||
+                mimeType.equals(ClipDescription.MIMETYPE_TEXT_PLAIN, ignoreCase = true) ||
+                mimeType.equals(ClipDescription.MIMETYPE_TEXT_HTML, ignoreCase = true)
+        }
 }

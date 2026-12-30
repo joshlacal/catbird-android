@@ -95,6 +95,7 @@ import androidx.compose.ui.layout.MeasurePolicy
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -188,6 +189,7 @@ fun PostComposerScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val resources = LocalResources.current
     val view = LocalView.current
     val feedback = rememberCatbirdFeedback()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -256,6 +258,9 @@ fun PostComposerScreen(
             when (event) {
                 is ComposerEvent.ShowToast -> {
                     snackbarHostState.showSnackbar(event.message)
+                }
+                is ComposerEvent.ShowToastRes -> {
+                    snackbarHostState.showSnackbar(resources.getString(event.messageRes))
                 }
                 is ComposerEvent.PostSuccess -> {
                     feedback.play(FeedbackMoment.POST_PUBLISHED, view = view)

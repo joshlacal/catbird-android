@@ -6,6 +6,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.content.ReceiveContentListener
+import androidx.compose.foundation.content.contentReceiver
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
@@ -428,37 +432,59 @@ class ComposerMediaAndErgonomicsTest {
         )
     }
 
+    @OptIn(ExperimentalFoundationApi::class)
+    private fun setPasteablePostCard(
+        draftProvider: () -> ComposerPostDraft,
+        onTextChange: (String) -> Unit,
+        onPasteImages: (List<Uri>) -> Unit,
+        onRemainingClip: (ClipData) -> Unit = {},
+    ) {
+        composeTestRule.setContent {
+            CatbirdTheme(darkTheme = true, darkThemeMode = DarkThemeMode.TrueBlack, dynamicColor = false) {
+                Surface(Modifier.width(390.dp)) {
+                    Box(
+                        Modifier.contentReceiver(
+                            ReceiveContentListener { remaining ->
+                                onRemainingClip(remaining.clipEntry.clipData)
+                                remaining
+                            },
+                        ),
+                    ) {
+                        ComposerPostCard(
+                            post = draftProvider(),
+                            isActive = true,
+                            isThread = false,
+                            onFocus = {},
+                            onTextChange = { text, _, _ -> onTextChange(text) },
+                            onPasteImages = onPasteImages,
+                            onRemoveSticker = {},
+                            onRemovePost = {},
+                            onRemoveImage = {},
+                            onEditAlt = { _, _ -> },
+                            onEditVideoAlt = {},
+                            onEditVideoCaptions = {},
+                            onEditGifAlt = {},
+                            onCropImage = {},
+                            onRemoveVideo = {},
+                            onRemoveGif = {},
+                            onRemoveLink = {},
+                            onRemoveQuote = {},
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun composerPostCard_contentReceiverForwardsImageUrisAndLeavesPlainTextUnconsumed() {
         var draft by mutableStateOf(ComposerPostDraft(id = "p1", text = ""))
         val pastedBatches = mutableListOf<List<Uri>>()
-
-        composeTestRule.setContent {
-            CatbirdTheme(darkTheme = true, darkThemeMode = DarkThemeMode.TrueBlack, dynamicColor = false) {
-                Surface(Modifier.width(390.dp)) {
-                    ComposerPostCard(
-                        post = draft,
-                        isActive = true,
-                        isThread = false,
-                        onFocus = {},
-                        onTextChange = { text, _, _ -> draft = draft.copy(text = text) },
-                        onPasteImages = { uris -> pastedBatches += uris },
-                        onRemoveSticker = {},
-                        onRemovePost = {},
-                        onRemoveImage = {},
-                        onEditAlt = { _, _ -> },
-                        onEditVideoAlt = {},
-                        onEditVideoCaptions = {},
-                        onEditGifAlt = {},
-                        onCropImage = {},
-                        onRemoveVideo = {},
-                        onRemoveGif = {},
-                        onRemoveLink = {},
-                        onRemoveQuote = {},
-                    )
-                }
-            }
-        }
+        setPasteablePostCard(
+            draftProvider = { draft },
+            onTextChange = { text -> draft = draft.copy(text = text) },
+            onPasteImages = { uris -> pastedBatches += uris },
+        )
 
         val clipboard =
             ApplicationProvider
@@ -488,5 +514,58 @@ class ComposerMediaAndErgonomicsTest {
 
         assertEquals(1, pastedBatches.size)
         assertEquals("Sunset caption more text", draft.text)
+    }
+
+    @Test
+    fun composerPostCard_contentReceiverPreservesNonImageUriAlongsideCaptionInMixedClip() {
+        var draft by mutableStateOf(ComposerPostDraft(id = "p1", text = ""))
+        val pastedBatches = mutableListOf<List<Uri>>()
+        var remainingClip: ClipData? = null
+        setPasteablePostCard(
+            draftProvider = { draft },
+            onTextChange = { text -> draft = draft.copy(text = text) },
+            onPasteImages = { uris -> pastedBatches += uris },
+            onRemainingClip = { clip -> remainingClip = clip },
+        )
+
+        val clipboard =
+            ApplicationProvider
+                .getApplicationContext<Context>()
+                .getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val input = composeTestRule.onNodeWithTag("composer_input")
+        input.performClick()
+
+        val imageUri = Uri.parse("file:///storage/emulated/0/Pictures/sunset.png")
+        val linkUri = Uri.parse("https://bsky.app/profile/alice.bsky.social/post/3k2")
+        val pdfUri = Uri.parse("file:///storage/emulated/0/Documents/notes.pdf")
+        val mixedClip =
+            ClipData(
+                ClipDescription(
+                    "mixed-uris",
+                    arrayOf(
+                        "image/png",
+                        ClipDescription.MIMETYPE_TEXT_URILIST,
+                        "application/pdf",
+                        ClipDescription.MIMETYPE_TEXT_PLAIN,
+                    ),
+                ),
+                ClipData.Item(imageUri),
+            ).apply {
+                addItem(ClipData.Item(linkUri))
+                addItem(ClipData.Item(pdfUri))
+                addItem(ClipData.Item("Sunset caption"))
+            }
+        clipboard.setPrimaryClip(mixedClip)
+        input.performSemanticsAction(SemanticsActions.PasteText)
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf(listOf(imageUri)), pastedBatches)
+        val preservedItems =
+            requireNotNull(remainingClip).let { clip ->
+                (0 until clip.itemCount).map { clip.getItemAt(it) }
+            }
+        assertEquals(listOf(linkUri, pdfUri), preservedItems.mapNotNull { it.uri })
+        assertEquals(listOf("Sunset caption"), preservedItems.mapNotNull { it.text?.toString() })
+        assertEquals("Sunset caption", draft.text)
     }
 }

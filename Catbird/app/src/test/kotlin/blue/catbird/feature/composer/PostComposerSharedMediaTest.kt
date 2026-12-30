@@ -5,6 +5,8 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
+import androidx.test.core.app.ApplicationProvider
+import blue.catbird.R
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.outbox.OutboxManager
 import blue.catbird.data.repository.DraftRepository
@@ -373,19 +375,20 @@ class PostComposerSharedMediaTest {
                 )
 
             val blockedCases =
-                listOf<Pair<String, (PostComposerViewModel, String) -> Unit>>(
-                    "video" to { vm, postId ->
+                listOf<Triple<Int, String, (PostComposerViewModel, String) -> Unit>>(
+                    Triple(R.string.composer_paste_images_blocked_video, "video") { vm, postId ->
                         vm.dispatch(ComposerAction.SetVideo(postId, ComposerVideoState.Idle("content://video/1")))
                     },
-                    "GIF" to { vm, postId ->
+                    Triple(R.string.composer_paste_images_blocked_gif, "GIF") { vm, postId ->
                         vm.dispatch(ComposerAction.SetGif(postId, ComposerGif("https://example.test/gif")))
                     },
-                    "sticker" to { vm, postId ->
+                    Triple(R.string.composer_paste_images_blocked_sticker, "sticker") { vm, postId ->
                         vm.dispatch(ComposerAction.SetSticker(postId, sticker))
                     },
                 )
 
-            for ((expectedLabel, attachBlocker) in blockedCases) {
+            val appContext = ApplicationProvider.getApplicationContext<Context>()
+            for ((expectedRes, expectedLabel, attachBlocker) in blockedCases) {
                 val vm = createViewModel(SavedStateHandle())
                 val postId = vm.uiState.value.activePost.id
                 attachBlocker(vm, postId)
@@ -401,8 +404,12 @@ class PostComposerSharedMediaTest {
                             .isEmpty(),
                     )
                     assertTrue(
-                        "Expected ShowToast mentioning $expectedLabel, got $events",
-                        events.any { it is ComposerEvent.ShowToast && it.message.contains(expectedLabel) },
+                        "Expected ShowToastRes($expectedRes) for $expectedLabel, got $events",
+                        events.contains(ComposerEvent.ShowToastRes(expectedRes)),
+                    )
+                    assertTrue(
+                        "Expected localized resource to mention $expectedLabel",
+                        appContext.getString(expectedRes).contains(expectedLabel),
                     )
                 } finally {
                     collector.cancel()
