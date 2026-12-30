@@ -219,6 +219,7 @@ fun PostComposerScreen(
 
     val addPhotoSticker = rememberPhotoSticker(viewModel)
     val cropImage = rememberCropImage(viewModel::onImageCropped, viewModel::reportCropFailure)
+    val openCamera = rememberCameraCapture(viewModel)
 
     val photoPickerLauncher =
         rememberLauncherForActivityResult(
@@ -705,6 +706,7 @@ fun PostComposerScreen(
                     viewModel.beginPhotoPicker()
                     photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
+                onOpenCamera = openCamera,
                 onOpenVideo = {
                     videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                 },

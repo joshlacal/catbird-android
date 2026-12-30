@@ -8,6 +8,7 @@ import androidx.core.net.toUri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.R
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.bluemoji.BluemojiItem
 import blue.catbird.data.bluemoji.BluemojiPlacement
@@ -308,6 +309,9 @@ class PostComposerViewModel
             internal const val AUTOSAVE_DEBOUNCE_MS = 3_000L
             internal const val GIF_SEARCH_DEBOUNCE_MS = 300L
             private const val CAPTION_STAGING_DIR = "composer-captions"
+            internal const val KEY_CAMERA_CAPTURE_OWNER = "cameraCaptureOwner"
+            internal const val KEY_CAMERA_CAPTURE_URI = "cameraCaptureUri"
+            internal const val KEY_CAMERA_CAPTURE_PATH = "cameraCapturePath"
 
             /**
              * Pre-upload check against the shared limits in [DraftPost]; null when the video fits.
@@ -1976,6 +1980,62 @@ class PostComposerViewModel
             if (uris.isNotEmpty()) addImages(uris, context.contentResolver, owner)
         }
 
+        internal fun beginCameraCapture(
+            uri: Uri,
+            filePath: String,
+        ) {
+            val thread = _uiState.value.threadState
+            persistState(thread)
+            savedStateHandle[KEY_CAMERA_CAPTURE_OWNER] = thread.activePost.id
+            savedStateHandle[KEY_CAMERA_CAPTURE_URI] = uri.toString()
+            savedStateHandle[KEY_CAMERA_CAPTURE_PATH] = filePath
+            _uiState.update { it.copy(openGalleryOnStart = false, publishQueued = false) }
+        }
+
+        internal fun cancelCameraCapture() {
+            savedStateHandle.remove<String>(KEY_CAMERA_CAPTURE_OWNER)
+            savedStateHandle.remove<String>(KEY_CAMERA_CAPTURE_URI)
+            val path = savedStateHandle.remove<String>(KEY_CAMERA_CAPTURE_PATH)
+            deleteCameraCaptureFile(path)
+        }
+
+        internal fun finishCameraCapture(success: Boolean) {
+            val owner = savedStateHandle.remove<String>(KEY_CAMERA_CAPTURE_OWNER)
+            val uriString = savedStateHandle.remove<String>(KEY_CAMERA_CAPTURE_URI)
+            val path = savedStateHandle.remove<String>(KEY_CAMERA_CAPTURE_PATH)
+            if (!success) {
+                deleteCameraCaptureFile(path)
+                return
+            }
+            val file = path?.let(::File)
+            val hasCapturedFile = file != null && file.exists() && file.length() > 0L
+            if (owner == null || uriString.isNullOrBlank() || !hasCapturedFile) {
+                deleteCameraCaptureFile(path)
+                emitCameraToast(R.string.composer_camera_capture_failed)
+                return
+            }
+            addImages(
+                uris = listOf(uriString.toUri()),
+                contentResolver = context.contentResolver,
+                activeId = owner,
+                cleanupStagingPath = path,
+            )
+        }
+
+        internal fun onCameraPermissionDenied() {
+            emitCameraToast(R.string.composer_camera_permission_denied)
+        }
+
+        internal fun onCameraUnavailable() {
+            emitCameraToast(R.string.composer_camera_unavailable)
+        }
+
+        private fun emitCameraToast(messageResId: Int) {
+            viewModelScope.launch {
+                _events.emit(ComposerEvent.ShowToast(context.getString(messageResId)))
+            }
+        }
+
         private fun photoSelectionTarget(
             postId: String,
             uris: List<Uri>,
@@ -1991,12 +2051,18 @@ class PostComposerViewModel
             uris: List<Uri>,
             contentResolver: ContentResolver,
             activeId: String = _uiState.value.activePost.id,
+            cleanupStagingPath: String? = null,
         ) {
-            val currentImages = photoSelectionTarget(activeId, uris)?.images ?: return
+            val currentImages = photoSelectionTarget(activeId, uris)?.images
+            if (currentImages == null) {
+                deleteCameraCaptureFile(cleanupStagingPath)
+                return
+            }
 
             val capResult = applyGalleryCap(currentImages.size, uris.size)
             when (capResult) {
                 is AddImagesResult.Full -> {
+                    deleteCameraCaptureFile(cleanupStagingPath)
                     viewModelScope.launch {
                         _events.emit(ComposerEvent.ShowToast("You can only add up to 10 images per post"))
                     }
@@ -2018,7 +2084,7 @@ class PostComposerViewModel
             _uiState.update { it.copy(publishQueued = false) }
             dispatch(ComposerAction.AddImages(activeId, slots))
             viewModelScope.launch {
-                for (slot in slots) importPhoto(activeId, slot, contentResolver)
+                for (slot in slots) importPhoto(activeId, slot, contentResolver, cleanupStagingPath)
             }
         }
 
@@ -2039,11 +2105,15 @@ class PostComposerViewModel
             postId: String,
             slot: ComposerImageRef,
             resolver: ContentResolver,
+            cleanupStagingPath: String? = null,
         ) {
             fun ownsSlot() =
                 _uiState.value.threadState.posts
                     .any { post -> post.id == postId && post.images.any { it === slot } }
-            if (!ownsSlot()) return
+            if (!ownsSlot()) {
+                deleteCameraCaptureFile(cleanupStagingPath)
+                return
+            }
             var staged: File? = null
             try {
                 val (file, width, height) =
@@ -2062,6 +2132,7 @@ class PostComposerViewModel
             } finally {
                 // A removed slot must never attach to the next editor or leak its unclaimed output.
                 staged?.delete()
+                deleteCameraCaptureFile(cleanupStagingPath)
             }
         }
 

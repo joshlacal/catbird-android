@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.Gif
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.filled.Warning
@@ -87,6 +88,7 @@ fun ComposerFooter(
     canPost: Boolean = false,
     isPosting: Boolean = false,
     postButtonText: String = "Post",
+    onOpenCamera: (() -> Unit)? = null,
     onOpenBluemoji: (() -> Unit)? = null,
 ) {
     val isCompact = isLandscape
@@ -116,15 +118,16 @@ fun ComposerFooter(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 val hasMedia = activePost.hasMedia || activePost.cardOnlyLink
+                val canAddPhotos =
+                    !isPosting &&
+                        !activePost.cardOnlyLink &&
+                        activePost.bluemojiSticker == null &&
+                        activePost.video == null &&
+                        activePost.gif == null &&
+                        activePost.images.size < MAX_GALLERY_IMAGES
                 IconButton(
                     onClick = onOpenPhotos,
-                    enabled =
-                        !isPosting &&
-                            !activePost.cardOnlyLink &&
-                            activePost.bluemojiSticker == null &&
-                            activePost.video == null &&
-                            activePost.gif == null &&
-                            activePost.images.size < MAX_GALLERY_IMAGES,
+                    enabled = canAddPhotos,
                     modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
@@ -133,6 +136,10 @@ fun ComposerFooter(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
+                }
+
+                onOpenCamera?.let { openCamera ->
+                    CameraButton(onClick = openCamera, enabled = canAddPhotos, compact = true)
                 }
 
                 IconButton(
@@ -294,22 +301,27 @@ fun ComposerFooter(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val hasMedia = activePost.hasMedia || activePost.cardOnlyLink
+                        val canAddPhotos =
+                            !isPosting &&
+                                !activePost.cardOnlyLink &&
+                                activePost.bluemojiSticker == null &&
+                                activePost.video == null &&
+                                activePost.gif == null &&
+                                activePost.images.size < MAX_GALLERY_IMAGES
                         IconButton(
                             onClick = onOpenPhotos,
                             modifier = Modifier.size(48.dp),
-                            enabled =
-                                !isPosting &&
-                                    !activePost.cardOnlyLink &&
-                                    activePost.bluemojiSticker == null &&
-                                    activePost.video == null &&
-                                    activePost.gif == null &&
-                                    activePost.images.size < MAX_GALLERY_IMAGES,
+                            enabled = canAddPhotos,
                         ) {
                             Icon(
                                 Icons.Default.Image,
                                 contentDescription = "Add image",
                                 tint = MaterialTheme.colorScheme.primary,
                             )
+                        }
+
+                        onOpenCamera?.let { openCamera ->
+                            CameraButton(onClick = openCamera, enabled = canAddPhotos, compact = false)
                         }
 
                         IconButton(
@@ -433,6 +445,22 @@ private fun CharacterProgressBadge(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun CameraButton(
+    onClick: () -> Unit,
+    enabled: Boolean,
+    compact: Boolean,
+) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) {
+        Icon(
+            Icons.Default.PhotoCamera,
+            contentDescription = stringResource(R.string.composer_take_photo),
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = if (compact) Modifier.size(20.dp) else Modifier,
+        )
     }
 }
 
