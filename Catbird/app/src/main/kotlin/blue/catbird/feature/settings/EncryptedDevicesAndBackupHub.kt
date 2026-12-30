@@ -472,7 +472,6 @@ fun EncryptedDevicesAndBackupHub(
 
     if (showQrScanner) {
         QrCodeScannerDialog(
-            encryptedHandoffReady = mlsEnabled && spacesStatus.eligible,
             onScanned = { raw ->
                 showQrScanner = false
                 labyrinthViewModel.handleScannedQrOnTrustedDevice(raw)

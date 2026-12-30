@@ -38,8 +38,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EnhancedEncryption
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.Button
@@ -108,16 +106,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 fun QrCodeScannerDialog(
     title: String = "Scan New Device QR Code",
     subtitle: String = "Point your camera at the QR code shown on your new device, or paste the pairing link.",
-    encryptedHandoffReady: Boolean = false,
     onScanned: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val containerHeightPx = LocalWindowInfo.current.containerSize.height
     val windowHeight =
         with(LocalDensity.current) {
-            LocalWindowInfo.current.containerSize.height
-                .toDp()
+            if (containerHeightPx > 0) containerHeightPx.toDp() else 640.dp
         }
     val cameraPreviewHeight = (windowHeight * 0.25f).coerceIn(160.dp, 240.dp)
     var hasCameraPermission by remember {
@@ -208,8 +205,6 @@ fun QrCodeScannerDialog(
                             onRequestPermission = { permissionLauncher.launch(Manifest.permission.CAMERA) },
                         )
                     }
-
-                    QrScannerHandoffIndicator(encryptedHandoffReady = encryptedHandoffReady)
 
                     cameraError?.let { err ->
                         Text(
@@ -335,53 +330,6 @@ private fun QrScannerPermissionCard(onRequestPermission: () -> Unit) {
 }
 
 @Composable
-private fun QrScannerHandoffIndicator(encryptedHandoffReady: Boolean) {
-    val containerColor =
-        if (encryptedHandoffReady) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerLow
-        }
-    val contentColor =
-        if (encryptedHandoffReady) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .testTag("qr_scanner_handoff_indicator"),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(
-                imageVector = if (encryptedHandoffReady) Icons.Filled.EnhancedEncryption else Icons.Default.Info,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text =
-                    if (encryptedHandoffReady) {
-                        stringResource(R.string.settings_detail_encrypted_handoff_ready)
-                    } else {
-                        stringResource(R.string.settings_detail_standard_signin_handoff_off)
-                    },
-                style = MaterialTheme.typography.bodySmall,
-                color = contentColor,
-            )
-        }
-    }
-}
-
-@Composable
 private fun QrScannerDialogFooter(
     continueEnabled: Boolean,
     onDismiss: () -> Unit,
@@ -398,7 +346,10 @@ private fun QrScannerDialogFooter(
         TextButton(
             onClick = onDismiss,
             shape = CircleShape,
-            modifier = Modifier.heightIn(min = 48.dp),
+            modifier =
+                Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("qr_scanner_cancel_button"),
         ) {
             Text(stringResource(R.string.common_cancel))
         }

@@ -206,8 +206,6 @@
     <string name="settings_detail_or_paste_pairing_link">O pega el enlace de vinculación</string>
     <string name="settings_detail_pairing_link_placeholder">catbird://pair?id=…</string>
     <string name="settings_detail_close_scanner">Cerrar escáner</string>
-    <string name="settings_detail_encrypted_handoff_ready">Transferencia de chat cifrado lista. Tu nuevo dispositivo recibirá acceso al chat cifrado tras aprobarlo.</string>
-    <string name="settings_detail_standard_signin_handoff_off">Solo inicio de sesión estándar en el navegador. La transferencia de chat cifrado está desactivada en este dispositivo.</string>
     <string name="settings_detail_you_will_be_signed_out_of">Se cerrará sesión en todas tus cuentas de este dispositivo.</string>
     <string name="settings_detail_sign_out_all">Cerrar todas las sesiones</string>
     <string name="settings_detail_encrypted_chat_2">Chat cifrado</string>

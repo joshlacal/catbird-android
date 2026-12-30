@@ -146,16 +146,6 @@ object PairingPayloadCodec {
     }
 }
 
-private fun formatQrApprovalStatusBanner(
-    deviceLabel: String,
-    includedPartridgeHandoff: Boolean,
-): String =
-    if (includedPartridgeHandoff) {
-        "Approved $deviceLabel. Encrypted chat handoff sent."
-    } else {
-        "Approved $deviceLabel. Continue browser sign-in on your new device (encrypted chat handoff not included)."
-    }
-
 @HiltViewModel
 class LabyrinthViewModel private constructor(
     private val sdkManager: MlsSdkManager,
@@ -423,13 +413,17 @@ class LabyrinthViewModel private constructor(
                     session = session,
                     enteredCheckCode = enteredCheckCode,
                     biometricVerified = biometricVerified,
-                    appHandoffProvider = { did -> sdkManager.buildQrPartridgeAppHandoff(did, session.requestedJkt) },
                 ).onSuccess { outcome ->
                     _feedback.update {
                         it.copy(
                             isConfirmingQrApproval = false,
                             pendingQrApproval = null,
-                            statusBanner = formatQrApprovalStatusBanner(session.deviceLabel, outcome.includedPartridgeHandoff),
+                            statusBanner =
+                                if (outcome.includedPartridgeHandoff) {
+                                    "Approved ${session.deviceLabel}. Encrypted chat handoff sent."
+                                } else {
+                                    "Approved ${session.deviceLabel}. Finish signing in on your new device."
+                                },
                             errorMessage = null,
                         )
                     }

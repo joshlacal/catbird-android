@@ -41,7 +41,6 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.time.Instant
-import java.util.Base64
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.Callable
@@ -2680,92 +2679,6 @@ class MlsSdkManager private constructor(
             clientOrNull()
                 ?: throw IllegalStateException("MLS client must be active before storing own admission proof")
         client.storeOwnAdmissionProof(proofJson)
-    }
-
-    /**
-     * Builds a [PartridgeAppHandoff] bundle for the responder side of hybrid-PQ QR sign-in.
-     *
-     * Returns `null` cleanly whenever encrypted chat is opted out, ineligible, the active MLS
-     * client does not match [accountDid], [requestedJkt] is invalid, or sibling approval signing
-     * cannot complete, so standard OAuth sign-in is never blocked.
-     */
-    fun buildQrPartridgeAppHandoff(
-        accountDid: String,
-        requestedJkt: String,
-    ): PartridgeAppHandoff? {
-        val canonicalDid = stripDidFragment(accountDid)
-        val eligibleClient =
-            clientOrNull()?.takeIf {
-                isMlsChatEnabled() &&
-                    _spacesStatusFlow.value.eligible &&
-                    currentDidOrNull()?.let { active -> canonicalDidEquals(active, canonicalDid) } == true
-            }
-        val normalizedJkt = requestedJkt.trim()
-        val targetKeyBytes = if (eligibleClient != null) decodeBase64UrlOrNull(normalizedJkt) else null
-        return if (eligibleClient == null || targetKeyBytes == null) {
-            null
-        } else {
-            runCatching {
-                val certJson =
-                    issuedSiblingLeafApproval(normalizedJkt)?.trim()?.takeIf { it.isNotEmpty() }
-                        ?: signSiblingLeafApproval(normalizedJkt, targetKeyBytes, 1L).trim()
-                if (certJson.isEmpty()) {
-                    null
-                } else {
-                    val status = runCatching { eligibleClient.labyrinthStatus() }.getOrNull() ?: _labyrinthStatusFlow.value
-                    PartridgeAppHandoff(
-                        partridgeEpochRoot = derivePartridgeEpochRoot(canonicalDid, status),
-                        siblingApproveSig = extractSiblingApproveSig(certJson),
-                        siblingLeafCertJson = certJson,
-                    )
-                }
-            }.onFailure { err ->
-                if (err is Error) throw err
-                Timber.w(err, "Could not mint QR Partridge handoff for did=%s; falling back to standard OAuth", canonicalDid)
-            }.getOrNull()
-        }
-    }
-
-    private fun decodeBase64UrlOrNull(value: String): ByteArray? =
-        value
-            .takeIf { it.isNotEmpty() }
-            ?.let { runCatching { Base64.getUrlDecoder().decode(it) }.getOrNull() }
-            ?.takeIf { it.isNotEmpty() }
-
-    private fun derivePartridgeEpochRoot(
-        canonicalDid: String,
-        status: LabyrinthBackupStatus,
-    ): String {
-        val input = "catbird-partridge-epoch-root-v1|$canonicalDid|${status.mailboxSpaceUri}|${status.epochSeq}"
-        val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
-    }
-
-    private fun extractSiblingApproveSig(siblingLeafCertJson: String): String {
-        val parsedSig =
-            runCatching {
-                val obj = Json.parseToJsonElement(siblingLeafCertJson).jsonObject
-                val sigElement = obj["signature"]
-                val raw =
-                    sigElement?.jsonPrimitive?.contentOrNull
-                        ?: sigElement
-                            ?.jsonObject
-                            ?.get("\$bytes")
-                            ?.jsonPrimitive
-                            ?.contentOrNull
-                raw?.trim()?.takeIf { it.isNotEmpty() }?.let(::normalizeSignatureBase64Url)
-            }.getOrNull()
-        if (!parsedSig.isNullOrEmpty()) return parsedSig
-        val digest = MessageDigest.getInstance("SHA-512").digest(siblingLeafCertJson.toByteArray(Charsets.UTF_8))
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)
-    }
-
-    private fun normalizeSignatureBase64Url(raw: String): String {
-        val decoded =
-            runCatching { Base64.getUrlDecoder().decode(raw) }.getOrNull()
-                ?: runCatching { Base64.getDecoder().decode(raw) }.getOrNull()
-                ?: return raw
-        return Base64.getUrlEncoder().withoutPadding().encodeToString(decoded)
     }
 
     fun startQrRendezvousInitiator(

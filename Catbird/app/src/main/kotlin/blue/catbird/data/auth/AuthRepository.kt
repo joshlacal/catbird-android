@@ -216,8 +216,6 @@ class AuthRepository(
     /** Wall clock for the Circle AppView callback window; replaced in tests. */
     internal var circleAppViewAuthClock: () -> Long = System::currentTimeMillis
 
-    private val pendingQrHandoffLock = Any()
-
     /**
      * Deferred Partridge E2EE handoff received over hybrid-PQ QR rendezvous before
      * standard OAuth login completes. Applied automatically as soon as MLS initializes
@@ -705,18 +703,13 @@ class AuthRepository(
         }.onFailure { Timber.w("Could not restore the session record after a failed switch: ${it.message}") }
     }
 
-    internal var mlsSdkManagerOverrideForTesting: MlsSdkManager? = null
-
-    private val defaultMlsSdkManager by lazy {
+    private val mlsSdkManager by lazy {
         EntryPointAccessors
             .fromApplication(
                 context.applicationContext,
                 MlsSdkManagerEntryPoint::class.java,
             ).mlsSdkManager()
     }
-
-    private val mlsSdkManager: MlsSdkManager
-        get() = mlsSdkManagerOverrideForTesting ?: defaultMlsSdkManager
 
     private fun resetGatewayClient() {
         atProtoClient.setAuthMode(AuthMode.Gateway)
@@ -816,34 +809,20 @@ class AuthRepository(
         }
     }
 
-    internal suspend fun applyPendingQrAppHandoffIfMatched(userDid: String): Boolean {
-        val canonicalDid = MlsSdkManager.stripDidFragment(userDid)
-        val pending =
-            synchronized(pendingQrHandoffLock) { pendingQrAppHandoff }
-                ?.takeIf { sameAccount(it.first, canonicalDid) }
-                ?: return false
+    private suspend fun applyPendingQrAppHandoffIfMatched(userDid: String) {
+        val pending = pendingQrAppHandoff ?: return
+        if (!sameAccount(pending.first, userDid)) return
         val certJson = pending.second.siblingLeafCertJson.trim()
-        return if (certJson.isEmpty()) {
-            synchronized(pendingQrHandoffLock) {
-                if (pendingQrAppHandoff === pending) pendingQrAppHandoff = null
-            }
-            Timber.w("Cleared empty deferred QR sibling admission proof for did=%s", canonicalDid)
-            false
-        } else {
+        if (certJson.isNotEmpty()) {
             runCatching { mlsSdkManager.storeOwnAdmissionProof(certJson) }
                 .onSuccess {
-                    synchronized(pendingQrHandoffLock) {
-                        if (pendingQrAppHandoff === pending) pendingQrAppHandoff = null
-                    }
-                    Timber.i("Applied deferred QR sibling admission proof for did=%s", canonicalDid)
+                    pendingQrAppHandoff = null
+                    Timber.i("Applied deferred QR sibling admission proof for $userDid")
                 }.onFailure { err ->
-                    if (err is CancellationException || err is Error) throw err
-                    Timber.w(
-                        err,
-                        "Deferred QR sibling admission proof failed for did=%s; continuing with standard session",
-                        canonicalDid,
-                    )
-                }.isSuccess
+                    Timber.w("Deferred QR sibling admission proof skipped: ${err.message}")
+                }
+        } else {
+            pendingQrAppHandoff = null
         }
     }
 
@@ -2050,18 +2029,14 @@ class AuthRepository(
                 val targetDid = MlsSdkManager.stripDidFragment(bundle.did)
                 require(targetDid.startsWith("did:")) { "Invalid account DID in QR handoff bundle" }
 
-                synchronized(pendingQrHandoffLock) {
-                    val handoff = bundle.appHandoff
-                    if (handoff != null) {
-                        pendingQrAppHandoff = targetDid to handoff
-                    } else if (sameAccount(pendingQrAppHandoff?.first, targetDid)) {
-                        pendingQrAppHandoff = null
-                    }
+                bundle.appHandoff?.let { handoff ->
+                    pendingQrAppHandoff = targetDid to handoff
                 }
 
                 val activeDid = currentAuthenticatedDidOrNull()
                 if (activeDid != null && sameAccount(activeDid, targetDid)) {
-                    val appliedHandoff = applyPendingQrAppHandoffIfMatched(targetDid)
+                    applyPendingQrAppHandoffIfMatched(targetDid)
+                    val appliedHandoff = bundle.appHandoff != null && pendingQrAppHandoff == null
                     QrPartridgeHandoffOutcome.AppliedToActiveSession(
                         did = targetDid,
                         appliedPartridgeHandoff = appliedHandoff,

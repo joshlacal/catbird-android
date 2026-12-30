@@ -73,8 +73,7 @@
     <string name="misc_enter_this_2_digit_check_code">Enter this 2-digit check code on your trusted device and confirm with biometrics or screen lock:</string>
     <string name="misc_waiting_for_approval">Waiting for approval…</string>
     <string name="misc_completing_sign_in_and_linking_encrypted">Completing sign-in and linking encrypted chat…</string>
-    <string name="misc_continuing_sign_in_with_encrypted_handoff_ready">Continuing to sign in with encrypted chat linking ready…</string>
-    <string name="misc_continuing_browser_sign_in_without_handoff">Continuing to browser sign-in without an encrypted chat handoff bundle…</string>
+    <string name="misc_continuing_browser_sign_in">Continuing to browser sign-in…</string>
     <string name="misc_try_again">Try Again</string>
     <string name="misc_go_back">Go back</string>
     <string name="misc_failed_to_load_posts">Failed to load posts</string>

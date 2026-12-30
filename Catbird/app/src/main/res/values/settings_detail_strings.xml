@@ -209,8 +209,6 @@
     <string name="settings_detail_or_paste_pairing_link">Or paste pairing link</string>
     <string name="settings_detail_pairing_link_placeholder">catbird://pair?id=…</string>
     <string name="settings_detail_close_scanner">Close scanner</string>
-    <string name="settings_detail_encrypted_handoff_ready">Encrypted chat handoff ready. Your new device will receive encrypted chat access after approval.</string>
-    <string name="settings_detail_standard_signin_handoff_off">Standard browser sign-in only. Encrypted chat handoff is off on this device.</string>
     <string name="settings_detail_you_will_be_signed_out_of">You will be signed out of all your accounts on this device.</string>
     <string name="settings_detail_sign_out_all">Sign out all</string>
     <string name="settings_detail_encrypted_chat_2">Encrypted Chat</string>

@@ -684,7 +684,7 @@ private fun QrLoginStateBody(
                         if (animatedState.appliedPartridgeHandoff) {
                             stringResource(R.string.misc_completing_sign_in_and_linking_encrypted)
                         } else {
-                            stringResource(R.string.misc_continuing_browser_sign_in_without_handoff)
+                            stringResource(R.string.misc_continuing_browser_sign_in)
                         },
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
@@ -695,12 +695,7 @@ private fun QrLoginStateBody(
                     modifier = Modifier.testTag("login_qr_progress"),
                 )
                 Text(
-                    text =
-                        if (animatedState.hasPendingPartridgeHandoff) {
-                            stringResource(R.string.misc_continuing_sign_in_with_encrypted_handoff_ready)
-                        } else {
-                            stringResource(R.string.misc_continuing_browser_sign_in_without_handoff)
-                        },
+                    text = stringResource(R.string.misc_continuing_browser_sign_in),
                     style = MaterialTheme.typography.bodyMedium,
                     textAlign = TextAlign.Center,
                 )

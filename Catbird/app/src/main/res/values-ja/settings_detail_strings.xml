@@ -206,8 +206,6 @@
     <string name="settings_detail_or_paste_pairing_link">またはペアリングリンクを貼り付け</string>
     <string name="settings_detail_pairing_link_placeholder">catbird://pair?id=…</string>
     <string name="settings_detail_close_scanner">スキャナーを閉じる</string>
-    <string name="settings_detail_encrypted_handoff_ready">暗号化チャットの引き継ぎ準備完了。承認後、新しいデバイスに暗号化チャットへのアクセスが付与されます。</string>
-    <string name="settings_detail_standard_signin_handoff_off">標準のブラウザサインインのみ。このデバイスでは暗号化チャットの引き継ぎがオフです。</string>
     <string name="settings_detail_you_will_be_signed_out_of">このデバイス上のすべてのアカウントからサインアウトします。</string>
     <string name="settings_detail_sign_out_all">すべてサインアウト</string>
     <string name="settings_detail_encrypted_chat_2">暗号化チャット</string>
