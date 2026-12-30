@@ -292,6 +292,11 @@ class ConversationDetailViewModel
                     lastLoadedCount = bounded.size
                     val observedIds = entities.mapTo(HashSet(entities.size)) { it.messageID }
                     lastObservedMessageIds = observedIds
+                    val activeCacheIds =
+                        bounded.mapNotNullTo(HashSet(bounded.size)) { entity ->
+                            if (entity.plaintextExpired || entity.statusLine != null) null else entity.messageID
+                        }
+                    payloadParseCache.retainOnly(activeCacheIds)
                     val baseItems =
                         bounded
                             .map { it.toChatItem(userDid, senderNames, payloadParseCache) }
@@ -1067,7 +1072,7 @@ class ConversationDetailViewModel
 
         override fun onCleared() {
             super.onCleared()
-            payloadParseCache.clear()
+            payloadParseCache.close()
             voicePlayer.release()
             typingIndicatorManager?.clearConversation(conversationId)
         }
@@ -1355,10 +1360,12 @@ internal fun MessageEntity.toChatItem(
     val knownSenderName = senderNames[bareSender] ?: senderNames[senderDID]
     val attributedStatus = statusLine?.let { attributedStatusLine(it, isOwnMessage, knownSenderName, bareSender) }
     val parsedPayload =
-        if (attributedStatus == null) {
-            payloadParseCache?.getOrParse(messageID, rawText) ?: parseMlsPayload(rawText)
-        } else {
-            null
+        when {
+            attributedStatus != null || plaintextExpired -> {
+                payloadParseCache?.remove(messageID)
+                null
+            }
+            else -> payloadParseCache?.getOrParse(messageID, rawText) ?: parseMlsPayload(rawText)
         }
     val finalText = attributedStatus ?: rawText
     val status = resolveDeliveryStatus(isOwnMessage)

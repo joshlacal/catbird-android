@@ -5,9 +5,9 @@ import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.mls.ParsedMlsPayload
 import blue.catbird.mls.parseMlsPayload
 
-internal data class PayloadCacheKey(
-    val messageId: String,
+private data class CachedPayloadEntry(
     val rawText: String,
+    val parsed: ParsedMlsPayload,
 )
 
 internal class MlsPayloadParseCache(
@@ -15,36 +15,85 @@ internal class MlsPayloadParseCache(
     private val parser: (String) -> ParsedMlsPayload = ::parseMlsPayload,
 ) {
     private val lock = Any()
+    private var invalidationVersion: Long = 0L
+    private var closed: Boolean = false
     private val entries =
-        object : LinkedHashMap<PayloadCacheKey, ParsedMlsPayload>(
+        object : LinkedHashMap<String, CachedPayloadEntry>(
             (maxEntries / 2).coerceAtLeast(16),
             0.75f,
             true,
         ) {
-            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<PayloadCacheKey, ParsedMlsPayload>?): Boolean = size > maxEntries
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedPayloadEntry>?): Boolean = size > maxEntries
         }
 
     fun getOrParse(
         messageId: String,
         rawText: String,
     ): ParsedMlsPayload {
-        val key = PayloadCacheKey(messageId, rawText)
+        val startVersion: Long
         synchronized(lock) {
-            entries[key]?.let { return it }
+            if (!closed) {
+                val existing = entries[messageId]
+                if (existing != null) {
+                    if (existing.rawText == rawText) {
+                        return existing.parsed
+                    }
+                    entries.remove(messageId)
+                    invalidationVersion++
+                }
+            }
+            startVersion = invalidationVersion
         }
         val parsed = parser(rawText)
+        return synchronized(lock) {
+            if (!closed && invalidationVersion == startVersion) {
+                val current = entries[messageId]
+                if (current != null) {
+                    if (current.rawText == rawText) current.parsed else parsed
+                } else {
+                    entries[messageId] = CachedPayloadEntry(rawText, parsed)
+                    parsed
+                }
+            } else {
+                parsed
+            }
+        }
+    }
+
+    fun remove(messageId: String) {
         synchronized(lock) {
-            return entries.putIfAbsent(key, parsed) ?: parsed
+            invalidationVersion++
+            entries.remove(messageId)
+        }
+    }
+
+    fun retainOnly(activeMessageIds: Set<String>) {
+        synchronized(lock) {
+            invalidationVersion++
+            entries.keys.retainAll(activeMessageIds)
         }
     }
 
     fun clear() {
         synchronized(lock) {
+            invalidationVersion++
+            entries.clear()
+        }
+    }
+
+    fun close() {
+        synchronized(lock) {
+            closed = true
+            invalidationVersion++
             entries.clear()
         }
     }
 
     internal fun size(): Int = synchronized(lock) { entries.size }
+
+    internal fun containsMessage(messageId: String): Boolean = synchronized(lock) { messageId in entries }
+
+    internal fun cachedRawText(messageId: String): String? = synchronized(lock) { entries[messageId]?.rawText }
 
     companion object {
         const val DEFAULT_MAX_ENTRIES = 1000

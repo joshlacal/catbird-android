@@ -30,7 +30,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.util.Date
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConversationDetailPayloadCacheTest {
@@ -154,6 +157,8 @@ class ConversationDetailPayloadCacheTest {
             advanceUntilIdle()
 
             assertEquals(1, parseCount.get())
+            assertEquals(1, vm.payloadParseCache.size())
+            assertEquals(initial.displayText, vm.payloadParseCache.cachedRawText("m1"))
             var item =
                 vm.uiState.value.messages
                     .single()
@@ -185,7 +190,10 @@ class ConversationDetailPayloadCacheTest {
 
             entitiesFlow.tryEmit(listOf(initial.copy(processingState = "delivered", isDelivered = true, plaintextExpired = true)))
             advanceUntilIdle()
-            assertEquals("plaintextExpired changes rawText and must invalidate cache entry", 2, parseCount.get())
+            assertEquals("Expired message must not re-parse or re-cache placeholder", 1, parseCount.get())
+            assertFalse("Expired message entry must be evicted from cache", vm.payloadParseCache.containsMessage("m1"))
+            assertNull("Expired message rawText must be discarded from cache", vm.payloadParseCache.cachedRawText("m1"))
+            assertEquals(0, vm.payloadParseCache.size())
             item =
                 vm.uiState.value.messages
                     .single()
@@ -193,6 +201,141 @@ class ConversationDetailPayloadCacheTest {
             assertEquals(ParsedMlsMessage.PlainText("🔒 Message expired (forward secrecy)"), item.parsedMessage)
             assertNull(item.replyTo)
         }
+
+    @Test
+    fun `discards prior entries for changed, expired, and removed messages while unchanged delivery updates hit cache`() =
+        runTest {
+            val parseCount = AtomicInteger(0)
+            val m1Original = jsonMessageEntity(id = "m1", seq = 1L, text = "Top secret v1", isOwn = true)
+            val m2 = jsonMessageEntity(id = "m2", seq = 2L, text = "Message to be deleted")
+            val m3 =
+                jsonMessageEntity(
+                    id = "m3",
+                    seq = 3L,
+                    text = "Unchanged message",
+                    senderDid = "did:plc:me",
+                    isOwn = true,
+                    isDelivered = false,
+                    processingState = "pending",
+                )
+            entitiesFlow.tryEmit(listOf(m3, m2, m1Original))
+
+            val vm = createViewModel()
+            vm.payloadParseCache = countingCache(parseCount)
+            advanceUntilIdle()
+
+            assertEquals(3, parseCount.get())
+            assertEquals(3, vm.payloadParseCache.size())
+            assertEquals(m1Original.displayText, vm.payloadParseCache.cachedRawText("m1"))
+            assertEquals(m2.displayText, vm.payloadParseCache.cachedRawText("m2"))
+            assertEquals(m3.displayText, vm.payloadParseCache.cachedRawText("m3"))
+
+            // Change m1 text while updating only delivery state on m3: m1 replaces prior entry in place, m3 hits cache.
+            val m1Updated = jsonMessageEntity(id = "m1", seq = 1L, text = "Updated body v2", isOwn = true)
+            val m3Delivered = m3.copy(isDelivered = true, processingState = "delivered")
+            entitiesFlow.tryEmit(listOf(m3Delivered, m2, m1Updated))
+            advanceUntilIdle()
+
+            assertEquals("Only changed m1 should parse; unchanged m2 and delivery-updated m3 must hit cache", 4, parseCount.get())
+            assertEquals("Changed message must replace prior entry rather than retaining both", 3, vm.payloadParseCache.size())
+            assertEquals(m1Updated.displayText, vm.payloadParseCache.cachedRawText("m1"))
+            assertEquals(m3Delivered.displayText, vm.payloadParseCache.cachedRawText("m3"))
+            assertEquals(
+                MessageDeliveryStatus.DELIVERED,
+                vm.uiState.value.messages
+                    .first { it.id == "m3" }
+                    .deliveryStatus,
+            )
+
+            // Expire m1, remove m2, and update delivery state on m3: prior m1 and m2 entries are gone while m3 hits cache.
+            val m1Expired = m1Updated.copy(plaintextExpired = true)
+            val m3Failed = m3Delivered.copy(isDelivered = false, processingState = "failed_retryable", error = "Retry")
+            entitiesFlow.tryEmit(listOf(m3Failed, m1Expired))
+            advanceUntilIdle()
+
+            assertEquals("Expired m1, removed m2, and delivery-updated m3 must incur 0 new parses", 4, parseCount.get())
+            assertFalse("Expired m1 must be evicted from cache", vm.payloadParseCache.containsMessage("m1"))
+            assertNull(vm.payloadParseCache.cachedRawText("m1"))
+            assertFalse("Removed m2 must be evicted from cache", vm.payloadParseCache.containsMessage("m2"))
+            assertNull(vm.payloadParseCache.cachedRawText("m2"))
+            assertEquals(1, vm.payloadParseCache.size())
+            assertTrue(vm.payloadParseCache.containsMessage("m3"))
+            assertEquals(
+                MessageDeliveryStatus.FAILED_RETRYABLE,
+                vm.uiState.value.messages
+                    .first { it.id == "m3" }
+                    .deliveryStatus,
+            )
+
+            // Re-parsing m1's old plaintext on the cache must be a cache miss, confirming the old entry was truly evicted.
+            vm.payloadParseCache.getOrParse("m1", m1Original.displayText)
+            assertEquals(5, parseCount.get())
+        }
+
+    @Test
+    fun `late parses finishing after remove, retainOnly, clear, or close do not resurrect evicted entries`() {
+        fun assertCleanupBlocksLateParse(cleanup: (MlsPayloadParseCache) -> Unit) {
+            val parseStarted = CountDownLatch(1)
+            val allowFinish = CountDownLatch(1)
+            val cache =
+                MlsPayloadParseCache(
+                    parser = { raw ->
+                        parseStarted.countDown()
+                        assertTrue(allowFinish.await(5, TimeUnit.SECONDS))
+                        parseMlsPayload(raw)
+                    },
+                )
+            val worker =
+                thread {
+                    cache.getOrParse("m1", """{"version":1,"messageType":"text","text":"secret"}""")
+                }
+            assertTrue(parseStarted.await(5, TimeUnit.SECONDS))
+            cleanup(cache)
+            allowFinish.countDown()
+            worker.join(5_000)
+
+            assertFalse("Late parse must not resurrect evicted entry", cache.containsMessage("m1"))
+            assertNull(cache.cachedRawText("m1"))
+            assertEquals(0, cache.size())
+        }
+
+        assertCleanupBlocksLateParse { it.remove("m1") }
+        assertCleanupBlocksLateParse { it.retainOnly(setOf("m-other")) }
+        assertCleanupBlocksLateParse { it.clear() }
+        assertCleanupBlocksLateParse { it.close() }
+    }
+
+    @Test
+    fun `late parse for older rawText does not overwrite newer cached entry for the same messageId`() {
+        val oldText = """{"version":1,"messageType":"text","text":"old secret"}"""
+        val newText = """{"version":1,"messageType":"text","text":"new replacement"}"""
+        val oldParseStarted = CountDownLatch(1)
+        val allowOldFinish = CountDownLatch(1)
+        val cache =
+            MlsPayloadParseCache(
+                parser = { raw ->
+                    if (raw == oldText) {
+                        oldParseStarted.countDown()
+                        assertTrue(allowOldFinish.await(5, TimeUnit.SECONDS))
+                    }
+                    parseMlsPayload(raw)
+                },
+            )
+
+        val worker = thread { cache.getOrParse("m1", oldText) }
+        assertTrue(oldParseStarted.await(5, TimeUnit.SECONDS))
+
+        // Newer text parses and caches first while the older parse is still in flight.
+        val newer = cache.getOrParse("m1", newText)
+        assertEquals(ParsedMlsMessage.PlainText("new replacement"), newer.message)
+        assertEquals(newText, cache.cachedRawText("m1"))
+
+        allowOldFinish.countDown()
+        worker.join(5_000)
+
+        assertEquals(1, cache.size())
+        assertEquals("Late parse of old text must not overwrite newer entry", newText, cache.cachedRawText("m1"))
+    }
 
     @Test
     fun `senderNames updates reflect immediately without reparsing cached message payload`() {
@@ -366,6 +509,10 @@ class ConversationDetailPayloadCacheTest {
             val onClearedMethod = ConversationDetailViewModel::class.java.getDeclaredMethod("onCleared")
             onClearedMethod.isAccessible = true
             onClearedMethod.invoke(vm)
+            assertEquals(0, vm.payloadParseCache.size())
+
+            // Closed cache must ignore any post-teardown parses rather than repopulating memory.
+            vm.payloadParseCache.getOrParse("m-late", """{"version":1,"messageType":"text","text":"late"}""")
             assertEquals(0, vm.payloadParseCache.size())
         }
 }
