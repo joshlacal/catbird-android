@@ -1174,12 +1174,12 @@
         <error line="280" column="42" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/blue/catbird/data/feed/FeedXrpc.kt">
-        <error line="14" column="32" source="standard:multiline-expression-wrapping" />
-        <error line="20" column="26" source="standard:multiline-expression-wrapping" />
-        <error line="25" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="44" column="19" source="standard:function-signature" />
-        <error line="44" column="39" source="standard:function-signature" />
-        <error line="44" column="61" source="standard:function-signature" />
+        <error line="13" column="32" source="standard:multiline-expression-wrapping" />
+        <error line="19" column="26" source="standard:multiline-expression-wrapping" />
+        <error line="24" column="27" source="standard:multiline-expression-wrapping" />
+        <error line="37" column="19" source="standard:function-signature" />
+        <error line="37" column="39" source="standard:function-signature" />
+        <error line="37" column="61" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/blue/catbird/data/local/dao/CachedPostDao.kt">
         <error line="16" column="1" source="standard:no-empty-first-line-in-class-body" />
@@ -2677,8 +2677,6 @@
     </file>
     <file name="src/main/kotlin/blue/catbird/domain/model/KeyPackage.kt">
         <error line="18" column="26" source="standard:trailing-comma-on-declaration-site" />
-        <error line="67" column="36" source="standard:trailing-comma-on-declaration-site" />
-        <error line="88" column="29" source="standard:trailing-comma-on-declaration-site" />
     </file>
     <file name="src/main/kotlin/blue/catbird/domain/model/ListModels.kt">
         <error line="31" column="24" source="standard:class-signature" />
@@ -6502,16 +6500,14 @@
         <error line="31" column="74" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/blue/catbird/mls/MLSClient.kt">
-        <error line="11" column="35" source="standard:class-signature" />
-        <error line="11" column="50" source="standard:class-signature" />
-        <error line="18" column="16" source="standard:annotation" />
-        <error line="18" column="24" source="standard:annotation" />
-        <error line="34" column="28" source="standard:function-signature" />
-        <error line="34" column="52" source="standard:function-signature" />
-        <error line="34" column="70" source="standard:function-signature" />
-        <error line="38" column="31" source="standard:function-signature" />
-        <error line="38" column="55" source="standard:function-signature" />
-        <error line="38" column="73" source="standard:function-signature" />
+        <error line="13" column="16" source="standard:annotation" />
+        <error line="13" column="24" source="standard:annotation" />
+        <error line="29" column="28" source="standard:function-signature" />
+        <error line="29" column="52" source="standard:function-signature" />
+        <error line="29" column="70" source="standard:function-signature" />
+        <error line="33" column="31" source="standard:function-signature" />
+        <error line="33" column="55" source="standard:function-signature" />
+        <error line="33" column="73" source="standard:function-signature" />
     </file>
     <file name="src/main/kotlin/blue/catbird/mls/MLSImageCache.kt">
         <error line="19" column="20" source="standard:annotation" />
@@ -8034,11 +8030,8 @@
         <error line="43" column="37" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/blue/catbird/ui/adaptive/PostureUtils.kt">
-        <error line="24" column="29" source="standard:multiline-expression-wrapping" />
-        <error line="51" column="27" source="standard:multiline-expression-wrapping" />
-        <error line="84" column="22" source="standard:chain-method-continuation" />
-        <error line="98" column="28" source="standard:multiline-expression-wrapping" />
-        <error line="98" column="28" source="standard:function-signature" />
+        <error line="15" column="29" source="standard:multiline-expression-wrapping" />
+        <error line="42" column="27" source="standard:multiline-expression-wrapping" />
     </file>
     <file name="src/main/kotlin/blue/catbird/ui/adaptive/TabletopContainer.kt">
         <error line="37" column="33" source="standard:multiline-expression-wrapping" />

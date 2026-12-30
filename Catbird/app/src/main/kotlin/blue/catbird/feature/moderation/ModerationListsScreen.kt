@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,7 +34,6 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,13 +50,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.domain.model.AppList
 import blue.catbird.domain.model.ListPurpose
 import blue.catbird.feature.lists.CreateEditListSheet
+import blue.catbird.theme.PostSpacing
 import blue.catbird.ui.components.CatbirdPullToRefreshBox
+import blue.catbird.ui.components.CatbirdScaffold
 import blue.catbird.ui.components.CatbirdTopAppBar
 import coil3.compose.AsyncImage
 
@@ -73,7 +73,7 @@ fun ModerationListsScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var showCreateSheet by remember { mutableStateOf(false) }
 
-    Scaffold(
+    CatbirdScaffold(
         topBar = {
             CatbirdTopAppBar(
                 title = stringResource(R.string.thread_mod_moderation_lists),
@@ -96,157 +96,155 @@ fun ModerationListsScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showCreateSheet = true },
-                modifier = Modifier.displayCutoutPadding(),
             ) {
                 Icon(Icons.Default.Add, contentDescription = "Create Moderation List")
             }
         },
-    ) { padding ->
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-        ) {
-            when (val state = uiState) {
-                is ModerationListsUiState.Loading -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator()
+    ) {
+        when (val state = uiState) {
+            is ModerationListsUiState.Loading -> {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator()
+                }
+            }
+            is ModerationListsUiState.Error -> {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = state.message,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    TextButton(onClick = { viewModel.loadLists() }) {
+                        Text(stringResource(R.string.common_retry))
                     }
                 }
-                is ModerationListsUiState.Error -> {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .padding(16.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = state.message,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        TextButton(onClick = { viewModel.loadLists() }) {
-                            Text(stringResource(R.string.common_retry))
-                        }
-                    }
-                }
-                is ModerationListsUiState.Success -> {
-                    val isEmpty = state.ownModLists.isEmpty() && state.subscribedModLists.isEmpty()
+            }
+            is ModerationListsUiState.Success -> {
+                val isEmpty = state.ownModLists.isEmpty() && state.subscribedModLists.isEmpty()
 
-                    CatbirdPullToRefreshBox(
-                        isRefreshing = state.isRefreshing,
-                        onRefresh = { viewModel.refresh() },
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                        if (isEmpty) {
-                            Box(
-                                modifier = Modifier.fillMaxSize(),
-                                contentAlignment = Alignment.Center,
+                CatbirdPullToRefreshBox(
+                    isRefreshing = state.isRefreshing,
+                    onRefresh = { viewModel.refresh() },
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    if (isEmpty) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center,
+                                modifier = Modifier.padding(32.dp),
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                    modifier = Modifier.padding(32.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Shield,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(64.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    Text(
-                                        text = stringResource(R.string.thread_mod_no_moderation_lists),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.thread_mod_moderation_lists_let_you_mute_or),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    Spacer(modifier = Modifier.height(16.dp))
-                                    TextButton(onClick = { showCreateSheet = true }) {
-                                        Text(stringResource(R.string.thread_mod_create_a_moderation_list))
-                                    }
+                                Icon(
+                                    imageVector = Icons.Default.Shield,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(64.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                Text(
+                                    text = stringResource(R.string.thread_mod_no_moderation_lists),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Text(
+                                    text = stringResource(R.string.thread_mod_moderation_lists_let_you_mute_or),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Spacer(modifier = Modifier.height(16.dp))
+                                TextButton(onClick = { showCreateSheet = true }) {
+                                    Text(stringResource(R.string.thread_mod_create_a_moderation_list))
                                 }
                             }
-                        } else {
-                            LazyColumn(
-                                modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (state.ownModLists.isNotEmpty()) {
-                                    item(key = "header_own") {
-                                        Text(
-                                            text = stringResource(R.string.thread_mod_my_moderation_lists),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(vertical = 4.dp),
-                                        )
-                                    }
-                                    items(state.ownModLists, key = { "own_${it.uri}" }) { list ->
-                                        ModListCard(
-                                            list = list,
-                                            isOwn = true,
-                                            onClick = { onNavigateToList(list.uri) },
-                                            onMuteToggle = {
-                                                if (list.isMuted) {
-                                                    viewModel.unmuteList(list.uri)
-                                                } else {
-                                                    viewModel.muteList(list.uri)
-                                                }
-                                            },
-                                            onBlockToggle = {
-                                                if (list.blockedUri != null) {
-                                                    viewModel.unblockList(list.blockedUri)
-                                                } else {
-                                                    viewModel.blockList(list.uri)
-                                                }
-                                            },
-                                        )
-                                    }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding =
+                                PaddingValues(
+                                    start = 16.dp,
+                                    top = 16.dp,
+                                    end = 16.dp,
+                                    bottom = PostSpacing.ComposeClearance.calculateBottomPadding(),
+                                ),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (state.ownModLists.isNotEmpty()) {
+                                item(key = "header_own") {
+                                    Text(
+                                        text = stringResource(R.string.thread_mod_my_moderation_lists),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(vertical = 4.dp),
+                                    )
                                 }
+                                items(state.ownModLists, key = { "own_${it.uri}" }) { list ->
+                                    ModListCard(
+                                        list = list,
+                                        isOwn = true,
+                                        onClick = { onNavigateToList(list.uri) },
+                                        onMuteToggle = {
+                                            if (list.isMuted) {
+                                                viewModel.unmuteList(list.uri)
+                                            } else {
+                                                viewModel.muteList(list.uri)
+                                            }
+                                        },
+                                        onBlockToggle = {
+                                            if (list.blockedUri != null) {
+                                                viewModel.unblockList(list.blockedUri)
+                                            } else {
+                                                viewModel.blockList(list.uri)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
 
-                                if (state.subscribedModLists.isNotEmpty()) {
-                                    item(key = "header_subscribed") {
-                                        Text(
-                                            text = stringResource(R.string.thread_mod_subscribed_moderation_lists),
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
-                                        )
-                                    }
-                                    items(state.subscribedModLists, key = { "sub_${it.uri}" }) { list ->
-                                        ModListCard(
-                                            list = list,
-                                            isOwn = false,
-                                            onClick = { onNavigateToList(list.uri) },
-                                            onMuteToggle = {
-                                                if (list.isMuted) {
-                                                    viewModel.unmuteList(list.uri)
-                                                } else {
-                                                    viewModel.muteList(list.uri)
-                                                }
-                                            },
-                                            onBlockToggle = {
-                                                if (list.blockedUri != null) {
-                                                    viewModel.unblockList(list.blockedUri)
-                                                } else {
-                                                    viewModel.blockList(list.uri)
-                                                }
-                                            },
-                                        )
-                                    }
+                            if (state.subscribedModLists.isNotEmpty()) {
+                                item(key = "header_subscribed") {
+                                    Text(
+                                        text = stringResource(R.string.thread_mod_subscribed_moderation_lists),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 16.dp, bottom = 4.dp),
+                                    )
+                                }
+                                items(state.subscribedModLists, key = { "sub_${it.uri}" }) { list ->
+                                    ModListCard(
+                                        list = list,
+                                        isOwn = false,
+                                        onClick = { onNavigateToList(list.uri) },
+                                        onMuteToggle = {
+                                            if (list.isMuted) {
+                                                viewModel.unmuteList(list.uri)
+                                            } else {
+                                                viewModel.muteList(list.uri)
+                                            }
+                                        },
+                                        onBlockToggle = {
+                                            if (list.blockedUri != null) {
+                                                viewModel.unblockList(list.blockedUri)
+                                            } else {
+                                                viewModel.blockList(list.uri)
+                                            }
+                                        },
+                                    )
                                 }
                             }
                         }

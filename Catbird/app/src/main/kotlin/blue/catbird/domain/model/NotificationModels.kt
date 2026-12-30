@@ -111,16 +111,6 @@ data class NotificationFeedPage(
 )
 
 /** Legacy compatibility models */
-data class NotificationGroup(
-    val reason: NotificationReason,
-    val authors: List<NotificationAuthor>,
-    val subjectUri: String?,
-    val subjectText: String?,
-    val count: Int,
-    val indexedAt: String,
-    val isRead: Boolean,
-)
-
 data class NotificationPage(
     val notifications: List<AppNotification>,
     val cursor: String?,

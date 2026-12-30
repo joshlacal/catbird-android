@@ -176,9 +176,6 @@
     <string name="settings_detail_muted_accounts_have_their_posts_removed">Muted accounts have their posts removed from your feed and from your notifications. Mutes are completely private.</string>
     <string name="settings_detail_blocked_accounts">Blocked accounts</string>
     <string name="settings_detail_blocked_accounts_cannot_reply_in_your">Blocked accounts cannot reply in your threads, mention you, or otherwise interact with you. Blocks are public.</string>
-    <string name="settings_detail_muted_blocked">Muted &amp; Blocked</string>
-    <string name="settings_detail_muted">Muted</string>
-    <string name="settings_detail_blocked">Blocked</string>
     <string name="settings_detail_no_muted_accounts">No muted accounts</string>
     <string name="settings_detail_no_blocked_accounts">No blocked accounts</string>
     <string name="settings_detail_muted_words_tags">Muted words &amp; tags</string>

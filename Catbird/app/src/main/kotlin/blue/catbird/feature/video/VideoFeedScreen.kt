@@ -3,6 +3,11 @@ package blue.catbird.feature.video
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,8 +57,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -64,7 +67,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.listSaver
@@ -102,6 +104,8 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import blue.catbird.R
 import blue.catbird.data.settings.AppFontFamily
+import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.CatbirdMotionTransitions
 import blue.catbird.theme.CatbirdTheme
 import blue.catbird.theme.DarkThemeMode
 import blue.catbird.theme.LocalAccentColor
@@ -112,6 +116,8 @@ import blue.catbird.ui.components.AvatarImage
 import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.components.CatbirdErrorState
 import blue.catbird.ui.components.LocalPostActionController
+import blue.catbird.ui.components.MediaOverlayIconBadge
+import blue.catbird.ui.components.MediaOverlayIconButton
 import blue.catbird.ui.components.rememberHapticFeedbackController
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
@@ -120,7 +126,10 @@ import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
 import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.moderation.ModeratedPostContent
-import kotlinx.coroutines.delay
+import blue.catbird.ui.video.VideoScrubBar
+import blue.catbird.ui.video.VideoTimecodeText
+import blue.catbird.ui.video.formatVideoTime
+import blue.catbird.ui.video.rememberPlaybackPositionState
 
 @kotlin.OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -418,10 +427,30 @@ private fun VideoFeedPageItem(
         }
     }
 
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
+    val pausedIndicatorEnter =
+        if (reduceMotion) {
+            EnterTransition.None
+        } else {
+            CatbirdMotionTransitions.fadeInFast() + scaleIn(initialScale = 0.85f, animationSpec = CatbirdMotion.spatialFast())
+        }
+    val pausedIndicatorExit =
+        if (reduceMotion) {
+            ExitTransition.None
+        } else {
+            CatbirdMotionTransitions.fadeOutFast() + scaleOut(targetScale = 0.9f, animationSpec = CatbirdMotion.effectsFast())
+        }
+
     var tracks by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks) }
-    var positionMs by remember(exoPlayer) { mutableLongStateOf(0L) }
-    var durationMs by remember(exoPlayer) { mutableLongStateOf(0L) }
-    var scrubFraction by remember(exoPlayer) { mutableStateOf<Float?>(null) }
+    var isScrubbing by remember(exoPlayer) { mutableStateOf(false) }
+    var scrubPreviewMs by remember(exoPlayer) { mutableStateOf<Long?>(null) }
+
+    val playbackPosition =
+        rememberPlaybackPositionState(
+            player = exoPlayer,
+            isActive = playback.shouldPlay,
+            isScrubbing = isScrubbing,
+        )
 
     DisposableEffect(exoPlayer) {
         val listener =
@@ -441,21 +470,9 @@ private fun VideoFeedPageItem(
                 override fun onTracksChanged(newTracks: Tracks) {
                     tracks = newTracks
                 }
-
-                override fun onPlaybackStateChanged(playbackState: Int) {
-                    if (playbackState == Player.STATE_READY) durationMs = exoPlayer.duration.coerceAtLeast(0L)
-                }
             }
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
-    }
-
-    LaunchedEffect(exoPlayer, playback.shouldPlay) {
-        while (playback.shouldPlay) {
-            positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
-            durationMs = exoPlayer.duration.coerceAtLeast(0L)
-            delay(500)
-        }
     }
 
     // Captions: the toggle exists only when the stream carries text tracks.
@@ -505,23 +522,18 @@ private fun VideoFeedPageItem(
                     .semantics { contentDescription = videoDescription },
         )
 
-        if (playback.showsPausedIndicator) {
-            Box(
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .size(72.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.45f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
+        AnimatedVisibility(
+            visible = playback.showsPausedIndicator,
+            enter = pausedIndicatorEnter,
+            exit = pausedIndicatorExit,
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            MediaOverlayIconBadge(
+                imageVector = Icons.Filled.PlayArrow,
+                contentDescription = null,
+                badgeSize = 72.dp,
+                iconSize = 40.dp,
+            )
         }
 
         VideoFeedTopRightControls(
@@ -568,7 +580,9 @@ private fun VideoFeedPageItem(
                     .padding(top = 64.dp, end = 16.dp, bottom = SCRUB_BAR_CLEARANCE),
         )
 
-        // Scrub bar with elapsed / total time (bottom). No animation, so reduce-motion is respected.
+        // Tactile scrub rail with tabular elapsed / total time (bottom).
+        val shownPosition = scrubPreviewMs ?: playbackPosition.positionMs
+        val durationMs = playbackPosition.durationMs
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -580,32 +594,24 @@ private fun VideoFeedPageItem(
                     .windowInsetsPadding(CatbirdWindowInsets.bottomOverlayInsets())
                     .padding(horizontal = 16.dp),
         ) {
-            Slider(
-                value = scrubFraction ?: VideoFeedSeek.fractionForPosition(positionMs, durationMs),
-                onValueChange = { scrubFraction = it },
-                onValueChangeFinished = {
-                    scrubFraction?.let { fraction ->
-                        val target = VideoFeedSeek.positionForFraction(fraction, durationMs)
-                        exoPlayer.seekTo(target)
-                        positionMs = target
-                    }
-                    scrubFraction = null
+            VideoScrubBar(
+                positionMs = shownPosition,
+                durationMs = durationMs,
+                onSeekFinished = { targetMs ->
+                    scrubPreviewMs = null
+                    exoPlayer.seekTo(targetMs)
                 },
-                enabled = durationMs > 0L,
-                colors =
-                    SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = MaterialTheme.colorScheme.primary,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.3f),
-                    ),
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .semantics { contentDescription = "Seek video" },
+                onScrubPreview = { previewMs ->
+                    scrubPreviewMs = previewMs
+                },
+                onScrubbingChanged = { scrubbing ->
+                    isScrubbing = scrubbing
+                    if (!scrubbing) scrubPreviewMs = null
+                },
+                modifier = Modifier.weight(1f),
             )
-            val shownPosition = scrubFraction?.let { VideoFeedSeek.positionForFraction(it, durationMs) } ?: positionMs
-            Text(
-                text = "${VideoFeedSeek.formatTime(shownPosition)} / ${VideoFeedSeek.formatTime(durationMs)}",
+            VideoTimecodeText(
+                text = "${formatVideoTime(shownPosition)} / ${formatVideoTime(durationMs)}",
                 color = Color.White,
                 style = MaterialTheme.typography.labelSmall,
             )
@@ -633,62 +639,19 @@ internal fun VideoFeedTopRightControls(
         }
 
         if (captionsAvailable) {
-            IconButton(onClick = onToggleCaptions, modifier = Modifier.size(48.dp)) {
-                val pillBackground =
-                    if (showCaptions) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        Color.Black.copy(alpha = 0.6f)
-                    }
-                val iconTint =
-                    if (showCaptions) {
-                        MaterialTheme.colorScheme.onPrimaryContainer
-                    } else {
-                        Color.White
-                    }
-                Box(
-                    modifier =
-                        Modifier
-                            .height(32.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(pillBackground)
-                            .then(
-                                if (showCaptions) {
-                                    Modifier
-                                } else {
-                                    Modifier.border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
-                                },
-                            ).padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
-                        contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
-                        tint = iconTint,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
+            MediaOverlayIconButton(
+                onClick = onToggleCaptions,
+                imageVector = if (showCaptions) Icons.Filled.ClosedCaption else Icons.Filled.ClosedCaptionOff,
+                contentDescription = if (showCaptions) "Turn captions off" else "Turn captions on",
+                selected = showCaptions,
+            )
         }
 
-        IconButton(onClick = onToggleMute, modifier = Modifier.size(48.dp)) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.6f))
-                        .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    contentDescription = if (muted) "Unmute" else "Mute",
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
+        MediaOverlayIconButton(
+            onClick = onToggleMute,
+            imageVector = if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            contentDescription = if (muted) "Unmute" else "Mute",
+        )
     }
 }
 

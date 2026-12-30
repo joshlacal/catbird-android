@@ -36,24 +36,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalToggleButton
 import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonShapes
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
@@ -83,7 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.catbird.R
 import blue.catbird.brand.BrandConstants
@@ -98,10 +93,8 @@ import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalUiPreferences
 import blue.catbird.theme.SystemTypography
 import blue.catbird.theme.accentTextColor
-import blue.catbird.theme.expressiveTopAppBarTitleStyle
 import blue.catbird.ui.components.rememberHighlightedPostText
 import blue.catbird.ui.delight.LocalReduceMotionOverride
-import blue.catbird.ui.insets.CatbirdWindowInsets
 import blue.catbird.ui.richtext.LocalRichTextLinkHandler
 import blue.catbird.ui.richtext.RichLinkTarget
 import blue.catbird.ui.richtext.RichTextLinkHandler
@@ -148,7 +141,6 @@ internal fun formatTextScaleFactor(textSize: TextSize): String =
         TextSize.EXTRA_LARGE -> "1.3x"
     }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppearanceSettingsScreen(
     onBack: () -> Unit,
@@ -169,7 +161,6 @@ fun AppearanceSettingsScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppearanceSettingsContent(
     uiState: AppearanceSettingsUiState,
@@ -185,33 +176,12 @@ internal fun AppearanceSettingsContent(
     val isDarkResolved = resolveDarkTheme(uiState.themeMode, isSystemInDarkTheme())
     val reduceMotion = LocalReduceMotionOverride.current ?: LocalAccessibilityPreferences.current.reduceMotion
 
-    Scaffold(
+    SettingsScreenScaffold(
+        title = stringResource(R.string.settings_row_appearance),
+        onBack = onBack,
         modifier = modifier,
-        contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
-        topBar = {
-            TopAppBar(
-                windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
-                title = {
-                    Text(
-                        text = stringResource(R.string.settings_row_appearance),
-                        style = expressiveTopAppBarTitleStyle(),
-                    )
-                },
-                navigationIcon = {
-                    if (showBackButton) {
-                        IconButton(
-                            onClick = onBack,
-                            modifier = Modifier.size(MIN_TOUCH_TARGET),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.settings_appearance_back),
-                            )
-                        }
-                    }
-                },
-            )
-        },
+        showBackButton = showBackButton,
+        backContentDescription = stringResource(R.string.settings_appearance_back),
     ) { paddingValues ->
         BoxWithConstraints(
             modifier =
