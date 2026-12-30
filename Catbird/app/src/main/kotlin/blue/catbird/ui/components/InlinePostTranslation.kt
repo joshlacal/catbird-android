@@ -22,13 +22,59 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import blue.catbird.R
+import blue.catbird.domain.model.FeedPost
+import blue.catbird.domain.model.LabelValue
+import blue.catbird.domain.model.toDomainModel
+import blue.catbird.petrel.generated.AppBskyFeedDefsPostView
 import blue.catbird.services.translation.TranslationService
+
+internal const val NO_UNAUTHENTICATED_LABEL = "!no-unauthenticated"
+
+/**
+ * Optional override for opening external URLs (such as Google Translate) in tests.
+ * When `null` (the default in production), callers use [blue.catbird.util.InAppBrowser.openUrl].
+ */
+internal val LocalExternalUrlOpener = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+internal fun isPubliclyVisibleForExternalTranslation(
+    postLabels: List<LabelValue>,
+    authorLabels: List<LabelValue>,
+): Boolean =
+    postLabels.none { it.value == NO_UNAUTHENTICATED_LABEL && it.isActive() } &&
+        authorLabels.none { it.value == NO_UNAUTHENTICATED_LABEL && it.isActive() }
+
+internal fun FeedPost.isPubliclyVisibleForExternalTranslation(): Boolean =
+    isPubliclyVisibleForExternalTranslation(
+        postLabels = labels,
+        authorLabels = authorModeration.labels,
+    )
+
+internal fun AppBskyFeedDefsPostView.isPubliclyVisibleForExternalTranslation(): Boolean =
+    isPubliclyVisibleForExternalTranslation(
+        postLabels = labels?.map { it.toDomainModel() }.orEmpty(),
+        authorLabels = author.labels?.map { it.toDomainModel() }.orEmpty(),
+    )
+
+/**
+ * Returns the text to send to Google Translate only when visibility is explicitly known to be
+ * public (`isPubliclyVisible == true`) and non-blank text/caption is available. Returns `null`
+ * for sign-in-only content (`false`) and when visibility is unknown (`null`).
+ */
+internal fun resolveGoogleTranslateSourceText(
+    primaryText: String?,
+    fallbackCaption: String = "",
+    isPubliclyVisible: Boolean?,
+): String? {
+    if (isPubliclyVisible != true) return null
+    return (primaryText?.ifBlank { fallbackCaption } ?: fallbackCaption).takeIf { it.isNotBlank() }
+}
 
 /**
  * Reusable inline translation card rendered below post text on root posts, replies, and feed cards.

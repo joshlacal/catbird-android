@@ -126,6 +126,7 @@ import blue.catbird.ui.components.ChatSharePickerSheet
 import blue.catbird.ui.components.ExpressiveConnectedButtonGroup
 import blue.catbird.ui.components.InlinePostTranslation
 import blue.catbird.ui.components.LiveAvatar
+import blue.catbird.ui.components.LocalExternalUrlOpener
 import blue.catbird.ui.components.LocalPostActionController
 import blue.catbird.ui.components.PostActionFeedback
 import blue.catbird.ui.components.PostActionRow
@@ -136,8 +137,10 @@ import blue.catbird.ui.components.PostMenuSheet
 import blue.catbird.ui.components.PostShareMenu
 import blue.catbird.ui.components.authoredCaption
 import blue.catbird.ui.components.computePostMenuVisibility
+import blue.catbird.ui.components.isPubliclyVisibleForExternalTranslation
 import blue.catbird.ui.components.rememberAvatarLiveStatus
 import blue.catbird.ui.components.rememberHapticFeedbackController
+import blue.catbird.ui.components.resolveGoogleTranslateSourceText
 import blue.catbird.ui.components.toPostMenuTarget
 import blue.catbird.ui.delight.FeedbackMoment
 import blue.catbird.ui.delight.rememberCatbirdFeedback
@@ -989,7 +992,13 @@ private fun RootPostItem(
         }
 
         // Inline translation result if available
-        val translatableText = (record?.text?.ifBlank { caption } ?: caption).takeIf { it.isNotBlank() }
+        val externalUrlOpener = LocalExternalUrlOpener.current
+        val translatableText =
+            resolveGoogleTranslateSourceText(
+                primaryText = record?.text,
+                fallbackCaption = caption,
+                isPubliclyVisible = post.isPubliclyVisibleForExternalTranslation(),
+            )
         InlinePostTranslation(
             state = translationState,
             onHide = { translationService.clear(post.uri.value) },
@@ -997,7 +1006,12 @@ private fun RootPostItem(
             onOpenGoogleTranslate =
                 translatableText?.let { sourceText ->
                     {
-                        InAppBrowser.openUrl(context, translationService.googleTranslateUrl(sourceText))
+                        val url = translationService.googleTranslateUrl(sourceText)
+                        if (externalUrlOpener != null) {
+                            externalUrlOpener(url)
+                        } else {
+                            InAppBrowser.openUrl(context, url)
+                        }
                     }
                 },
         )
@@ -1438,7 +1452,13 @@ private fun ThreadRowItem(
                         )
                     }
 
-                    val translatableText = (record?.text?.ifBlank { caption } ?: caption).takeIf { it.isNotBlank() }
+                    val externalUrlOpener = LocalExternalUrlOpener.current
+                    val translatableText =
+                        resolveGoogleTranslateSourceText(
+                            primaryText = record?.text,
+                            fallbackCaption = caption,
+                            isPubliclyVisible = post.isPubliclyVisibleForExternalTranslation(),
+                        )
                     InlinePostTranslation(
                         state = translationState,
                         onHide = { translationService.clear(post.uri.value) },
@@ -1446,7 +1466,12 @@ private fun ThreadRowItem(
                         onOpenGoogleTranslate =
                             translatableText?.let { sourceText ->
                                 {
-                                    InAppBrowser.openUrl(context, translationService.googleTranslateUrl(sourceText))
+                                    val url = translationService.googleTranslateUrl(sourceText)
+                                    if (externalUrlOpener != null) {
+                                        externalUrlOpener(url)
+                                    } else {
+                                        InAppBrowser.openUrl(context, url)
+                                    }
                                 }
                             },
                     )
