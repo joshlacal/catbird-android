@@ -1,5 +1,6 @@
 package blue.catbird.feature.settings
 
+import blue.catbird.data.prefs.MutedWordConflictException
 import blue.catbird.data.prefs.PreferencesRepository
 import blue.catbird.data.prefs.model.BskyPreferences
 import blue.catbird.data.prefs.model.MutedWord
@@ -241,5 +242,37 @@ class MutedWordsViewModelTest {
             assertTrue(captured.captured.expiresAt!!.isAfter(before))
             assertFalse(viewModel.uiState.value.isSaving)
             assertNull(viewModel.uiState.value.error)
+        }
+
+    @Test
+    fun updateMutedWord_conflict_surfaces_stale_edit_message() =
+        runTest {
+            coEvery {
+                preferencesRepository.updateMutedWord(any(), any())
+            } returns Result.failure(MutedWordConflictException())
+
+            val original =
+                MutedWord(
+                    id = null,
+                    value = "spoiler",
+                    targets = setOf(MutedWordTarget.CONTENT),
+                    actorTarget = "all",
+                    expiresAt = null,
+                )
+
+            val viewModel = MutedWordsViewModel(preferencesRepository)
+            advanceUntilIdle()
+
+            viewModel.update(
+                word = original,
+                tagsOnly = false,
+                excludeFollowing = true,
+                duration = null,
+            )
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse(state.isSaving)
+            assertEquals(MutedWordsViewModel.STALE_MUTED_WORD_CONFLICT_MESSAGE, state.error)
         }
 }

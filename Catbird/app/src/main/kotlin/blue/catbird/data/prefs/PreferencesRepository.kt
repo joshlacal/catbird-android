@@ -181,7 +181,13 @@ class PreferencesRepository
                 runCatching {
                     val freshRaw = fetchRemote().getOrThrow()
                     val freshDomain = PreferencesMapper.fromUnion(freshRaw)
-                    val updated = transform(freshDomain)
+                    val updated =
+                        try {
+                            transform(freshDomain)
+                        } catch (conflict: MutedWordConflictException) {
+                            publish(currentDid, freshRaw, freshDomain)
+                            throw conflict
+                        }
                     val updatedRaw = PreferencesMapper.toUnion(updated)
 
                     val input =
@@ -415,16 +421,20 @@ class PreferencesRepository
                     if (targetId != null) {
                         existing.indexOfFirst { it.id == targetId }
                     } else {
-                        findLegacyMutedWordIndex(
+                        resolveLegacyMutedWordIndex(
                             existing = existing,
                             target = original ?: word,
-                            allowValueFallback = original == null,
+                            allowLegacyFallbacks = original == null,
                         )
                     }
+                if (targetIndex < 0) {
+                    throw MutedWordConflictException("Muted word '${(original ?: word).value}' no longer matches server state")
+                }
+                val resolvedId = existing[targetIndex].id?.takeIf { it.isNotBlank() } ?: targetId ?: Tid.next()
                 val updated =
                     existing.mapIndexed { index, item ->
                         when {
-                            index == targetIndex -> word.copy(id = targetId ?: Tid.next())
+                            index == targetIndex -> word.copy(id = resolvedId)
                             item.id.isNullOrBlank() -> item.copy(id = Tid.next())
                             else -> item
                         }
@@ -432,29 +442,34 @@ class PreferencesRepository
                 current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = updated))
             }
 
-        suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> =
-            mutate { current ->
+        suspend fun removeMutedWords(words: List<MutedWord>): Result<Unit> {
+            if (words.isEmpty()) return Result.success(Unit)
+            return mutate { current ->
                 val existing = current.moderationPrefs.mutedWords
-                val removeIds = words.mapNotNull { it.id?.takeIf { id -> id.isNotBlank() } }.toSet()
                 val indicesToRemove = mutableSetOf<Int>()
-                existing.forEachIndexed { index, item ->
-                    val existingId = item.id?.takeIf { id -> id.isNotBlank() }
-                    if (existingId != null && existingId in removeIds) {
-                        indicesToRemove.add(index)
-                    }
-                }
                 for (target in words) {
-                    if (target.id.isNullOrBlank()) {
+                    val targetId = target.id?.takeIf { it.isNotBlank() }
+                    if (targetId != null) {
+                        val matched =
+                            existing.indices.filter { index ->
+                                index !in indicesToRemove && existing[index].id == targetId
+                            }
+                        if (matched.isEmpty()) {
+                            throw MutedWordConflictException("Muted word '${target.value}' no longer exists")
+                        }
+                        indicesToRemove.addAll(matched)
+                    } else {
                         val matchIndex =
-                            findLegacyMutedWordIndex(
+                            resolveLegacyMutedWordIndex(
                                 existing = existing,
                                 target = target,
                                 excludedIndices = indicesToRemove,
-                                allowValueFallback = false,
+                                allowLegacyFallbacks = false,
                             )
-                        if (matchIndex >= 0) {
-                            indicesToRemove.add(matchIndex)
+                        if (matchIndex < 0) {
+                            throw MutedWordConflictException("Muted word '${target.value}' no longer matches server state")
                         }
+                        indicesToRemove.add(matchIndex)
                     }
                 }
                 val remaining =
@@ -467,25 +482,36 @@ class PreferencesRepository
                     }
                 current.copy(moderationPrefs = current.moderationPrefs.copy(mutedWords = remaining))
             }
+        }
 
-        private fun findLegacyMutedWordIndex(
+        private fun resolveLegacyMutedWordIndex(
             existing: List<MutedWord>,
             target: MutedWord,
             excludedIndices: Set<Int> = emptySet(),
-            allowValueFallback: Boolean = false,
+            allowLegacyFallbacks: Boolean = false,
         ): Int {
-            val isEligible = { index: Int -> index !in excludedIndices && existing[index].id.isNullOrBlank() }
-            return existing.indices.firstOrNull { index ->
-                isEligible(index) && existing[index].matchesLegacyFields(target, includeExpiry = true)
-            } ?: existing.indices.firstOrNull { index ->
-                isEligible(index) && existing[index].matchesLegacyFields(target, includeExpiry = false)
-            } ?: if (allowValueFallback) {
+            val isLegacy = { index: Int -> index !in excludedIndices && existing[index].id.isNullOrBlank() }
+            val legacyMatch =
                 existing.indices.firstOrNull { index ->
-                    isEligible(index) && existing[index].value == target.value
-                } ?: -1
-            } else {
-                -1
-            }
+                    isLegacy(index) && existing[index].matchesLegacyFields(target, includeExpiry = true)
+                } ?: if (allowLegacyFallbacks) {
+                    existing.indices.firstOrNull { index ->
+                        isLegacy(index) && existing[index].matchesLegacyFields(target, includeExpiry = false)
+                    } ?: existing.indices.firstOrNull { index ->
+                        isLegacy(index) && existing[index].value == target.value
+                    }
+                } else {
+                    null
+                }
+            if (legacyMatch != null) return legacyMatch
+
+            val migratedExactMatches =
+                existing.indices.filter { index ->
+                    index !in excludedIndices &&
+                        !existing[index].id.isNullOrBlank() &&
+                        existing[index].matchesLegacyFields(target, includeExpiry = true)
+                }
+            return migratedExactMatches.singleOrNull() ?: -1
         }
 
         private fun MutedWord.matchesLegacyFields(
@@ -551,3 +577,7 @@ class PreferencesRepository
                 current.copy(postInteractionSettings = newPref)
             }
     }
+
+class MutedWordConflictException(
+    message: String = "Muted word was modified or removed on another device",
+) : IllegalStateException(message)

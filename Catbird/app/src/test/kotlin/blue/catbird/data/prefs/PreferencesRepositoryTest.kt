@@ -33,6 +33,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -361,5 +362,183 @@ class PreferencesRepositoryTest {
             assertEquals("spoiler", items[0].value)
             assertEquals(listOf("tag"), items[0].targets.map { it.value })
             assertEquals("all", items[0].actorTarget)
+        }
+
+    @Test
+    fun updateMutedWord_reconciles_unique_exact_migrated_row_and_preserves_new_id() =
+        runTest {
+            val migratedRow =
+                rawMutedWord(
+                    id = "tid-migrated",
+                    value = "spoiler",
+                    targets = listOf("content"),
+                    actorTarget = "all",
+                )
+            val otherSameValueRow =
+                rawMutedWord(
+                    id = "tid-other",
+                    value = "spoiler",
+                    targets = listOf("tag"),
+                    actorTarget = "all",
+                )
+            val (repo, putSlot) = createRepository(mutedWordsPref(otherSameValueRow, migratedRow))
+
+            val original =
+                MutedWord(
+                    id = null,
+                    value = "spoiler",
+                    targets = setOf(MutedWordTarget.CONTENT),
+                    actorTarget = "all",
+                    expiresAt = null,
+                )
+            val edited = original.copy(actorTarget = "exclude-following")
+
+            repo.updateMutedWord(word = edited, original = original).getOrThrow()
+
+            val items = mutedWordItems(putSlot.captured.preferences)
+            assertEquals(2, items.size)
+            assertEquals("tid-other", items[0].id)
+            assertEquals(listOf("tag"), items[0].targets.map { it.value })
+            assertEquals("all", items[0].actorTarget)
+
+            assertEquals("tid-migrated", items[1].id)
+            assertEquals("spoiler", items[1].value)
+            assertEquals(listOf("content"), items[1].targets.map { it.value })
+            assertEquals("exclude-following", items[1].actorTarget)
+        }
+
+    @Test
+    fun removeMutedWords_reconciles_unique_exact_migrated_row_with_idless_original() =
+        runTest {
+            val migratedRow =
+                rawMutedWord(
+                    id = "tid-migrated",
+                    value = "spoiler",
+                    targets = listOf("content"),
+                    actorTarget = "all",
+                )
+            val otherSameValueRow =
+                rawMutedWord(
+                    id = "tid-other",
+                    value = "spoiler",
+                    targets = listOf("tag"),
+                    actorTarget = "all",
+                )
+            val (repo, putSlot) = createRepository(mutedWordsPref(otherSameValueRow, migratedRow))
+
+            val original =
+                MutedWord(
+                    id = null,
+                    value = "spoiler",
+                    targets = setOf(MutedWordTarget.CONTENT),
+                    actorTarget = "all",
+                    expiresAt = null,
+                )
+
+            repo.removeMutedWords(listOf(original)).getOrThrow()
+
+            val items = mutedWordItems(putSlot.captured.preferences)
+            assertEquals(1, items.size)
+            assertEquals("tid-other", items[0].id)
+            assertEquals(listOf("tag"), items[0].targets.map { it.value })
+            assertEquals("all", items[0].actorTarget)
+        }
+
+    @Test
+    fun updateMutedWord_and_removeMutedWords_return_conflict_and_reload_when_only_different_same_value_row_exists() =
+        runTest {
+            val legacyRow = rawMutedWord(id = null, value = "spoiler", targets = listOf("content"), actorTarget = "all")
+            val (repo, _) = createRepository(mutedWordsPref(legacyRow))
+            assertEquals(
+                listOf(null),
+                repo.preferences.value.moderationPrefs.mutedWords
+                    .map { it.id },
+            )
+
+            val differentSameValueRow =
+                rawMutedWord(
+                    id = "tid-other",
+                    value = "spoiler",
+                    targets = listOf("tag"),
+                    actorTarget = "all",
+                )
+            coEvery { any<ATProtoClient.App.Bsky.Actor>().getPreferences(any()) } returns
+                ATProtoResponse(
+                    responseCode = 200,
+                    data = AppBskyActorGetPreferencesOutput(preferences = mutedWordsPref(differentSameValueRow)),
+                    errorBody = null,
+                )
+            val conflictPutSlot = slot<AppBskyActorPutPreferencesInput>()
+            coEvery { any<ATProtoClient.App.Bsky.Actor>().putPreferences(capture(conflictPutSlot)) } returns
+                ATProtoResponse(responseCode = 200, data = Unit, errorBody = null)
+
+            val original =
+                MutedWord(
+                    id = null,
+                    value = "spoiler",
+                    targets = setOf(MutedWordTarget.CONTENT),
+                    actorTarget = "all",
+                    expiresAt = null,
+                )
+            val edited = original.copy(actorTarget = "exclude-following")
+
+            val updateResult = repo.updateMutedWord(word = edited, original = original)
+            assertTrue(updateResult.isFailure)
+            assertTrue(updateResult.exceptionOrNull() is MutedWordConflictException)
+            assertFalse("Conflict should not write preferences", conflictPutSlot.isCaptured)
+            assertEquals(
+                listOf("tid-other"),
+                repo.preferences.value.moderationPrefs.mutedWords
+                    .map { it.id },
+            )
+
+            val removeResult = repo.removeMutedWords(listOf(original))
+            assertTrue(removeResult.isFailure)
+            assertTrue(removeResult.exceptionOrNull() is MutedWordConflictException)
+            assertFalse("Conflict should not write preferences", conflictPutSlot.isCaptured)
+        }
+
+    @Test
+    fun updateMutedWord_and_removeMutedWords_return_conflict_and_reload_when_migrated_rows_are_ambiguous() =
+        runTest {
+            val legacyRow = rawMutedWord(id = null, value = "spoiler", targets = listOf("content"), actorTarget = "all")
+            val (ambiguousRepo, _) = createRepository(mutedWordsPref(legacyRow))
+
+            val duplicateA = rawMutedWord(id = "tid-1", value = "spoiler", targets = listOf("content"), actorTarget = "all")
+            val duplicateB = rawMutedWord(id = "tid-2", value = "spoiler", targets = listOf("content"), actorTarget = "all")
+            coEvery { any<ATProtoClient.App.Bsky.Actor>().getPreferences(any()) } returns
+                ATProtoResponse(
+                    responseCode = 200,
+                    data = AppBskyActorGetPreferencesOutput(preferences = mutedWordsPref(duplicateA, duplicateB)),
+                    errorBody = null,
+                )
+            val ambiguousPutSlot = slot<AppBskyActorPutPreferencesInput>()
+            coEvery { any<ATProtoClient.App.Bsky.Actor>().putPreferences(capture(ambiguousPutSlot)) } returns
+                ATProtoResponse(responseCode = 200, data = Unit, errorBody = null)
+
+            val original =
+                MutedWord(
+                    id = null,
+                    value = "spoiler",
+                    targets = setOf(MutedWordTarget.CONTENT),
+                    actorTarget = "all",
+                    expiresAt = null,
+                )
+            val edited = original.copy(actorTarget = "exclude-following")
+
+            val ambiguousUpdate = ambiguousRepo.updateMutedWord(word = edited, original = original)
+            assertTrue(ambiguousUpdate.isFailure)
+            assertTrue(ambiguousUpdate.exceptionOrNull() is MutedWordConflictException)
+            assertFalse(ambiguousPutSlot.isCaptured)
+            assertEquals(
+                listOf("tid-1", "tid-2"),
+                ambiguousRepo.preferences.value.moderationPrefs.mutedWords
+                    .map { it.id },
+            )
+
+            val ambiguousRemove = ambiguousRepo.removeMutedWords(listOf(original))
+            assertTrue(ambiguousRemove.isFailure)
+            assertTrue(ambiguousRemove.exceptionOrNull() is MutedWordConflictException)
+            assertFalse(ambiguousPutSlot.isCaptured)
         }
 }
