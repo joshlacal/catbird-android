@@ -33,10 +33,12 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,29 +69,30 @@ fun TagFeedScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val resources by rememberUpdatedState(LocalResources.current)
     val clipLabel = stringResource(R.string.tag_feed_link)
     val copied = stringResource(R.string.tag_feed_copied)
-    val retryLabel = stringResource(R.string.tag_feed_retry)
+    val retryLabel by rememberUpdatedState(stringResource(R.string.tag_feed_retry))
 
     LaunchedEffect(viewModel) {
         viewModel.muteEvents.collect { event ->
             when (event) {
                 is TagMuteEvent.Muted -> {
                     snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.hashtag_muted, event.displayTag),
+                        message = resources.getString(R.string.hashtag_muted, event.displayTag),
                         duration = SnackbarDuration.Short,
                     )
                 }
                 is TagMuteEvent.Unmuted -> {
                     snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.hashtag_unmuted, event.displayTag),
+                        message = resources.getString(R.string.hashtag_unmuted, event.displayTag),
                         duration = SnackbarDuration.Short,
                     )
                 }
                 is TagMuteEvent.Error -> {
                     val result =
                         snackbarHostState.showSnackbar(
-                            message = context.getString(R.string.hashtag_mute_error, event.displayTag),
+                            message = resources.getString(R.string.hashtag_mute_error, event.displayTag),
                             actionLabel = retryLabel,
                             duration = SnackbarDuration.Long,
                         )
