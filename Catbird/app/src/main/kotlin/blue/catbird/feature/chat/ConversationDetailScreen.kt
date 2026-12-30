@@ -6,8 +6,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -18,12 +21,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -119,10 +120,13 @@ import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
 import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
+import blue.catbird.feature.chat.components.ChatReactionDetailItem
+import blue.catbird.feature.chat.components.ChatReactionsDetailSheet
 import blue.catbird.feature.chat.components.ConversationLifecycleDraftEffect
 import blue.catbird.feature.chat.components.DecryptedImageBubble
 import blue.catbird.feature.chat.components.EncryptedChatPhoto
 import blue.catbird.feature.chat.components.EncryptedChatPhotoViewer
+import blue.catbird.feature.chat.components.EncryptionTrustSheet
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
 import blue.catbird.feature.chat.components.LeaveConversationDialog
 import blue.catbird.feature.chat.components.PhotoReviewDialog
@@ -150,12 +154,12 @@ import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
-import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.mls.unsupportedAttachmentLabel
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.security.findFragmentActivity
 import blue.catbird.security.rememberBiometricAuthManager
 import blue.catbird.theme.CatbirdMotion
+import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.theme.SentBubble
 import blue.catbird.theme.topBarInlineTitleStyle
@@ -180,6 +184,7 @@ fun ConversationDetailScreen(
     showBackButton: Boolean = true,
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
+    onOpenDeviceManagement: () -> Unit = {},
     viewModel: ConversationDetailViewModel =
         rememberConversationViewModel(
             keyPrefix = "mls_",
@@ -198,11 +203,21 @@ fun ConversationDetailScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var showReportSheet by rememberSaveable { mutableStateOf(false) }
     var showBlockConfirmDialog by rememberSaveable { mutableStateOf(false) }
+    var showEncryptionTrustSheet by rememberSaveable { mutableStateOf(false) }
     var selectedMessageForActionsId by remember { mutableStateOf<String?>(null) }
+    var selectedMessageForReactionsDetailId by rememberSaveable { mutableStateOf<String?>(null) }
     val selectedMessageForActions =
         remember(uiState.messages, selectedMessageForActionsId) {
             selectedMessageForActionsId?.let { id -> uiState.messages.firstOrNull { it.id == id } }
         }
+    val openEncryptionTrustSheet: () -> Unit = {
+        showEncryptionTrustSheet = true
+        if (uiState.activeRepinProposal == null && !uiState.isLoadingRepinProposal) {
+            uiState.peerRepinAlertDids.firstOrNull()?.let { changedPeerDid ->
+                viewModel.openPeerRepinReview(changedPeerDid)
+            }
+        }
+    }
     val isMuted = isMutedNow(uiState.mutedUntil)
 
     val context = LocalContext.current
@@ -379,14 +394,19 @@ fun ConversationDetailScreen(
         getDraft = viewModel::getDraft,
     )
 
-    uiState.activeRepinProposal?.let { proposal ->
-        PeerRepinReviewDialog(
-            proposal = proposal,
-            isConfirming = uiState.isConfirmingRepin,
-            onConfirm = {
-                viewModel.confirmPeerRepin(proposal.did, proposal.offeredHeadHex)
+    if (showEncryptionTrustSheet || uiState.activeRepinProposal != null) {
+        EncryptionTrustSheet(
+            proposal = uiState.activeRepinProposal,
+            witnessAnomaly = uiState.witnessAnomaly,
+            isLoadingProposal = uiState.isLoadingRepinProposal,
+            isConfirmingRepin = uiState.isConfirmingRepin,
+            onConfirmRepin = { did, offeredHeadHex ->
+                viewModel.confirmPeerRepin(did, offeredHeadHex)
             },
-            onDismiss = viewModel::dismissPeerRepinReview,
+            onDismiss = {
+                showEncryptionTrustSheet = false
+                viewModel.dismissPeerRepinReview()
+            },
         )
     }
 
@@ -398,45 +418,53 @@ fun ConversationDetailScreen(
                 TopAppBar(
                     windowInsets = CatbirdWindowInsets.topAppBarWindowInsets(),
                     title = {
-                        Column(
-                            modifier =
-                                if (uiState.isGroup) {
-                                    Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .semantics {
-                                            role = Role.Button
-                                            contentDescription =
-                                                "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
-                                        }.clickable {
-                                            onGroupDetailClick(uiState.conversationId)
-                                        }
-                                } else {
-                                    Modifier
-                                },
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            IconButton(
+                                onClick = openEncryptionTrustSheet,
+                                modifier =
+                                    Modifier
+                                        .size(48.dp)
+                                        .testTag("mls_encryption_status_button"),
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.VerifiedUser,
-                                    contentDescription = "End-to-end encrypted",
-                                    modifier = Modifier.size(18.dp),
+                                    contentDescription = stringResource(R.string.chat_encryption_and_safety_number),
+                                    modifier = Modifier.size(20.dp),
                                     tint = semanticColors.encryptionShield,
                                 )
+                            }
+                            Column(
+                                modifier =
+                                    if (uiState.isGroup) {
+                                        Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .semantics {
+                                                role = Role.Button
+                                                contentDescription =
+                                                    "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
+                                            }.clickable {
+                                                onGroupDetailClick(uiState.conversationId)
+                                            }
+                                    } else {
+                                        Modifier
+                                    },
+                            ) {
                                 Text(
                                     text = uiState.conversationName,
                                     style = topBarInlineTitleStyle(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                            if (uiState.isGroup && uiState.memberCount > 0) {
-                                Text(
-                                    text = stringResource(R.string.chat_members, uiState.memberCount),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                if (uiState.isGroup && uiState.memberCount > 0) {
+                                    Text(
+                                        text = stringResource(R.string.chat_members, uiState.memberCount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     },
@@ -549,31 +577,6 @@ fun ConversationDetailScreen(
                         }
                     },
                 )
-                // E2E encryption badge
-                Row(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .background(semanticColors.encryptionShield.copy(alpha = 0.12f))
-                            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                            .padding(horizontal = 16.dp, vertical = 5.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.VerifiedUser,
-                        contentDescription = null,
-                        modifier = Modifier.size(13.dp),
-                        tint = semanticColors.encryptionShield,
-                    )
-                    Text(
-                        text = stringResource(R.string.chat_end_to_end_encrypted),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                        color = semanticColors.encryptionText,
-                    )
-                }
-
                 // Layer 3: persistent quarantine banner. Shows whenever the
                 // conversation has been paused by the orchestrator due to a
                 // peer's bad commits / repeated framing failures. Reset CTA
@@ -589,18 +592,21 @@ fun ConversationDetailScreen(
                 }
 
                 if (uiState.isPendingDeviceAccess) {
-                    PendingDeviceAccessBanner()
+                    PendingDeviceAccessBanner(onOpenDevices = onOpenDeviceManagement)
                 }
 
                 uiState.witnessAnomaly?.let {
-                    WitnessAnomalyThreadBanner()
+                    WitnessAnomalyThreadBanner(onInspect = openEncryptionTrustSheet)
                 }
 
                 uiState.peerRepinAlertDids.firstOrNull()?.let { changedPeerDid ->
                     PeerSafetyKeyChangedBanner(
                         peerDid = changedPeerDid,
                         isLoadingProposal = uiState.isLoadingRepinProposal,
-                        onReviewAndVerify = { viewModel.openPeerRepinReview(changedPeerDid) },
+                        onReviewAndVerify = {
+                            showEncryptionTrustSheet = true
+                            viewModel.openPeerRepinReview(changedPeerDid)
+                        },
                     )
                 }
 
@@ -616,10 +622,9 @@ fun ConversationDetailScreen(
         bottomBar = {
             Column(
                 modifier =
-                    Modifier
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
-                        ).navigationBarsPadding(),
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal),
+                    ),
             ) {
                 if (uiState.isPendingInvitation) {
                     InvitationActionBar(
@@ -834,6 +839,9 @@ fun ConversationDetailScreen(
                                 onToggleReaction = { emoji ->
                                     viewModel.toggleReaction(message.id, emoji)
                                 },
+                                onShowReactionsDetail = {
+                                    selectedMessageForReactionsDetailId = message.id
+                                },
                                 onLongPress = {
                                     val canShowActions =
                                         message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
@@ -864,23 +872,6 @@ fun ConversationDetailScreen(
                         Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
                     }
                 }
-            }
-        }
-
-        uiState.error?.let { error ->
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.BottomCenter) {
-                Text(
-                    error,
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier =
-                        Modifier
-                            .padding(8.dp)
-                            .background(
-                                MaterialTheme.colorScheme.errorContainer,
-                                RoundedCornerShape(8.dp),
-                            ).padding(horizontal = 12.dp, vertical = 6.dp),
-                )
             }
         }
     }
@@ -977,6 +968,36 @@ fun ConversationDetailScreen(
             onReport = null,
         )
     }
+
+    selectedMessageForReactionsDetailId?.let { messageId ->
+        val rawReactions = uiState.reactions[messageId].orEmpty()
+        if (rawReactions.isNotEmpty()) {
+            val detailItems =
+                remember(rawReactions, uiState.members) {
+                    val membersByDid =
+                        uiState.members.associateBy { MlsSdkManager.stripDidFragment(it.did).lowercase() }
+                    rawReactions.map { rx ->
+                        val canonical = MlsSdkManager.stripDidFragment(rx.senderDid).lowercase()
+                        val member = membersByDid[canonical]
+                        val displayName =
+                            member?.displayName?.takeIf { it.isNotBlank() }
+                                ?: member?.handle?.takeIf { it.isNotBlank() }
+                                ?: rx.senderDid.takeLast(12)
+                        ChatReactionDetailItem(
+                            emoji = rx.emoji,
+                            senderDid = rx.senderDid,
+                            displayName = displayName,
+                            handle = member?.handle,
+                            avatarUrl = member?.avatar,
+                        )
+                    }
+                }
+            ChatReactionsDetailSheet(
+                reactions = detailItems,
+                onDismiss = { selectedMessageForReactionsDetailId = null },
+            )
+        }
+    }
 }
 
 @Composable
@@ -994,6 +1015,7 @@ private fun MessageBubble(
     replyParentPreview: String?,
     onRetrySend: (String) -> Unit = {},
     onToggleReaction: (String) -> Unit,
+    onShowReactionsDetail: () -> Unit = {},
     onLongPress: () -> Unit,
     onQuotedParentClick: () -> Unit,
     onImageClick: (EncryptedChatPhoto) -> Unit,
@@ -1061,6 +1083,7 @@ private fun MessageBubble(
                                 count = group.count,
                                 hasReacted = group.hasReacted,
                                 onClick = { onToggleReaction(group.emoji) },
+                                onLongClick = onShowReactionsDetail,
                             )
                         }
                     }
@@ -1123,18 +1146,26 @@ private fun MessageBubble(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ReactionChip(
     emoji: String,
     count: Int,
     hasReacted: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val containerColor =
         if (hasReacted) {
             MaterialTheme.colorScheme.primaryContainer
         } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        }
+    val borderColor =
+        if (hasReacted) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
         }
     val contentColor =
         if (hasReacted) {
@@ -1144,22 +1175,32 @@ internal fun ReactionChip(
         }
     val stateDescription = if (hasReacted) ", reacted" else ""
     val semanticsDesc = "$emoji reaction, $count ${if (count == 1) "reaction" else "reactions"}$stateDescription"
+    val chipShape = RoundedCornerShape(14.dp)
 
-    Row(
+    Box(
         modifier =
             Modifier
                 .semantics(mergeDescendants = true) {
+                    role = Role.Button
                     contentDescription = semanticsDesc
-                }.clickable(role = Role.Button, onClick = onClick)
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(12.dp))
+                }.combinedClickable(
+                    onClick = onClick,
+                    onLongClick = onLongClick,
+                ).minimumInteractiveComponentSize()
+                .heightIn(min = 28.dp)
+                .clip(chipShape)
                 .background(containerColor)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .border(1.dp, borderColor, chipShape)
+                .padding(horizontal = 8.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(text = emoji, style = MaterialTheme.typography.bodySmall)
-        Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(text = emoji, style = MaterialTheme.typography.labelMedium)
+            Text(text = count.toString(), style = MaterialTheme.typography.labelSmall, color = contentColor)
+        }
     }
 }
 
@@ -1449,7 +1490,7 @@ private fun QuarantineBanner(
 }
 
 @Composable
-internal fun PendingDeviceAccessBanner() {
+internal fun PendingDeviceAccessBanner(onOpenDevices: () -> Unit = {}) {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
         shape = RoundedCornerShape(18.dp),
@@ -1459,32 +1500,47 @@ internal fun PendingDeviceAccessBanner() {
                 .padding(horizontal = 12.dp, vertical = 6.dp)
                 .testTag("pending_device_access_banner"),
     ) {
-        Row(
+        Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(
-                Icons.Default.Lock,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(20.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.chat_device_waiting_for_approval),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Icon(
+                    Icons.Default.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp),
                 )
-                Text(
-                    text =
-                        stringResource(R.string.chat_approve_this_device_from_an_existing),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.chat_device_waiting_for_approval),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_approve_this_device_from_an_existing),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.88f),
+                    )
+                }
+            }
+            Button(
+                onClick = onOpenDevices,
+                shape = CircleShape,
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("pending_device_access_action_button"),
+            ) {
+                Text(stringResource(R.string.chat_unlock_this_device))
             }
         }
     }
@@ -1496,6 +1552,7 @@ internal fun PeerSafetyKeyChangedBanner(
     isLoadingProposal: Boolean,
     onReviewAndVerify: () -> Unit,
 ) {
+    val reduceMotion = LocalAccessibilityPreferences.current.reduceMotion
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = RoundedCornerShape(18.dp),
@@ -1536,9 +1593,12 @@ internal fun PeerSafetyKeyChangedBanner(
                 onClick = onReviewAndVerify,
                 enabled = !isLoadingProposal,
                 shape = CircleShape,
-                modifier = Modifier.testTag("peer_identity_review_button"),
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("peer_identity_review_button"),
             ) {
-                if (isLoadingProposal) {
+                if (isLoadingProposal && !reduceMotion) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                 } else {
                     Text(stringResource(R.string.chat_verify))
@@ -1549,7 +1609,7 @@ internal fun PeerSafetyKeyChangedBanner(
 }
 
 @Composable
-internal fun WitnessAnomalyThreadBanner() {
+internal fun WitnessAnomalyThreadBanner(onInspect: () -> Unit = {}) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         shape = RoundedCornerShape(18.dp),
@@ -1581,98 +1641,26 @@ internal fun WitnessAnomalyThreadBanner() {
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
                 Text(
-                    text =
-                        stringResource(R.string.chat_a_mismatch_was_detected_between_the),
+                    text = stringResource(R.string.chat_a_mismatch_was_detected_between_the),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.9f),
                 )
             }
+            OutlinedButton(
+                onClick = onInspect,
+                shape = CircleShape,
+                modifier =
+                    Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("witness_anomaly_inspect_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_verify),
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
         }
     }
-}
-
-@Composable
-internal fun PeerRepinReviewDialog(
-    proposal: PeerRepinProposalInfo,
-    isConfirming: Boolean,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val holdActive = proposal.holdRemainingMs > 0L
-    val holdHours = ((proposal.holdRemainingMs + 3_599_999L) / 3_600_000L).coerceAtLeast(1L)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier =
-            Modifier
-                .adaptiveDialogWidth()
-                .testTag("peer_repin_review_dialog"),
-        shape = RoundedCornerShape(28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        icon = { Icon(Icons.Default.VerifiedUser, contentDescription = null) },
-        title = { Text(stringResource(R.string.chat_verify_new_safety_number), fontWeight = FontWeight.Bold) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = stringResource(R.string.chat_compare_this_safety_number_out_of),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                proposal.oldSafetyNumber?.let { oldNumber ->
-                    Text(
-                        text = stringResource(R.string.chat_previous_safety_number),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = oldNumber,
-                        fontFamily = FontFamily.Monospace,
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.chat_new_safety_number),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = proposal.safetyNumber,
-                    fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.testTag("peer_repin_safety_number"),
-                )
-                if (holdActive) {
-                    Text(
-                        text = stringResource(R.string.chat_safety_hold_active_re_pinning_unlocks, holdHours),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.tertiary,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                enabled = !holdActive && !isConfirming,
-                shape = CircleShape,
-                modifier = Modifier.testTag("peer_repin_confirm_button"),
-            ) {
-                if (isConfirming) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                }
-                Text(stringResource(R.string.chat_verify_re_pin))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, shape = CircleShape) {
-                Text(stringResource(R.string.common_close))
-            }
-        },
-    )
 }
 
 @Composable

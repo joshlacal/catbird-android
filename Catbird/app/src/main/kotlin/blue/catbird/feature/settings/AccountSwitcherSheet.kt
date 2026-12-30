@@ -165,6 +165,7 @@ class AccountSwitcherViewModel internal constructor(
 fun AccountSwitcherSheet(
     onDismiss: () -> Unit,
     onAddAccount: () -> Unit = {},
+    onAccountSwitched: () -> Unit = {},
     viewModel: AccountSwitcherViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -226,6 +227,7 @@ fun AccountSwitcherSheet(
                                 ).selectable(selected = isCurrent, enabled = !isSwitching, role = Role.RadioButton) {
                                     if (!isCurrent) {
                                         viewModel.switchAccount(account.did) {
+                                            onAccountSwitched()
                                             onDismiss()
                                         }
                                     } else {
@@ -295,7 +297,14 @@ fun AccountSwitcherSheet(
             uiState.errorMessage?.let { message ->
                 AccountSwitchErrorCard(
                     message = message,
-                    onRetry = { viewModel.retry(onSwitched = onDismiss) },
+                    onRetry = {
+                        viewModel.retry(
+                            onSwitched = {
+                                onAccountSwitched()
+                                onDismiss()
+                            },
+                        )
+                    },
                 )
             }
 

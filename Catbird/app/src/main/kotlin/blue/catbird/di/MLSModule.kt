@@ -12,6 +12,8 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import javax.inject.Singleton
 
 /**
@@ -20,58 +22,63 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object MLSModule {
-
     @Provides
     @Singleton
-    fun provideDeviceManagementGateway(
-        impl: MlsDeviceManagementGateway,
-    ): DeviceManagementGateway = impl
+    fun provideDeviceManagementGateway(impl: MlsDeviceManagementGateway): DeviceManagementGateway = impl
 
     @Provides
     @Singleton
     fun provideMLSGroupEnumerator(
         sdkManager: MlsSdkManager,
-    ): MLSGroupEnumerator = object : MLSGroupEnumerator {
-        override suspend fun listConversationSnapshots(): List<ConvoSnapshot> {
-            return sdkManager.conversationsFlow.value.map { convo ->
-                val dids = sdkManager.getMembersSnapshot(convo.conversationID).map { it.did }
-                ConvoSnapshot(id = convo.conversationID, memberDids = dids)
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+    ): MLSGroupEnumerator =
+        object : MLSGroupEnumerator {
+            override suspend fun listConversationSnapshots(): List<ConvoSnapshot> =
+                withContext(ioDispatcher) {
+                    sdkManager.conversationsFlow.value.map { convo ->
+                        val dids = sdkManager.getMembersSnapshot(convo.conversationID).map { it.did }
+                        ConvoSnapshot(id = convo.conversationID, memberDids = dids)
+                    }
+                }
+
+            override suspend fun leaveConversation(convoId: String) {
+                sdkManager.leaveConversation(convoId)
             }
         }
-
-        override suspend fun leaveConversation(convoId: String) {
-            sdkManager.leaveConversation(convoId)
-        }
-    }
 
     @Provides
     @Singleton
     fun provideMLSGraphBlockPublisher(
         profileRepository: ProfileRepository,
         moderationRepository: ModerationRepository,
-    ): MLSGraphBlockPublisher = object : MLSGraphBlockPublisher {
-        override suspend fun blockUser(did: String) {
-            profileRepository.blockUser(did).getOrThrow()
-        }
+    ): MLSGraphBlockPublisher =
+        object : MLSGraphBlockPublisher {
+            override suspend fun blockUser(did: String) {
+                profileRepository.blockUser(did).getOrThrow()
+            }
 
-        override suspend fun unblockUser(did: String) {
-            val blockUri = findBlockRecordUri(did) ?: return
-            profileRepository.unblockUser(blockUri).getOrThrow()
-        }
+            override suspend fun unblockUser(did: String) {
+                val blockUri = findBlockRecordUri(did) ?: return
+                profileRepository.unblockUser(blockUri).getOrThrow()
+            }
 
-        override suspend fun listOwnBlocks(): Set<String> {
-            val dids = LinkedHashSet<String>()
-            var cursor: String? = null
-            do {
-                val page = moderationRepository.getBlockedAccounts(cursor).getOrElse { break }
-                page.profiles.forEach { dids += it.did }
-                cursor = page.cursor
-            } while (!cursor.isNullOrBlank())
-            return dids
-        }
+            override suspend fun listOwnBlocks(): Set<String> {
+                val dids = LinkedHashSet<String>()
+                var cursor: String? = null
+                do {
+                    val page = moderationRepository.getBlockedAccounts(cursor).getOrElse { break }
+                    page.profiles.forEach { dids += it.did }
+                    cursor = page.cursor
+                } while (!cursor.isNullOrBlank())
+                return dids
+            }
 
-        private suspend fun findBlockRecordUri(did: String): String? {
-            return profileRepository.getProfile(did).getOrNull()?.viewer?.blocking
+            private suspend fun findBlockRecordUri(did: String): String? {
+                return profileRepository
+                    .getProfile(did)
+                    .getOrNull()
+                    ?.viewer
+                    ?.blocking
+            }
         }
-    }
 }
