@@ -80,8 +80,9 @@ data class AppNotification(
     val recordCreatedAt: String? = null,
     val labels: List<LabelValue> = emptyList(),
 ) {
-    val indexedAtInstant: Instant
-        get() = runCatching { Instant.parse(indexedAt) }.getOrDefault(Instant.EPOCH)
+    val indexedAtInstant: Instant by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        runCatching { Instant.parse(indexedAt) }.getOrDefault(Instant.EPOCH)
+    }
 }
 
 data class NotificationItem(
@@ -97,10 +98,16 @@ data class NotificationItem(
     val isUnread: Boolean
         get() = !primary.isRead || additional.any { !it.isRead }
 
-    val authors: List<NotificationAuthor>
-        get() =
-            (listOf(primary.author) + additional.map { it.author })
-                .distinctBy { it.did }
+    val authors: List<NotificationAuthor> by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        if (additional.isEmpty()) {
+            listOf(primary.author)
+        } else {
+            buildList(additional.size + 1) {
+                add(primary.author)
+                additional.forEach { add(it.author) }
+            }.distinctBy { it.did }
+        }
+    }
 }
 
 data class NotificationFeedPage(
