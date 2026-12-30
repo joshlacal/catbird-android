@@ -31,6 +31,7 @@ data class VoicePreviewPlaybackState(
 class VoicePreviewPlayer(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val trackFactory: (sampleRate: Int) -> AudioTrack = ::defaultStreamAudioTrack,
 ) {
     private val _state = MutableStateFlow(VoicePreviewPlaybackState())
     val state: StateFlow<VoicePreviewPlaybackState> = _state.asStateFlow()
@@ -119,6 +120,10 @@ class VoicePreviewPlayer(
         playbackJob?.cancel()
         playbackJob = null
         releaseTrack()
+        cachedSamples = null
+        loadedFilePath = null
+        cachedSampleRate = VOICE_SAMPLE_RATE_HZ
+        cachedDurationMs = 0L
         currentSampleOffset = 0
         pendingSeekProgress = null
         _state.value = VoicePreviewPlaybackState()
@@ -126,9 +131,6 @@ class VoicePreviewPlayer(
 
     fun release() {
         stop()
-        cachedSamples = null
-        loadedFilePath = null
-        cachedDurationMs = 0L
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -176,32 +178,7 @@ class VoicePreviewPlayer(
 
     private fun prepareStreamTrack(sampleRate: Int) {
         releaseTrack()
-        val minBuffer =
-            AudioTrack.getMinBufferSize(
-                sampleRate,
-                AudioFormat.CHANNEL_OUT_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-            )
-        val bufferBytes = (minBuffer * STREAM_BUFFER_MULTIPLIER).coerceAtLeast(MIN_STREAM_BUFFER_BYTES)
-        val track =
-            AudioTrack
-                .Builder()
-                .setAudioAttributes(
-                    AudioAttributes
-                        .Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                ).setAudioFormat(
-                    AudioFormat
-                        .Builder()
-                        .setSampleRate(sampleRate)
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                        .build(),
-                ).setBufferSizeInBytes(bufferBytes)
-                .setTransferMode(AudioTrack.MODE_STREAM)
-                .build()
+        val track = trackFactory(sampleRate)
         synchronized(lock) {
             audioTrack = track
         }
@@ -213,6 +190,14 @@ class VoicePreviewPlayer(
         val sampleRate = cachedSampleRate
         if (currentSampleOffset >= samples.size) {
             currentSampleOffset = 0
+        }
+        val hasTrack = synchronized(lock) { audioTrack != null }
+        if (!hasTrack) {
+            runCatching { prepareStreamTrack(sampleRate) }.onFailure { err ->
+                Timber.e(err, "Failed to prepare AudioTrack for voice preview")
+                _state.value = _state.value.copy(isPlaying = false)
+                return
+            }
         }
         val initialProgress = (currentSampleOffset.toFloat() / samples.size.coerceAtLeast(1)).coerceIn(0f, 1f)
         _state.value =
@@ -236,7 +221,11 @@ class VoicePreviewPlayer(
         durationMs: Long,
     ) {
         val chunkSamples = (sampleRate / CHUNKS_PER_SECOND).coerceAtLeast(MIN_CHUNK_SAMPLES)
-        val track = synchronized(lock) { audioTrack } ?: return
+        val track = synchronized(lock) { audioTrack }
+        if (track == null) {
+            _state.value = _state.value.copy(isPlaying = false)
+            return
+        }
         try {
             runCatching { track.play() }.onFailure { err ->
                 Timber.e(err, "AudioTrack failed to start voice preview")
@@ -244,32 +233,13 @@ class VoicePreviewPlayer(
                 return
             }
 
-            while (currentCoroutineContext().isActive && currentSampleOffset < samples.size) {
-                val remaining = samples.size - currentSampleOffset
-                val toWrite = remaining.coerceAtMost(chunkSamples)
-                val written = track.write(samples, currentSampleOffset, toWrite, AudioTrack.WRITE_BLOCKING)
-                if (written <= 0) {
-                    break
-                }
-                currentSampleOffset += written
-                val progress = (currentSampleOffset.toFloat() / samples.size.coerceAtLeast(1)).coerceIn(0f, 1f)
-                _state.value =
-                    VoicePreviewPlaybackState(
-                        isPlaying = true,
-                        progress = progress,
-                        positionMs = positionMsForProgress(durationMs, progress),
-                        durationMs = durationMs,
-                    )
-            }
-
-            if (currentCoroutineContext().isActive && currentSampleOffset >= samples.size) {
+            val completedNormally = writeSampleChunks(track, samples, chunkSamples, durationMs)
+            if (!completedNormally) {
+                synchronized(lock) { track.pauseAndFlushSafe() }
+                _state.value = _state.value.copy(isPlaying = false)
+            } else if (currentCoroutineContext().isActive && currentSampleOffset >= samples.size) {
                 currentSampleOffset = 0
-                synchronized(lock) {
-                    runCatching {
-                        track.pause()
-                        track.flush()
-                    }
-                }
+                synchronized(lock) { track.pauseAndFlushSafe() }
                 _state.value =
                     VoicePreviewPlaybackState(
                         isPlaying = false,
@@ -286,13 +256,37 @@ class VoicePreviewPlayer(
         }
     }
 
+    private suspend fun writeSampleChunks(
+        track: AudioTrack,
+        samples: ShortArray,
+        chunkSamples: Int,
+        durationMs: Long,
+    ): Boolean {
+        while (currentCoroutineContext().isActive && currentSampleOffset < samples.size) {
+            val remaining = samples.size - currentSampleOffset
+            val toWrite = remaining.coerceAtMost(chunkSamples)
+            val written = track.write(samples, currentSampleOffset, toWrite, AudioTrack.WRITE_BLOCKING)
+            if (written <= 0) {
+                Timber.w("AudioTrack write failed during voice preview (result=%d)", written)
+                return false
+            }
+            currentSampleOffset += written
+            val progress = (currentSampleOffset.toFloat() / samples.size.coerceAtLeast(1)).coerceIn(0f, 1f)
+            _state.value =
+                VoicePreviewPlaybackState(
+                    isPlaying = true,
+                    progress = progress,
+                    positionMs = positionMsForProgress(durationMs, progress),
+                    durationMs = durationMs,
+                )
+        }
+        return true
+    }
+
     private fun releaseTrack() {
         synchronized(lock) {
             audioTrack?.let { track ->
-                runCatching {
-                    track.pause()
-                    track.flush()
-                }
+                track.pauseAndFlushSafe()
                 runCatching { track.release() }
             }
             audioTrack = null
@@ -303,7 +297,49 @@ class VoicePreviewPlayer(
         private const val MILLIS_PER_SECOND = 1_000L
         private const val CHUNKS_PER_SECOND = 20
         private const val MIN_CHUNK_SAMPLES = 256
-        private const val STREAM_BUFFER_MULTIPLIER = 2
-        private const val MIN_STREAM_BUFFER_BYTES = 4_096
     }
+}
+
+private const val STREAM_BUFFER_MULTIPLIER = 2
+private const val MIN_STREAM_BUFFER_BYTES = 4_096
+
+private fun AudioTrack.pauseAndFlushSafe() {
+    runCatching {
+        pause()
+        flush()
+    }
+}
+
+private fun defaultStreamAudioTrack(sampleRate: Int): AudioTrack {
+    val minBuffer =
+        AudioTrack.getMinBufferSize(
+            sampleRate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+    val bufferBytes = (minBuffer * STREAM_BUFFER_MULTIPLIER).coerceAtLeast(MIN_STREAM_BUFFER_BYTES)
+    val track =
+        AudioTrack
+            .Builder()
+            .setAudioAttributes(
+                AudioAttributes
+                    .Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            ).setAudioFormat(
+                AudioFormat
+                    .Builder()
+                    .setSampleRate(sampleRate)
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build(),
+            ).setBufferSizeInBytes(bufferBytes)
+            .setTransferMode(AudioTrack.MODE_STREAM)
+            .build()
+    if (track.state != AudioTrack.STATE_INITIALIZED) {
+        runCatching { track.release() }
+        error("AudioTrack failed to initialize for sampleRate=$sampleRate")
+    }
+    return track
 }
