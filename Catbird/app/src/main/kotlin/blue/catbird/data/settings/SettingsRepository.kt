@@ -452,6 +452,12 @@ class SettingsRepository(
 
     fun observeAutoplayDisabled(): Flow<Boolean> = observeKey(KEY_AUTOPLAY_DISABLED) { autoplayDisabled }
 
+    var captionsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CAPTIONS_ENABLED, false)
+        set(value) = prefs.edit { putBoolean(KEY_CAPTIONS_ENABLED, value) }
+
+    fun observeCaptionsEnabled(): Flow<Boolean> = observeKey(KEY_CAPTIONS_ENABLED) { captionsEnabled }
+
     var largeAltBadgeEnabled: Boolean
         get() = prefs.getBoolean(KEY_LARGE_ALT_BADGE, false)
         set(value) = prefs.edit { putBoolean(KEY_LARGE_ALT_BADGE, value) }
@@ -852,6 +858,7 @@ class SettingsRepository(
 
         private const val KEY_EXTERNAL_EMBED_PREFIX = "external_embed_"
         private const val KEY_AUTOPLAY_DISABLED = "autoplay_disabled"
+        private const val KEY_CAPTIONS_ENABLED = "captions_enabled"
         private const val KEY_LARGE_ALT_BADGE = "large_alt_badge"
         private const val KEY_CONTENT_LANGUAGES = "content_languages"
         private const val KEY_TRENDING_TOPICS_DISABLED = "trending_topics_disabled"
