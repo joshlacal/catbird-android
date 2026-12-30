@@ -15,10 +15,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -38,6 +40,8 @@ class FeedPlaybackCoordinator
 
         private val _activeKey = MutableStateFlow<String?>(null)
         val activeKey: StateFlow<String?> = _activeKey.asStateFlow()
+
+        fun isActiveFlow(key: String): Flow<Boolean> = _activeKey.map { it == key }.distinctUntilChanged()
 
         val autoplayEnabled: StateFlow<Boolean> =
             settings
