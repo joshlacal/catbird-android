@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Catbird</string>
     <string name="shortcut_target_package" translatable="false">blue.catbird</string>
     <string name="passkey_asset_statements" translatable="false">[{\"include\":\"https://passkey.catbird.blue/.well-known/assetlinks.json\"}]</string>
@@ -233,4 +233,186 @@
     <string name="settings_detail_your_interests_subtitle">Choose topics to personalize Discover and Explore recommendations</string>
     <string name="settings_interests_description">Pick your interests to help tailor your Discover feed and Explore recommendations. Changes are saved automatically.</string>
     <string name="settings_interests_empty_tip">Select a few topics above to get more personalized feed, account, and starter pack recommendations. You can change these anytime.</string>
+
+    <!-- Atmosphere Groups Workspaces & MLS Channels -->
+    <string name="workspaces_title">Workspaces</string>
+    <string name="workspaces_opt_in_action">Workspaces</string>
+    <string name="workspaces_rail_dms_label">Direct messages</string>
+    <string name="workspaces_rail_add_label">Create or join workspace</string>
+    <string name="workspaces_rail_unread_cd" tools:ignore="PluralsCandidate">%1$s, %2$d unread</string>
+    <string name="workspaces_header_byo_host">Host: %1$s</string>
+    <string name="workspaces_member_count_label" tools:ignore="PluralsCandidate">%1$d members</string>
+    <string name="workspaces_acting_as_group_badge">Acting as %1$s via %2$s</string>
+    <string name="workspaces_acting_as_group_signin_title">Sign in as %1$s to open encrypted chat</string>
+    <string name="workspaces_acting_as_group_signin_body">Group accounts like %1$s cannot hold encrypted chat keys directly. Sign in to %2$s on this device to read and send channel messages.</string>
+    <string name="workspaces_acting_as_group_signin_cta">Sign in as %1$s</string>
+    <string name="workspaces_unenabled_group_title">Channels are not enabled yet</string>
+    <string name="workspaces_unenabled_group_admin_body">Enable end-to-end encrypted channels for %1$s to create #general and organize discussions by category.</string>
+    <string name="workspaces_unenabled_group_member_body">Ask an admin of %1$s to enable channels so members can chat here.</string>
+    <string name="workspaces_enable_channels_cta">Enable channels</string>
+    <string name="workspaces_ask_admin_notice">Ask an admin to enable channels</string>
+    <string name="workspaces_host_unreachable_title">Workspace host unreachable</string>
+    <string name="workspaces_host_unreachable_body">Existing encrypted channels remain available while %1$s reconnects.</string>
+    <string name="workspaces_channel_unlinked_title">Channel unlinked from workspace</string>
+    <string name="workspaces_channel_unlinked_body">The channel record was removed from the workspace host. Existing members can still read and chat here.</string>
+    <string name="workspaces_unverified_binding_title">Unverified workspace binding</string>
+    <string name="workspaces_unverified_binding_body">This channel\'s cryptographic workspace binding could not be verified. Automatic roster sync and posting are paused.</string>
+    <string name="workspaces_drift_banner_title">Workspace roster out of sync</string>
+    <string name="workspaces_drift_banner_summary" tools:ignore="PluralsCandidate">%1$d removed · %2$d role changes · %3$d extra channels to rotate</string>
+    <string name="workspaces_drift_sync_cta">Sync &amp; rotate</string>
+    <string name="workspaces_drift_syncing">Syncing…</string>
+    <string name="workspaces_drift_up_to_date">Roster is up to date</string>
+    <string name="workspaces_channel_uncategorized">Channels</string>
+    <string name="workspaces_channel_archived_badge">Archived</string>
+    <string name="workspaces_channel_private_badge">Private</string>
+    <string name="workspaces_channel_admins_only_badge">Admins only</string>
+    <string name="workspaces_channel_mods_and_admins_badge">Mods &amp; admins</string>
+    <string name="workspaces_channel_join_action">Join</string>
+    <string name="workspaces_channel_empty_title">No channels yet</string>
+    <string name="workspaces_channel_empty_body">Create a channel to start encrypted conversations with this workspace.</string>
+    <string name="workspaces_create_channel_cta">New channel</string>
+    <string name="workspaces_settings_title">Workspace settings</string>
+    <string name="workspaces_settings_new_category">New category</string>
+    <string name="workspaces_settings_new_channel">New channel</string>
+    <string name="workspaces_settings_category_name_label">Category name</string>
+    <string name="workspaces_settings_channel_name_label">Channel name</string>
+    <string name="workspaces_settings_channel_topic_label">Topic (optional)</string>
+    <string name="workspaces_settings_channel_category_label">Category</string>
+    <string name="workspaces_settings_channel_no_category">No category</string>
+    <string name="workspaces_settings_channel_private_toggle">Private role-gated channel</string>
+    <string name="workspaces_settings_channel_private_subtitle">Only selected roles can discover and read this channel Space</string>
+    <string name="workspaces_settings_channel_roles_label">Allowed roles (comma-separated)</string>
+    <string name="workspaces_settings_post_policy_label">Who can post</string>
+    <string name="workspaces_settings_post_policy_all">Everyone</string>
+    <string name="workspaces_settings_post_policy_mods">Mods &amp; admins</string>
+    <string name="workspaces_settings_post_policy_admins">Admins only</string>
+    <string name="workspaces_settings_history_policy_label">New member history</string>
+    <string name="workspaces_settings_history_shared">Shared history</string>
+    <string name="workspaces_settings_history_from_join">From join only</string>
+    <string name="workspaces_settings_reconcile_heading">Roster &amp; invite safety</string>
+    <string name="workspaces_settings_check_drift_cta">Check roster drift</string>
+    <string name="workspaces_settings_move_category_label">Move category</string>
+    <string name="workspaces_sheet_title">Workspaces</string>
+    <string name="workspaces_sheet_tab_create">Create</string>
+    <string name="workspaces_sheet_tab_groups">Your Groups</string>
+    <string name="workspaces_sheet_tab_join">Join</string>
+    <string name="workspaces_create_name_label">Workspace name</string>
+    <string name="workspaces_create_name_placeholder">e.g. Catbird Design</string>
+    <string name="workspaces_create_handle_label">Workspace handle</string>
+    <string name="workspaces_create_handle_placeholder">team.groups.catbird.blue</string>
+    <string name="workspaces_create_description_label">Description (optional)</string>
+    <string name="workspaces_create_host_mode_catbird">Catbird Host</string>
+    <string name="workspaces_create_host_mode_byo">Custom Host</string>
+    <string name="workspaces_create_host_catbird_note">Hosted on groups.catbird.blue with automatic admission</string>
+    <string name="workspaces_create_byo_url_label">Group host HTTPS URL</string>
+    <string name="workspaces_create_byo_url_placeholder">https://groups.example.org</string>
+    <string name="workspaces_create_byo_did_label">Host DID (optional)</string>
+    <string name="workspaces_create_join_policy_label">Join policy</string>
+    <string name="workspaces_create_join_open">Open</string>
+    <string name="workspaces_create_join_approval">Approval</string>
+    <string name="workspaces_create_join_invite">Invite only</string>
+    <string name="workspaces_create_submit_cta">Create workspace</string>
+    <string name="workspaces_creating_label">Creating workspace…</string>
+    <string name="workspaces_external_groups_subtitle">Enable encrypted channels on Atmosphere Groups you already belong to from Tidder, ATProtoDrive, or other hosts.</string>
+    <string name="workspaces_external_groups_empty">No joined groups without channels found.</string>
+    <string name="workspaces_external_groups_refresh">Refresh groups</string>
+    <string name="workspaces_join_input_label">Workspace handle, DID, or invite link</string>
+    <string name="workspaces_join_input_placeholder">team.groups.catbird.blue or catbird.blue/join#…</string>
+    <string name="workspaces_join_hint">Resolves any group host automatically via its AT Protocol DID document.</string>
+    <string name="workspaces_join_submit_cta">Join workspace</string>
+    <string name="workspaces_blocked_message_notice">Message from a blocked account</string>
+    <string name="workspaces_blocked_message_show">Show hidden message</string>
+    <string name="workspaces_blocked_message_hide">Hide message</string>
+    <string name="workspaces_composer_admins_only">Only workspace admins can post in this channel.</string>
+    <string name="workspaces_composer_mods_only">Only workspace moderators and admins can post in this channel.</string>
+    <string name="workspaces_composer_archived">This channel is archived and read-only.</string>
+    <string name="workspaces_composer_unverified_binding">Posting is disabled until this channel\'s workspace binding is verified.</string>
+    <string name="workspaces_retry_action">Retry</string>
+    <string name="workspaces_create_action">Create</string>
+    <!-- Wave 2 Scalable MLS Channels: Paginated Roster, D-1 Verification, Push Modes -->
+    <string name="workspaces_channel_members_action">Channel members</string>
+    <string name="workspaces_channel_members_count_summary" tools:ignore="PluralsCandidate">%1$d members · %2$d devices</string>
+    <string name="workspaces_channel_members_loading">Loading channel roster…</string>
+    <string name="workspaces_channel_members_empty">No members found in this channel yet.</string>
+    <string name="workspaces_channel_members_load_more">Load more members</string>
+    <string name="workspaces_channel_members_refresh">Refresh roster</string>
+    <string name="workspaces_channel_members_restarted_notice">Roster changed while paging — reloaded from the latest snapshot.</string>
+    <plurals name="workspaces_channel_member_devices_count">
+        <item quantity="one">%1$d device</item>
+        <item quantity="other">%1$d devices</item>
+    </plurals>
+    <string name="workspaces_channel_member_role_admin">Admin</string>
+    <string name="workspaces_channel_member_role_moderator">Mod</string>
+    <string name="workspaces_channel_member_role_member">Member</string>
+    <string name="workspaces_channel_dormant_badge" tools:ignore="PluralsCandidate">%1$d dormant (60d+)</string>
+    <plurals name="workspaces_channel_dormant_summary_title">
+        <item quantity="one">%1$d dormant device (60d+ inactive)</item>
+        <item quantity="other">%1$d dormant devices (60d+ inactive)</item>
+    </plurals>
+    <string name="workspaces_channel_dormant_summary_body">Inactive device leaves stay out of your member count but can be pruned by admins or moderators to keep commits fast.</string>
+    <string name="workspaces_channel_dormant_cleanup_cta">Clean up dormant devices</string>
+    <string name="workspaces_channel_dormant_cleaning">Cleaning up…</string>
+    <string name="workspaces_channel_d1_verified_badge">Devices verified</string>
+    <string name="workspaces_channel_d1_verifying_badge" tools:ignore="PluralsCandidate">Verifying %1$d/%2$d</string>
+    <string name="workspaces_channel_d1_failed_badge" tools:ignore="PluralsCandidate">%1$d unverified</string>
+    <string name="workspaces_channel_d1_section_title">Device key verification</string>
+    <string name="workspaces_channel_d1_verified_detail" tools:ignore="PluralsCandidate">All %1$d channel devices match their published AT Protocol device keys.</string>
+    <string name="workspaces_channel_d1_progress_detail" tools:ignore="PluralsCandidate">%1$d of %2$d devices verified in the background (%3$d pending).</string>
+    <string name="workspaces_channel_d1_failed_detail" tools:ignore="PluralsCandidate">%1$d device keys could not be verified and %2$d messages are quarantined.</string>
+    <string name="workspaces_channel_d1_verify_more_cta">Verify next batch</string>
+    <string name="workspaces_channel_d1_verifying_cta">Verifying…</string>
+    <string name="workspaces_channel_notif_section_title">Channel notifications</string>
+    <string name="workspaces_channel_notif_action">Channel notifications</string>
+    <string name="workspaces_channel_notif_large_default_hint">Channels with more than 50 members default to Mentions only.</string>
+    <string name="workspaces_channel_notif_all_title">All messages</string>
+    <string name="workspaces_channel_notif_all_subtitle">Receive background push alerts for every message in this channel.</string>
+    <string name="workspaces_channel_notif_mentions_title">Mentions only</string>
+    <string name="workspaces_channel_notif_mentions_subtitle">Suppresses background push wakes; checks for mentions when Catbird syncs.</string>
+    <string name="workspaces_channel_notif_muted_title">Muted</string>
+    <string name="workspaces_channel_notif_muted_subtitle">Suppresses all push notifications for this channel on this device.</string>
+    <string name="workspaces_channel_notif_badge_mentions">Mentions</string>
+    <string name="workspaces_channel_notif_badge_muted">Muted</string>
+    <!-- Wave 3 Partridge v2 Channel Archives: Scrollback, Eras, History Visibility -->
+    <string name="workspaces_channel_history_section_title">Channel history</string>
+    <string name="workspaces_channel_history_shared_title">Shared history</string>
+    <string name="workspaces_channel_history_shared_subtitle">New members can read all prior eras through encrypted era links.</string>
+    <string name="workspaces_channel_history_rolling_title">Rolling window</string>
+    <string name="workspaces_channel_history_rolling_subtitle">New members see only recent eras within the selected number of days.</string>
+    <string name="workspaces_channel_history_rolling_days_label">Days of history to share</string>
+    <string name="workspaces_channel_history_rolling_days_chip" tools:ignore="PluralsCandidate">%1$dd</string>
+    <string name="workspaces_channel_history_rolling_days_summary" tools:ignore="PluralsCandidate">Last %1$d days</string>
+    <string name="workspaces_channel_history_from_join_title">From join only</string>
+    <string name="workspaces_channel_history_from_join_subtitle">New members receive per-epoch keys with zero pre-join history.</string>
+    <string name="workspaces_channel_era_status" tools:ignore="PluralsCandidate">Archive era %1$d · Epoch %2$d</string>
+    <string name="workspaces_channel_era_unavailable_title">Archive era needs refresh</string>
+    <string name="workspaces_channel_era_unavailable_body">This era\'s archive key check failed. Start a new archive era to resume verified history.</string>
+    <string name="workspaces_channel_era_roll_cta">Roll archive era</string>
+    <string name="workspaces_channel_era_rolling">Rolling era…</string>
+    <string name="workspaces_channel_scrollback_load_older">Load older archive history</string>
+    <string name="workspaces_channel_scrollback_loading">Loading verified history…</string>
+    <string name="workspaces_channel_scrollback_source_indexer">Archive Indexer · Fast 1-request history</string>
+    <string name="workspaces_channel_scrollback_source_fallback">Archive Indexer + owner shard fallback</string>
+    <string name="workspaces_channel_scrollback_source_shards">Per-era owner shards · Direct history</string>
+    <string name="workspaces_channel_scrollback_witness_note" tools:ignore="PluralsCandidate">Recovered %1$d messages via channel witnesses</string>
+    <string name="workspaces_channel_scrollback_end">Start of verified channel history</string>
+    <string name="workspaces_channel_settings_history_apply">Save history visibility</string>
+    <!-- Wave 4 OD-1C Channel Authorization: Delegation Tokens, Binding, Secret Strip, Outage Banner -->
+    <string name="workspaces_od1c_section_title">Verified channel authorization (OD-1C)</string>
+    <string name="workspaces_od1c_toggle_title">Enforce Space delegation tokens</string>
+    <string name="workspaces_od1c_toggle_subtitle">Verifies workspace membership on every send and join, and strips static invite secrets from channel records.</string>
+    <string name="workspaces_od1c_bind_channel_cta">Bind channel to workspace Space</string>
+    <string name="workspaces_od1c_binding_channel">Binding channel…</string>
+    <string name="workspaces_od1c_strip_secret_cta">Remove static invite secret</string>
+    <string name="workspaces_od1c_stripping_secret">Removing secret…</string>
+    <string name="workspaces_od1c_legacy_secret_badge">Legacy invite secret</string>
+    <string name="workspaces_od1c_request_join_action">Request</string>
+    <string name="workspaces_od1c_join_requested_badge">Requested</string>
+    <string name="workspaces_od1c_outage_banner_title">Workspace host temporarily unreachable</string>
+    <string name="workspaces_od1c_outage_banner_body">You can keep sending messages during the grace window. New channel joins are paused until the host recovers.</string>
+    <string name="workspaces_od1c_outage_grace_remaining" tools:ignore="PluralsCandidate">Grace window: ~%1$d min remaining</string>
+    <string name="workspaces_od1c_outage_refresh_cta">Check status</string>
+    <string name="workspaces_od1c_rate_limit_title">Channel authorization rate-limited</string>
+    <string name="workspaces_od1c_rate_limit_body" tools:ignore="PluralsCandidate">Too many authorization checks. Try again in %1$ds.</string>
+    <string name="workspaces_od1c_spaces_unsupported_title">Your server doesn\'t support Space delegation</string>
+    <string name="workspaces_od1c_spaces_unsupported_body">Verified workspace channels require an AT Protocol server that supports Space delegation tokens.</string>
 </resources>

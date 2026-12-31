@@ -63,12 +63,13 @@ class UnifiedChatRepository
                 combine(
                     mlsSdkManager.mlsEnabledFlow,
                     mlsSdkManager.observeConversationsForOwner(userDid),
-                ) { mlsEnabled, list ->
+                    mlsSdkManager.workspaceChannelIdsFlow,
+                ) { mlsEnabled, list, workspaceChannelIds ->
                     if (!mlsEnabled) {
                         emptyList()
                     } else {
                         list
-                            .filter { it.isActive }
+                            .filter { it.isActive && it.conversationID !in workspaceChannelIds }
                             .map { convo ->
                                 val activeMembers = mlsSdkManager.getActiveMembersSnapshot(convo.conversationID)
                                 val latestMsg = mlsSdkManager.peekMessagesSnapshot(convo.conversationID).lastOrNull()

@@ -48,22 +48,36 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
         val wake = parseAccountWake(message.data) ?: return
-        handleMlsPushWake(
-            context = applicationContext,
-            storageRoot = sdkManager.storageRootPath(),
-            keystore = keyStoreBridge,
-            transport = sdkManager.pushFetchTransportOrNull(),
-            wake = wake,
-            recipientAccountDid =
-                keyStoreBridge.loadAccountDidForHash(wake.recipientAccountHash)
-                    ?: sdkManager.currentDidOrNull(),
-        )
+        val preview =
+            handleMlsPushWake(
+                context = applicationContext,
+                storageRoot = sdkManager.storageRootPath(),
+                keystore = keyStoreBridge,
+                transport = sdkManager.pushFetchTransportOrNull(),
+                wake = wake,
+                recipientAccountDid =
+                    keyStoreBridge.loadAccountDidForHash(wake.recipientAccountHash)
+                        ?: sdkManager.currentDidOrNull(),
+            )
+        if (!isDeviceAddedWakeKind(wake.kind) && shouldTriggerBackgroundGetEntriesSync(wake, preview)) {
+            sdkManager.onContentFreePushWake(wake.recipientAccountHash, wake.conversationId)
+            blue.catbird.workers.MLSSyncWorker
+                .enqueueImmediateSync(applicationContext, wake.conversationId)
+        }
     }
 
     sealed class PushNotificationDecision(
         val effectivePreview: NotificationPreview,
     ) {
         class SuppressOwnSibling(
+            preview: NotificationPreview,
+        ) : PushNotificationDecision(preview)
+
+        /**
+         * Suppressed silently because `NotificationPreview.isDisplayable == false`
+         * (e.g. channel push mode `Mentions` or `Muted` under `7A`, or silent control frame).
+         */
+        class SuppressNonDisplayable(
             preview: NotificationPreview,
         ) : PushNotificationDecision(preview)
 
@@ -82,6 +96,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
 
     companion object {
         private const val GENERIC_FALLBACK_BODY = "New encrypted message"
+        const val CONTENT_FREE_CHANNEL_BODY = "New channel message"
         const val DEVICE_ADDED_NOTIFICATION_TITLE = "New device on your account"
         const val DEVICE_ADDED_NOTIFICATION_BODY =
             "A device just signed in to your encrypted chats. If it isn't yours, open Catbird to remove it."
@@ -89,13 +104,44 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
         private val DEVICE_ADDED_WAKE_KINDS =
             setOf("deviceadded", "device_added", "device-added", "mls_device_added")
         private val FLAT_MESSAGE_WAKE_KINDS =
-            setOf("chat.entry", "mls_message", "application")
+            setOf(
+                "chat.entry",
+                "mls_message",
+                "application",
+                "applicationmessage",
+                "application_message",
+                "controltransition",
+                "control_transition",
+                "groupjoinfulfillmentneeded",
+                "group_join_fulfillment_needed",
+            )
         private val ACCOUNT_HASH_HEX_REGEX = Regex("^[0-9a-f]{64}$")
 
         fun isDeviceAddedWakeKind(kind: String?): Boolean {
             val normalized = kind?.trim()?.lowercase(Locale.ROOT) ?: return false
             return normalized in DEVICE_ADDED_WAKE_KINDS
         }
+
+        /**
+         * Returns `true` when an FCM wake omits inline ciphertext (`Spec §6.2 #7` content-free
+         * wake for channels `> 100` active leaves or `I12` oversized payloads).
+         */
+        fun isContentFreeWake(wake: PushWakePayload): Boolean =
+            !isDeviceAddedWakeKind(wake.kind) &&
+                wake.inlineCiphertext == null &&
+                wake.fetchRequired
+
+        /**
+         * Returns `true` when a processed push wake did not durably decrypt & commit inline and
+         * should trigger foreground/background `getEntries` sync in the main app process.
+         */
+        fun shouldTriggerBackgroundGetEntriesSync(
+            wake: PushWakePayload,
+            preview: NotificationPreview,
+        ): Boolean =
+            !isDeviceAddedWakeKind(wake.kind) &&
+                preview.isDisplayable &&
+                (isContentFreeWake(wake) || preview.fallbackGeneric || !preview.receiptVerified)
 
         private val wakeJson = Json { ignoreUnknownKeys = true }
         private val pushExecutor =
@@ -151,7 +197,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
 
             val kind = data["wakeKind"] ?: data["wake_kind"] ?: data["kind"] ?: data["type"] ?: return null
             val isDeviceAdded = isDeviceAddedWakeKind(kind)
-            val isKnownWakeKind = kind in FLAT_MESSAGE_WAKE_KINDS || isDeviceAdded
+            val isKnownWakeKind = kind.trim().lowercase(Locale.ROOT) in FLAT_MESSAGE_WAKE_KINDS || isDeviceAdded
             val hasHash =
                 data.containsKey("recipientAccountHash") ||
                     data.containsKey("recipient_account_hash") ||
@@ -322,10 +368,13 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         /**
-         * `I10`: Executes `processPushNotification` within [timeoutMs] (default 2s)
-         * and never attempts OAuth refresh; any missing/expired token, missing DB,
-         * timeout, or JNI link failure returns a generic `"New encrypted message"`
-         * preview.
+         * `I10` + `Spec §6.2 #7`: Executes `processPushNotification` within [timeoutMs] (default 2s)
+         * and never attempts OAuth refresh.
+         *
+         * Always invokes Rust Phase 1 read-only SQLite preflight when the confined account DB
+         * exists (even when a cached `chat-dpop` token is absent) so `Mentions`/`Muted` channel
+         * wakes suppress cleanly (`isDisplayable == false`) and `> 100`-leaf channels return a
+         * content-free fallback without touching the network or loading the ratchet tree.
          */
         fun processWakeSafely(
             storageRoot: String,
@@ -333,6 +382,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             transport: PushFetchTransport?,
             wake: PushWakePayload,
             timeoutMs: Long = 2_000L,
+            pushProcessor: ((String, String, PushKeystore, PushFetchTransport?, PushWakePayload) -> NotificationPreview)? = null,
         ): NotificationPreview {
             val isDeviceAdded = isDeviceAddedWakeKind(wake.kind)
             val validHash =
@@ -342,9 +392,6 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
             if (dbFile == null || !dbFile.exists()) {
                 return if (isDeviceAdded) deviceAddedPreview(wake) else genericFallback(wake)
             }
-            if (!isDeviceAdded && wake.fetchRequired && keystore.loadCachedChatDpopToken(validHash) == null) {
-                return genericFallback(wake)
-            }
             val safeWake =
                 if (wake.recipientAccountHash == validHash) {
                     wake
@@ -352,9 +399,12 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                     wake.copy(recipientAccountHash = validHash)
                 }
 
+            val hasCachedToken =
+                isDeviceAdded || keystore.loadCachedChatDpopToken(validHash) != null
+            val effectiveTransport = if (hasCachedToken) transport else null
             val fetch =
-                if (keystore is AndroidKeyStoreBridge && transport != null) {
-                    object : PushFetchTransport by transport {
+                if (keystore is AndroidKeyStoreBridge && effectiveTransport != null) {
+                    object : PushFetchTransport by effectiveTransport {
                         override fun fetchMissingEntries(
                             canonicalQuery: String,
                             readHeaders: List<PlatformHttpHeader>,
@@ -363,23 +413,27 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                             if (!keystore.consumePushReadToken(validHash, chatDpopToken)) {
                                 return PushFetchBundle(emptyList(), null, emptyList())
                             }
-                            return transport.fetchMissingEntries(canonicalQuery, readHeaders, chatDpopToken)
+                            return effectiveTransport.fetchMissingEntries(canonicalQuery, readHeaders, chatDpopToken)
                         }
                     }
                 } else {
-                    transport
+                    effectiveTransport
                 }
 
             val future =
                 pushExecutor.submit(
                     Callable {
-                        processPushNotification(
-                            storageRoot = storageRoot,
-                            accountDidHash = validHash,
-                            keystore = keystore,
-                            transport = fetch,
-                            wake = safeWake,
-                        )
+                        if (pushProcessor != null) {
+                            pushProcessor(storageRoot, validHash, keystore, fetch, safeWake)
+                        } else {
+                            processPushNotification(
+                                storageRoot = storageRoot,
+                                accountDidHash = validHash,
+                                keystore = keystore,
+                                transport = fetch,
+                                wake = safeWake,
+                            )
+                        }
                     },
                 )
             return try {
@@ -406,6 +460,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 (keystore as? AndroidKeyStoreBridge)
                     ?.loadAccountDidForHash(wake.recipientAccountHash),
             receiptVerifiedOverride: Boolean? = null,
+            pushProcessor: ((String, String, PushKeystore, PushFetchTransport?, PushWakePayload) -> NotificationPreview)? = null,
         ): NotificationPreview {
             val rawPreview =
                 processWakeSafely(
@@ -413,6 +468,7 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                     keystore = keystore,
                     transport = transport,
                     wake = wake,
+                    pushProcessor = pushProcessor,
                 )
             val decision =
                 evaluatePushNotificationDecision(
@@ -427,6 +483,13 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                 is PushNotificationDecision.SuppressOwnSibling -> {
                     Timber.d(
                         "Suppressed FCM alert/sound for verified own-sibling message %s in %s",
+                        preview.messageId,
+                        preview.conversationId,
+                    )
+                }
+                is PushNotificationDecision.SuppressNonDisplayable -> {
+                    Timber.d(
+                        "Suppressed non-displayable FCM wake (channel mode or control frame) %s in %s",
                         preview.messageId,
                         preview.conversationId,
                     )
@@ -456,7 +519,11 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
         ) {
             val title =
                 if (preview.fallbackGeneric) {
-                    "Catbird"
+                    if (preview.body == CONTENT_FREE_CHANNEL_BODY) {
+                        preview.groupTitle?.takeIf { it.isNotBlank() } ?: "Catbird"
+                    } else {
+                        "Catbird"
+                    }
                 } else {
                     preview.groupTitle
                         ?: preview.senderDisplayName
@@ -476,11 +543,11 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
         }
 
         /**
-         * Determines whether a push wake should be silently suppressed (own-sibling
-         * sender ONLY after durable SQLite commit + verified sequencer receipt),
-         * rendered richly, shown as a high-priority `deviceAdded` security alert,
-         * or degraded fail-closed to a generic notification when receipt/commit
-         * verification is absent.
+         * Determines whether a push wake should be silently suppressed (`isDisplayable == false`
+         * for `Mentions`/`Muted` channel wakes or silent control frames, or own-sibling sender
+         * ONLY after durable SQLite commit + verified sequencer receipt), rendered richly, shown
+         * as a high-priority `deviceAdded` security alert, or degraded fail-closed to a generic /
+         * content-free notification.
          */
         fun evaluatePushNotificationDecision(
             preview: NotificationPreview,
@@ -497,6 +564,9 @@ open class CatbirdFirebaseMessagingService : FirebaseMessagingService() {
                         preview
                     }
                 return PushNotificationDecision.ShowDeviceAddedAlert(effective)
+            }
+            if (!preview.isDisplayable) {
+                return PushNotificationDecision.SuppressNonDisplayable(preview)
             }
             if (preview.fallbackGeneric) {
                 return PushNotificationDecision.ShowGenericFallback(preview)

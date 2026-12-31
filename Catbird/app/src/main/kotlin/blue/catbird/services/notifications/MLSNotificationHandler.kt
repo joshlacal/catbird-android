@@ -11,9 +11,13 @@ import blue.catbird.data.settings.SettingsRepository
 import blue.catbird.domain.model.NotificationReason
 import blue.catbird.mls.CatbirdFirebaseMessagingService
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.NotificationPreview
+import blue.catbird.mls.PushFetchTransport
+import blue.catbird.mls.PushKeystore
 import blue.catbird.mls.PushWakePayload
 import blue.catbird.workers.BskyPushTokenSyncWorker
 import blue.catbird.workers.MLSKeyPackageRefreshWorker
+import blue.catbird.workers.MLSSyncWorker
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.runBlocking
@@ -85,6 +89,11 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
         }
     }
 
+    internal var pushProcessorOverride:
+        ((String, String, PushKeystore, PushFetchTransport?, PushWakePayload) -> NotificationPreview)? = null
+
+    internal var immediateSyncEnqueuerOverride: ((Context, String) -> Unit)? = null
+
     private suspend fun handleMlsWakeIfAllowed(
         wake: PushWakePayload,
         context: Context,
@@ -108,11 +117,24 @@ class MLSNotificationHandler : CatbirdFirebaseMessagingService() {
                 keystore = keyStoreBridge,
                 transport = sdkManager.pushFetchTransportOrNull(),
                 wake = wake,
+                pushProcessor = pushProcessorOverride,
             )
         if (isDeviceAddedSecurityWake) {
             sdkManager.recordDeviceAddedPushAlert(wake.conversationId)
         } else if (preview.receiptVerified && !preview.fallbackGeneric) {
             sdkManager.onVerifiedPushCommitted(wake.recipientAccountHash)
+        } else if (shouldTriggerBackgroundGetEntriesSync(wake, preview)) {
+            sdkManager.onContentFreePushWake(wake.recipientAccountHash, wake.conversationId)
+            val enqueuer = immediateSyncEnqueuerOverride
+            if (enqueuer != null) {
+                enqueuer(context, wake.conversationId)
+            } else {
+                MLSSyncWorker.enqueueImmediateSync(context, wake.conversationId)
+            }
+        } else if (!preview.isDisplayable) {
+            // Suppressed Mentions/Muted channel wake: never show a notification or inline-decrypt,
+            // only nudge foreground sync if the main app client is already open.
+            sdkManager.onContentFreePushWake(wake.recipientAccountHash, wake.conversationId)
         }
     }
 

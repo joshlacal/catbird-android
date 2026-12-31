@@ -445,6 +445,7 @@ fun CatbirdNavHost(
                             onOpenChatSettings = { navController.navigate(Routes.SETTINGS_CHAT) },
                             onOpenLabyrinthSettings = { navController.navigate(Routes.SETTINGS_LABYRINTH) },
                             onOpenDeviceManagement = { navController.navigate(Routes.DEVICE_MANAGEMENT) },
+                            onSignInApprovingMember = { navController.navigate(Routes.ADD_ACCOUNT) },
                         )
                     }
                     composable(Routes.CHAT_REQUESTS) {

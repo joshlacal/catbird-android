@@ -30,6 +30,9 @@ import blue.catbird.feature.chat.voice.VoiceSendController
 import blue.catbird.feature.chat.voice.VoiceSendOutcome
 import blue.catbird.feature.chat.voice.resolveActiveVoiceAccountDid
 import blue.catbird.feature.chat.voice.sendVoiceMessageResult
+import blue.catbird.feature.chat.workspaces.ChannelTranscriptContext
+import blue.catbird.feature.chat.workspaces.applyChannelMemberNames
+import blue.catbird.feature.chat.workspaces.mergeLiveAndArchivedChannelMessages
 import blue.catbird.mls.ConversationSecurityNotice
 import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSBlobCrypto
@@ -42,6 +45,7 @@ import blue.catbird.mls.MLSMessageProcessor
 import blue.catbird.mls.MLSReplyRef
 import blue.catbird.mls.MlsException
 import blue.catbird.mls.MlsFfiPanicException
+import blue.catbird.mls.MlsOd1cBridge
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.ParsedMlsMessage
@@ -93,6 +97,7 @@ data class ChatMessageItem(
     val isPlaintextUnavailable: Boolean = false,
     val parsedMessage: ParsedMlsMessage = ParsedMlsMessage.PlainText(text),
     val replyTo: MLSReplyRef? = null,
+    val collapsedByLocalBlock: Boolean = false,
 )
 
 @Parcelize
@@ -201,6 +206,7 @@ data class ConversationDetailUiState(
     val photoForReview: ChatPhotoSelection? = null,
     val photoSendError: String? = null,
     val members: List<MemberEntity> = emptyList(),
+    val channelContext: ChannelTranscriptContext? = null,
 )
 
 // Pre-existing large ViewModel; voice encoding, upload, and playback live in feature/chat/voice/.
@@ -260,11 +266,16 @@ class ConversationDetailViewModel
             )
         val uiState: StateFlow<ConversationDetailUiState> = _uiState
 
-        val currentUserDid: String get() = sessionManager.getSession()?.did.orEmpty()
+        private fun effectiveMlsActorDid(): String? {
+            val session = sessionManager.getSession() ?: return null
+            return session.approvingMemberDid?.takeIf { it.isNotBlank() } ?: session.did.takeIf { it.isNotBlank() }
+        }
+
+        val currentUserDid: String get() = effectiveMlsActorDid().orEmpty()
         val activeVoiceAccountDid: String
             get() =
                 resolveActiveVoiceAccountDid(
-                    sessionDid = sessionManager.getSession()?.did,
+                    sessionDid = effectiveMlsActorDid(),
                     chatClientDid = mlsSdkManager.currentDidOrNull(),
                 )
         private val mentionController = LocalMentionController(selfDidProvider = ::currentUserDid)
@@ -283,6 +294,7 @@ class ConversationDetailViewModel
         internal var payloadParseCache: MlsPayloadParseCache = MlsPayloadParseCache()
         private val memberDids = MutableStateFlow<Set<String>>(emptySet())
         private val messageLimit = MutableStateFlow(INITIAL_MESSAGE_LIMIT)
+        private val channelContextFlow = MutableStateFlow<ChannelTranscriptContext?>(null)
         private var lastComposerText: String = ""
         private val voicePlayer by lazy {
             VoiceMessagePlayer(mlsSdkManager, mlsImageCache, viewModelScope, ioDispatcher)
@@ -313,34 +325,42 @@ class ConversationDetailViewModel
         }
 
         private fun observeMessages() {
-            val userDid = sessionManager.getSession()?.did ?: return
+            val userDid = effectiveMlsActorDid() ?: return
             viewModelScope.launch {
+                val baseStream =
+                    combine(
+                        messageLimit,
+                        mlsSdkManager.observeMessages(conversationId),
+                        retriedFailedIds,
+                        mlsSdkManager.observeConversationSecurityNotices(conversationId).onStart { emit(emptyList()) },
+                        pendingSendsFlow,
+                    ) { limit, entities, retried, securityNotices, pendingSends ->
+                        // The Rust store returns the newest sequences first. The timeline consumes oldest first.
+                        val bounded = entities.take(limit).asReversed()
+                        lastLoadedCount = bounded.size
+                        val observedIds = entities.mapTo(HashSet(entities.size)) { it.messageID }
+                        lastObservedMessageIds = observedIds
+                        val activeCacheIds =
+                            bounded.mapNotNullTo(HashSet(bounded.size)) { entity ->
+                                if (entity.plaintextExpired || entity.statusLine != null) null else entity.messageID
+                            }
+                        payloadParseCache.retainOnly(activeCacheIds)
+                        val baseItems =
+                            bounded
+                                .map { it.toChatItem(userDid, senderNames, payloadParseCache) }
+                                .filterNot { it.id in retried && it.deliveryStatus.isFailed }
+                        val pendingItems =
+                            pendingSends
+                                .filterNot { it.deliveredMessageId != null && it.deliveredMessageId in observedIds }
+                                .map { it.toChatItem(userDid, senderNames) }
+                        (mergeMessagesWithSecurityNotices(baseItems, securityNotices) + pendingItems) to observedIds
+                    }
                 combine(
-                    messageLimit,
-                    mlsSdkManager.observeMessages(conversationId),
-                    retriedFailedIds,
-                    mlsSdkManager.observeConversationSecurityNotices(conversationId).onStart { emit(emptyList()) },
-                    pendingSendsFlow,
-                ) { limit, entities, retried, securityNotices, pendingSends ->
-                    // The Rust store returns the newest sequences first. The timeline consumes oldest first.
-                    val bounded = entities.take(limit).asReversed()
-                    lastLoadedCount = bounded.size
-                    val observedIds = entities.mapTo(HashSet(entities.size)) { it.messageID }
-                    lastObservedMessageIds = observedIds
-                    val activeCacheIds =
-                        bounded.mapNotNullTo(HashSet(bounded.size)) { entity ->
-                            if (entity.plaintextExpired || entity.statusLine != null) null else entity.messageID
-                        }
-                    payloadParseCache.retainOnly(activeCacheIds)
-                    val baseItems =
-                        bounded
-                            .map { it.toChatItem(userDid, senderNames, payloadParseCache) }
-                            .filterNot { it.id in retried && it.deliveryStatus.isFailed }
-                    val pendingItems =
-                        pendingSends
-                            .filterNot { it.deliveredMessageId != null && it.deliveredMessageId in observedIds }
-                            .map { it.toChatItem(userDid, senderNames) }
-                    (mergeMessagesWithSecurityNotices(baseItems, securityNotices) + pendingItems) to observedIds
+                    baseStream,
+                    mlsSdkManager.localBlockedDidsFlow.onStart { emit(emptySet()) },
+                    channelContextFlow,
+                ) { (items, observedIds), localBlockedDids, activeChannelCtx ->
+                    annotateChannelTimelineItems(items, localBlockedDids, activeChannelCtx, userDid) to observedIds
                 }.flowOn(ioDispatcher)
                     .collect { (items, observedIds) ->
                         pruneReconciledPendingSends(observedIds)
@@ -356,6 +376,46 @@ class ConversationDetailViewModel
                         _uiState.update { it.copy(messages = items, isLoading = false) }
                     }
             }
+        }
+
+        private fun annotateChannelTimelineItems(
+            items: List<ChatMessageItem>,
+            localBlockedDids: Set<String>,
+            activeChannelCtx: ChannelTranscriptContext?,
+            userDid: String,
+        ): List<ChatMessageItem> {
+            val isChannel = activeChannelCtx != null || mlsSdkManager.isWorkspaceChannel(conversationId)
+            val archivedMessages = activeChannelCtx?.scrollbackState?.archivedMessages.orEmpty()
+            val combinedItems =
+                if (isChannel && archivedMessages.isNotEmpty()) {
+                    mergeLiveAndArchivedChannelMessages(
+                        liveItems = items,
+                        archivedMessages = archivedMessages,
+                        currentUserDid = userDid,
+                        senderNames = senderNames,
+                    )
+                } else {
+                    items
+                }
+            val mergedItems = applyChannelMemberNames(combinedItems, activeChannelCtx?.memberNames.orEmpty())
+            return if (!isChannel || localBlockedDids.isEmpty()) {
+                mergedItems
+            } else {
+                mergedItems.map { item ->
+                    val senderCanonical = MlsSdkManager.normalizeAccountDid(item.senderDid)
+                    val collapsed = !item.isSystem && !item.isOwn && senderCanonical in localBlockedDids
+                    if (collapsed != item.collapsedByLocalBlock) {
+                        item.copy(collapsedByLocalBlock = collapsed)
+                    } else {
+                        item
+                    }
+                }
+            }
+        }
+
+        fun updateChannelContext(context: ChannelTranscriptContext?) {
+            channelContextFlow.value = context
+            _uiState.update { it.copy(channelContext = context) }
         }
 
         private fun pruneReconciledPendingSends(observedIds: Set<String>) {
@@ -481,7 +541,7 @@ class ConversationDetailViewModel
                     mentionController.updateMlsMembers(activeMembers)
                 }
                 mlsSdkManager.getConversationSnapshot(conversationId)?.let { convo ->
-                    val header = resolveConversationHeaderInfo(convo, activeMembers, sessionManager.getSession()?.did)
+                    val header = resolveConversationHeaderInfo(convo, activeMembers, effectiveMlsActorDid())
                     memberDids.value = header.otherMemberDids
                     senderNames.putAll(header.groupSenderNames)
                     _uiState.update { current ->
@@ -737,6 +797,15 @@ class ConversationDetailViewModel
                 persistDraft(text)
                 _uiState.update {
                     it.copy(error = "Conversation paused. Reset to continue.", draftRestored = text)
+                }
+                return
+            }
+
+            val activeChannel = _uiState.value.channelContext
+            if (activeChannel != null && !activeChannel.canViewerPost) {
+                persistDraft(text)
+                _uiState.update {
+                    it.copy(error = "Posting is restricted in #${activeChannel.channelName}.", draftRestored = text)
                 }
                 return
             }
@@ -1187,7 +1256,7 @@ class ConversationDetailViewModel
             messageId: String,
             emoji: String,
         ) {
-            val userDid = sessionManager.getSession()?.did ?: return
+            val userDid = effectiveMlsActorDid() ?: return
             viewModelScope.launch(ioDispatcher) {
                 val existing = _uiState.value.reactions[messageId].orEmpty()
                 val ownReaction =
@@ -1260,6 +1329,7 @@ private data class ConversationHeaderInfo(
 )
 
 private fun cleanErrorMessageImpl(e: Throwable): String {
+    MlsOd1cBridge.userMessageForOd1cError(e)?.let { return it }
     val raw =
         when (e) {
             is MlsFfiPanicException -> "Secure messaging engine error"
@@ -1412,6 +1482,7 @@ internal fun groupReactionsByEmoji(
 }
 
 private fun userFriendlySendError(e: Throwable): String {
+    MlsOd1cBridge.userMessageForOd1cError(e)?.let { return it }
     val body = e.message.orEmpty()
     return when {
         MlsSdkManager.isPendingDeviceAccessMessage(body) ->

@@ -2,8 +2,8 @@
 // Emitted by mlsffi/emit-contract-version.sh from catbird-mls
 // src/bridge_mappers.rs (SECURITY_STORAGE_CAPABILITIES_VERSION).
 //
-// Source: catbird-mls @ e2522b89302e5d89bf5813d1ad9581fd94d7bf25
-// Source inputs SHA-256: 95466a1328cf7a36ce1ca8d5b6b4809a1ea2a88a152715c1408ca5ba98140afb
+// Source: catbird-mls @ b530edae9ddba1edcc01c72a5e89493735e13a74
+// Source inputs SHA-256: e3921bf4987f3b189dbc83882aad4fe779d68e7b70c91aa366017255fe93313b
 //
 // Exists so :app unit tests can pin MLSClient's hand-declared capabilities
 // version against the library this module actually ships, without loading the
@@ -15,15 +15,15 @@ package blue.catbird.mls
 const val CATBIRD_MLS_SECURITY_STORAGE_CAPABILITIES_VERSION: Int = 2
 
 /** The catbird-mls revision the artifacts in this module were built from. */
-const val CATBIRD_MLS_SOURCE_REVISION: String = "e2522b89302e5d89bf5813d1ad9581fd94d7bf25"
+const val CATBIRD_MLS_SOURCE_REVISION: String = "b530edae9ddba1edcc01c72a5e89493735e13a74"
 
 /** SHA-256 of the catbird_mls.kt this invocation generated. */
-const val CATBIRD_MLS_BINDINGS_SHA256: String = "7b40765e42c37f9473b702b4d947630e08b94c998382cd67c6d3a0ecf4ded1be"
+const val CATBIRD_MLS_BINDINGS_SHA256: String = "1c94704136d3671d8ff45b6826b9672059cf0601a33003a4e4347545b4e8edda"
 
 /** One "<abi> <size> <sha256>" line per packaged native library. */
 const val CATBIRD_MLS_JNILIBS_MANIFEST: String = """
-arm64-v8a 23119512 5923f9fad77f0844c73865c5517ff63b9afef4fd0d3a359cb050450e9ca18a6c
-armeabi-v7a 16833032 f2fe0fc7882aec6513cdb1cf4936e64212a8b9ea788173fbd3fc4163bfee4880
-x86 29150064 d2757613e1cdd380ac75c44b180e1e2903d9ee3e8c6e1bb2096c600e05f393c1
-x86_64 27717840 69dec8e16631b2405bd6b5a2f4e773d471d259fcfaa390cd5326afa5d032f8f1
+arm64-v8a 25834392 3e9a51884b040e6ced5a831039b47d0c24e3095f3f924fa90b74f144857567ee
+armeabi-v7a 18749320 ee8a20d545e10950f4b28e2af4d917e30a62555567e47019eefea550b508b120
+x86 32815728 2e56fa614e37e051295097aa18084302a4029d08f7d2d906b92566f86cb0cb1e
+x86_64 31018832 bd47ec12aa5922495c3d3ddea814bf963837181ef81ee76529311a4a071a7046
 """

@@ -51,6 +51,7 @@ class SessionManager internal constructor(
         private const val KEY_GATEWAY_SESSION_ID = "gateway_session_id"
         private const val KEY_EMAIL = "email"
         private const val KEY_HANDLE = "handle"
+        private const val KEY_APPROVING_MEMBER_DID = "approving_member_did"
         private const val KEY_ACCOUNTS_V2 = "accounts_v2"
     }
 
@@ -71,12 +72,13 @@ class SessionManager internal constructor(
         val gatewaySessionId: String?,
         val email: String?,
         val handle: String?,
+        val approvingMemberDid: String?,
         val accounts: List<AccountMetadata>,
     ) {
         val accountsMap: Map<String, Pair<String?, String?>> =
             accounts.associate { it.did to (it.handle to it.avatarUrl) }
 
-        fun withoutSession(): Snapshot = Snapshot(null, null, null, null, null, null, accounts)
+        fun withoutSession(): Snapshot = Snapshot(null, null, null, null, null, null, null, accounts)
     }
 
     private val lock = Any()
@@ -94,6 +96,7 @@ class SessionManager internal constructor(
             gatewaySessionId = store.getString(KEY_GATEWAY_SESSION_ID),
             email = store.getString(KEY_EMAIL),
             handle = store.getString(KEY_HANDLE),
+            approvingMemberDid = store.getString(KEY_APPROVING_MEMBER_DID),
             accounts = decodeAccounts(store.getString(KEY_ACCOUNTS_V2)),
         )
 
@@ -130,6 +133,7 @@ class SessionManager internal constructor(
         email: String? = null,
         handle: String? = null,
         gatewaySessionId: String? = null,
+        approvingMemberDid: String? = null,
     ) {
         mutate(
             write = {
@@ -141,11 +145,21 @@ class SessionManager internal constructor(
                         KEY_GATEWAY_SESSION_ID to gatewaySessionId,
                         KEY_EMAIL to email,
                         KEY_HANDLE to handle,
+                        KEY_APPROVING_MEMBER_DID to approvingMemberDid,
                     ),
                 )
             },
             update = {
-                Snapshot(did, accessToken, refreshToken, gatewaySessionId, email, handle, it.accounts)
+                Snapshot(
+                    did = did,
+                    accessToken = accessToken,
+                    refreshToken = refreshToken,
+                    gatewaySessionId = gatewaySessionId,
+                    email = email,
+                    handle = handle,
+                    approvingMemberDid = approvingMemberDid,
+                    accounts = it.accounts,
+                )
             },
         )
     }
@@ -154,21 +168,25 @@ class SessionManager internal constructor(
         did: String,
         gatewaySessionId: String,
         handle: String?,
+        approvingMemberDid: String? = null,
     ) {
         saveSession(
             did = did,
             handle = handle,
             gatewaySessionId = gatewaySessionId,
+            approvingMemberDid = approvingMemberDid,
         )
     }
 
     /**
-     * Save an OAuth-based session (no gateway session ID needed). Only the DID and
-     * handle are rewritten; other stored fields keep their previous values.
+     * Save an OAuth-based session (no gateway session ID needed). Only the DID,
+     * handle, and optional approving member DID are rewritten; other stored fields
+     * keep their previous values.
      */
     fun saveOAuthSession(
         did: String,
         handle: String?,
+        approvingMemberDid: String? = null,
     ) {
         mutate(
             write = {
@@ -176,10 +194,11 @@ class SessionManager internal constructor(
                     mapOf(
                         KEY_USER_DID to did,
                         KEY_HANDLE to handle,
+                        KEY_APPROVING_MEMBER_DID to approvingMemberDid,
                     ),
                 )
             },
-            update = { it.copy(did = did, handle = handle) },
+            update = { it.copy(did = did, handle = handle, approvingMemberDid = approvingMemberDid) },
         )
     }
 
@@ -191,6 +210,7 @@ class SessionManager internal constructor(
             did = did,
             gatewaySessionId = gatewaySessionId,
             handle = snap.handle,
+            approvingMemberDid = snap.approvingMemberDid,
         )
     }
 
@@ -212,7 +232,19 @@ class SessionManager internal constructor(
             gatewaySessionId = snap.gatewaySessionId,
             email = snap.email,
             handle = snap.handle,
+            approvingMemberDid = snap.approvingMemberDid,
         )
+    }
+
+    /** Returns `true` if [did] is either the active session or present in saved device accounts. */
+    fun hasStoredAccount(did: String): Boolean {
+        val target = did.trim()
+        val snap = current()
+        return target.isNotEmpty() &&
+            (
+                snap.did.equals(target, ignoreCase = true) ||
+                    snap.accounts.any { it.did.equals(target, ignoreCase = true) }
+            )
     }
 
     /**
@@ -273,10 +305,12 @@ data class SessionData(
     val gatewaySessionId: String? = null,
     val email: String?,
     val handle: String?,
+    val approvingMemberDid: String? = null,
 )
 
 data class GatewaySessionData(
     val did: String,
     val gatewaySessionId: String,
     val handle: String?,
+    val approvingMemberDid: String? = null,
 )
