@@ -356,6 +356,7 @@ fun ChannelTranscriptBanners(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth().testTag("channel_host_unreachable_banner"),
                 ) {
                     Row(
@@ -398,6 +399,7 @@ fun ChannelTranscriptBanners(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth().testTag("channel_unlinked_banner"),
                 ) {
                     Row(
@@ -508,6 +510,7 @@ fun ChannelTranscriptBanners(
                 shape = RoundedCornerShape(18.dp),
                 color = tone.container,
                 contentColor = tone.content,
+                border = tone.noticeBorder(),
                 modifier = Modifier.fillMaxWidth().testTag("channel_roster_drift_banner"),
             ) {
                 Row(

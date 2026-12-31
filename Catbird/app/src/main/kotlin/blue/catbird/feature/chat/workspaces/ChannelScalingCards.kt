@@ -267,6 +267,7 @@ private fun NotificationModeChoiceRow(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = bgColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier =
             Modifier
                 .fillMaxWidth()

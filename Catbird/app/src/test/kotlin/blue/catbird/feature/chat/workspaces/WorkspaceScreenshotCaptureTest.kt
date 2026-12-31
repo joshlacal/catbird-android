@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
@@ -514,6 +515,13 @@ class WorkspaceScreenshotCaptureTest {
         composeTestRule.onAllNodesWithText("Maya Lindqvist", substring = true).onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithText("did:plc:", substring = true).assertCountEquals(0)
         assertTrue(shownSenders.containsAll(listOf(maya, theo)))
+        val dayLabel = composeTestRule.onNodeWithTag("chat_day_separator").getUnclippedBoundsInRoot()
+        val firstMessage =
+            composeTestRule
+                .onAllNodesWithText("Morning! The new channel list", substring = true)
+                .onFirst()
+                .getUnclippedBoundsInRoot()
+        assertTrue("The day label belongs above the day's first message", dayLabel.bottom <= firstMessage.top)
     }
 
     private val drawerMemberNames =

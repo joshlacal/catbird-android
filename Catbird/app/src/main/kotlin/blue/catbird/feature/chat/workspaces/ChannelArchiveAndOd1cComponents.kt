@@ -523,6 +523,7 @@ fun ChannelAuthOutageBanner(
         shape = RoundedCornerShape(18.dp),
         color = tone.container,
         contentColor = tone.content,
+        border = tone.noticeBorder(),
         modifier = modifier.fillMaxWidth().testTag("channel_auth_outage_banner"),
     ) {
         Row(

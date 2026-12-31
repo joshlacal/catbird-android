@@ -774,124 +774,127 @@ fun ConversationDetailScreen(
                                 !nextMessage.isSystem &&
                                 !message.isSystem
 
-                        if (startsNewMessageDay(prevMessage?.timestamp, message.timestamp)) {
-                            ChatDaySeparator(timestampMs = message.timestamp)
-                        }
-
-                        if (message.isSystem) {
-                            SystemMessage(text = message.text)
-                        } else {
-                            // Resolve the reply parent from the loaded window. Absent
-                            // parent (paged out / deleted) → render "unavailable".
-                            val replyParentId = message.replyTo?.messageId
-                            val replyParent =
-                                replyParentId?.let { pid ->
-                                    messageMap[pid]
-                                }
-                            val replyParentName =
-                                replyParent?.let {
-                                    it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)
-                                }
-                            val replyParentPreview =
-                                replyParent?.let {
-                                    when (val parsed = it.parsedMessage) {
-                                        is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
-                                        is ParsedMlsMessage.PlainText -> parsed.text
-                                        is ParsedMlsMessage.UnsupportedAttachment ->
-                                            parsed.caption.ifBlank {
-                                                unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n')
-                                            }
-                                    }
-                                }
-                            val translatableText =
-                                if (!message.isSystem && !message.isPlaintextUnavailable) {
-                                    mlsCopyableText(message.parsedMessage)
-                                } else {
-                                    null
-                                }
-                            val translationFlow =
-                                remember(viewModel, message.id, translatableText) {
-                                    if (translatableText != null) {
-                                        viewModel.observeMessageTranslation(message.id)
-                                    } else {
-                                        flowOf(TranslationService.TranslationState.Idle)
-                                    }
-                                }
-                            val renderMessageBubble: @Composable () -> Unit = {
-                                MessageBubble(
-                                    message = message,
-                                    maxWidth = maxBubbleWidth,
-                                    isGroup = uiState.isGroup || effectiveChannelContext != null,
-                                    showSenderName =
-                                        (uiState.isGroup || effectiveChannelContext != null) &&
-                                            !message.isOwn &&
-                                            !isSameSenderAsPrev,
-                                    tightSpacing = isSameSenderAsPrev,
-                                    reactions = uiState.reactions[message.id] ?: emptyList(),
-                                    ownDid = viewModel.currentUserDid,
-                                    isHighlighted = highlightState.highlightedMessageId == message.id,
-                                    hasReplyRef = replyParentId != null,
-                                    replyParentName = replyParentName,
-                                    replyParentPreview = replyParentPreview,
-                                    translationFlow = translationFlow,
-                                    onHideTranslation = { viewModel.clearMessageTranslation(message.id) },
-                                    onRetryTranslation = {
-                                        translatableText?.let { text -> viewModel.translateMessage(message.id, text) }
-                                    },
-                                    onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
-                                    onToggleReaction = { emoji ->
-                                        viewModel.toggleReaction(message.id, emoji)
-                                    },
-                                    onShowReactionsDetail = {
-                                        selectedMessageForReactionsDetailId = message.id
-                                    },
-                                    onLongPress = {
-                                        val canShowActions =
-                                            message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
-                                                mlsCopyableText(message.parsedMessage) != null
-                                        if (canShowActions) {
-                                            selectedMessageForActionsId = message.id
-                                        }
-                                    },
-                                    onQuotedParentClick = {
-                                        highlightState.highlightAndScrollTo(
-                                            targetId = replyParentId,
-                                            messages = messages,
-                                            messageId = { it.id },
-                                            listState = listState,
-                                            coroutineScope = coroutineScope,
-                                        )
-                                    },
-                                    onImageClick = { selectedPhoto = it },
-                                    loadImageBytes = { embed ->
-                                        viewModel.loadImageBytes(embed)
-                                    },
-                                    voicePlaybackState = voicePlaybackState,
-                                    onToggleVoicePlayback = viewModel::toggleVoicePlayback,
-                                    onSeekVoicePlayback = viewModel::seekVoicePlayback,
-                                )
+                        // A reversed list stacks an item's own parts bottom up, so the column keeps them in reading order.
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (startsNewMessageDay(prevMessage?.timestamp, message.timestamp)) {
+                                ChatDaySeparator(timestampMs = message.timestamp)
                             }
-                            if (message.collapsedByLocalBlock) {
-                                val isRevealed = message.id in revealedBlockedMessageIds
-                                CollapsedBlockedChannelMessageRow(
-                                    messageId = message.id,
-                                    isRevealed = isRevealed,
-                                    onToggleReveal = {
-                                        revealedBlockedMessageIds =
-                                            if (isRevealed) {
-                                                revealedBlockedMessageIds - message.id
-                                            } else {
-                                                revealedBlockedMessageIds + message.id
-                                            }
-                                    },
-                                    revealedContent = renderMessageBubble,
-                                )
+
+                            if (message.isSystem) {
+                                SystemMessage(text = message.text)
                             } else {
-                                renderMessageBubble()
+                                // Resolve the reply parent from the loaded window. Absent
+                                // parent (paged out / deleted) → render "unavailable".
+                                val replyParentId = message.replyTo?.messageId
+                                val replyParent =
+                                    replyParentId?.let { pid ->
+                                        messageMap[pid]
+                                    }
+                                val replyParentName =
+                                    replyParent?.let {
+                                        it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)
+                                    }
+                                val replyParentPreview =
+                                    replyParent?.let {
+                                        when (val parsed = it.parsedMessage) {
+                                            is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
+                                            is ParsedMlsMessage.PlainText -> parsed.text
+                                            is ParsedMlsMessage.UnsupportedAttachment ->
+                                                parsed.caption.ifBlank {
+                                                    unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n')
+                                                }
+                                        }
+                                    }
+                                val translatableText =
+                                    if (!message.isSystem && !message.isPlaintextUnavailable) {
+                                        mlsCopyableText(message.parsedMessage)
+                                    } else {
+                                        null
+                                    }
+                                val translationFlow =
+                                    remember(viewModel, message.id, translatableText) {
+                                        if (translatableText != null) {
+                                            viewModel.observeMessageTranslation(message.id)
+                                        } else {
+                                            flowOf(TranslationService.TranslationState.Idle)
+                                        }
+                                    }
+                                val renderMessageBubble: @Composable () -> Unit = {
+                                    MessageBubble(
+                                        message = message,
+                                        maxWidth = maxBubbleWidth,
+                                        isGroup = uiState.isGroup || effectiveChannelContext != null,
+                                        showSenderName =
+                                            (uiState.isGroup || effectiveChannelContext != null) &&
+                                                !message.isOwn &&
+                                                !isSameSenderAsPrev,
+                                        tightSpacing = isSameSenderAsPrev,
+                                        reactions = uiState.reactions[message.id] ?: emptyList(),
+                                        ownDid = viewModel.currentUserDid,
+                                        isHighlighted = highlightState.highlightedMessageId == message.id,
+                                        hasReplyRef = replyParentId != null,
+                                        replyParentName = replyParentName,
+                                        replyParentPreview = replyParentPreview,
+                                        translationFlow = translationFlow,
+                                        onHideTranslation = { viewModel.clearMessageTranslation(message.id) },
+                                        onRetryTranslation = {
+                                            translatableText?.let { text -> viewModel.translateMessage(message.id, text) }
+                                        },
+                                        onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
+                                        onToggleReaction = { emoji ->
+                                            viewModel.toggleReaction(message.id, emoji)
+                                        },
+                                        onShowReactionsDetail = {
+                                            selectedMessageForReactionsDetailId = message.id
+                                        },
+                                        onLongPress = {
+                                            val canShowActions =
+                                                message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
+                                                    mlsCopyableText(message.parsedMessage) != null
+                                            if (canShowActions) {
+                                                selectedMessageForActionsId = message.id
+                                            }
+                                        },
+                                        onQuotedParentClick = {
+                                            highlightState.highlightAndScrollTo(
+                                                targetId = replyParentId,
+                                                messages = messages,
+                                                messageId = { it.id },
+                                                listState = listState,
+                                                coroutineScope = coroutineScope,
+                                            )
+                                        },
+                                        onImageClick = { selectedPhoto = it },
+                                        loadImageBytes = { embed ->
+                                            viewModel.loadImageBytes(embed)
+                                        },
+                                        voicePlaybackState = voicePlaybackState,
+                                        onToggleVoicePlayback = viewModel::toggleVoicePlayback,
+                                        onSeekVoicePlayback = viewModel::seekVoicePlayback,
+                                    )
+                                }
+                                if (message.collapsedByLocalBlock) {
+                                    val isRevealed = message.id in revealedBlockedMessageIds
+                                    CollapsedBlockedChannelMessageRow(
+                                        messageId = message.id,
+                                        isRevealed = isRevealed,
+                                        onToggleReveal = {
+                                            revealedBlockedMessageIds =
+                                                if (isRevealed) {
+                                                    revealedBlockedMessageIds - message.id
+                                                } else {
+                                                    revealedBlockedMessageIds + message.id
+                                                }
+                                        },
+                                        revealedContent = renderMessageBubble,
+                                    )
+                                } else {
+                                    renderMessageBubble()
+                                }
                             }
-                        }
 
-                        Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
+                            Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
+                        }
                     }
                     val scrollbackState = effectiveChannelContext?.scrollbackState
                     if (scrollbackState != null && onLoadChannelScrollback != null) {
