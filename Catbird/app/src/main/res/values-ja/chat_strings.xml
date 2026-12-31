@@ -43,6 +43,8 @@
     <string name="chat_why_is_this_conversation_paused">この会話が一時停止されている理由は？</string>
     <string name="chat_catbird_detected_that_one_or_more">この会話の 1 つ以上のデバイスが無効なメッセージを送信したのを Catbird が検出しました。チャットを安全に保つため、このデバイスでの送信をローカルで一時停止しました。過去のメッセージは引き続き閲覧できます。</string>
     <string name="chat_reason">理由: %1$s</string>
+    <string name="chat_day_today">今日</string>
+    <string name="chat_day_yesterday">昨日</string>
     <string name="chat_paused_since">一時停止開始: %1$s</string>
     <string name="chat_suspected_devices">関係するアカウント:</string>
     <string name="chat_we_could_not_attribute_the_invalid">無効なメッセージの送信元アカウントを特定できませんでした。</string>

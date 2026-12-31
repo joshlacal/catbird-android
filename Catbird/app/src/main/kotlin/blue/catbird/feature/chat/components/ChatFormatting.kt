@@ -1,9 +1,13 @@
 package blue.catbird.feature.chat.components
 
+import android.text.format.DateFormat
 import androidx.compose.ui.graphics.Color
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 internal val ChatSenderColors: List<Color> =
@@ -44,4 +48,40 @@ internal fun formatMessageTimestamp(
         .withLocale(locale)
         .withZone(ZoneId.systemDefault())
         .format(Instant.ofEpochMilli(epochMs))
+}
+
+/** Local calendar day of a message, used to group a transcript by day. */
+internal fun messageDay(
+    epochMs: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): LocalDate = Instant.ofEpochMilli(epochMs).atZone(zone).toLocalDate()
+
+/**
+ * Whether a centered day label belongs above a message. Every bubble already shows its own time,
+ * so the transcript only marks where a new day starts.
+ */
+internal fun startsNewMessageDay(
+    previousMs: Long?,
+    currentMs: Long,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Boolean = previousMs == null || messageDay(previousMs, zone) != messageDay(currentMs, zone)
+
+/** Day label without a time: today, yesterday, the weekday for the past week, then the date. */
+internal fun formatMessageDay(
+    day: LocalDate,
+    today: LocalDate,
+    todayLabel: String,
+    yesterdayLabel: String,
+    locale: Locale = Locale.getDefault(),
+): String {
+    val daysAgo = ChronoUnit.DAYS.between(day, today)
+    return when {
+        daysAgo <= 0L -> todayLabel
+        daysAgo == 1L -> yesterdayLabel
+        daysAgo < 7L -> day.dayOfWeek.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+        else -> {
+            val skeleton = if (day.year == today.year) "MMMd" else "yMMMd"
+            DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale).format(day)
+        }
+    }
 }

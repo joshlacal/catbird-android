@@ -97,6 +97,7 @@ import blue.catbird.R
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.components.ChatDaySeparator
 import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
 import blue.catbird.feature.chat.components.ChatReactionDetailItem
@@ -126,6 +127,7 @@ import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberChatBubbleStyle
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.rememberMessageHighlightState
+import blue.catbird.feature.chat.components.startsNewMessageDay
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
 import blue.catbird.feature.chat.voice.VoiceMessageBubble
 import blue.catbird.feature.chat.voice.VoiceMessageRecorder
@@ -772,29 +774,8 @@ fun ConversationDetailScreen(
                                 !nextMessage.isSystem &&
                                 !message.isSystem
 
-                        // Show timestamp between message groups (when sender changes or >5min gap)
-                        val showTimestamp =
-                            prevMessage == null ||
-                                !MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) ||
-                                (message.timestamp - prevMessage.timestamp) > 300_000
-
-                        if (showTimestamp && !message.isSystem) {
-                            Spacer(Modifier.height(8.dp))
-                            val formattedTimestamp =
-                                remember(message.timestamp) {
-                                    formatMessageTimestamp(message.timestamp)
-                                }
-                            Text(
-                                text = formattedTimestamp,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(4.dp))
+                        if (startsNewMessageDay(prevMessage?.timestamp, message.timestamp)) {
+                            ChatDaySeparator(timestampMs = message.timestamp)
                         }
 
                         if (message.isSystem) {

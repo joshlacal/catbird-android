@@ -16,12 +16,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
@@ -29,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.theme.LocalAccessibilityPreferences
+import java.time.LocalDate
 
 @Composable
 internal fun SystemMessage(
@@ -44,6 +48,34 @@ internal fun SystemMessage(
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
         textAlign = TextAlign.Center,
+    )
+}
+
+/** Centered label that marks where a new day starts in a transcript. */
+@Composable
+internal fun ChatDaySeparator(
+    timestampMs: Long,
+    modifier: Modifier = Modifier,
+) {
+    val today = LocalDate.now()
+    val todayLabel = stringResource(R.string.chat_day_today)
+    val yesterdayLabel = stringResource(R.string.chat_day_yesterday)
+    val locale = LocalConfiguration.current.locales[0]
+    val label =
+        remember(timestampMs, today, todayLabel, yesterdayLabel, locale) {
+            formatMessageDay(messageDay(timestampMs), today, todayLabel, yesterdayLabel, locale)
+        }
+    Text(
+        text = label,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(vertical = 12.dp)
+                .semantics { heading() }
+                .testTag("chat_day_separator"),
     )
 }
 

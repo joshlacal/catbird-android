@@ -43,6 +43,8 @@
     <string name="chat_why_is_this_conversation_paused">¿Por qué está en pausa esta conversación?</string>
     <string name="chat_catbird_detected_that_one_or_more">Catbird detectó que uno o más dispositivos en esta conversación enviaron mensajes no válidos. Para mantener tu chat seguro, tu dispositivo pausó el envío localmente. Puedes seguir leyendo los mensajes anteriores.</string>
     <string name="chat_reason">Motivo: %1$s</string>
+    <string name="chat_day_today">Hoy</string>
+    <string name="chat_day_yesterday">Ayer</string>
     <string name="chat_paused_since">En pausa desde: %1$s</string>
     <string name="chat_suspected_devices">Cuentas implicadas:</string>
     <string name="chat_we_could_not_attribute_the_invalid">No pudimos atribuir los mensajes no válidos a una cuenta específica.</string>
