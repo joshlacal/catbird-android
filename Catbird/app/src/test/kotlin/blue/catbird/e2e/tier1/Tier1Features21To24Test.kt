@@ -1,5 +1,7 @@
 package blue.catbird.e2e.tier1
 
+import android.app.KeyguardManager
+import android.content.Context
 import android.os.Build
 import blue.catbird.e2e.infra.E2ETestContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -10,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -30,6 +33,8 @@ class Tier1Features21To24Test {
     @Before
     fun setUp() {
         testContext = E2ETestContext()
+        val keyguardManager = testContext.context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+        shadowOf(keyguardManager).setIsDeviceSecure(true)
     }
 
     @After
@@ -90,12 +95,11 @@ class Tier1Features21To24Test {
         val settings = blue.catbird.data.settings.SettingsRepository(testContext.context)
         settings.isAppLockEnabled = true
         settings.lockScope = blue.catbird.data.settings.LockScope.PRIVATE_CHATS_ONLY
-        settings.isMlsChatLockEnabled = true
 
         val authManager = blue.catbird.security.BiometricAuthManager(testContext.context, settings)
         authManager.lockChat()
         assertTrue(authManager.isConversationLocked("mls_conv", isMls = true))
-        assertFalse(authManager.isConversationLocked("bsky_conv", isMls = false))
+        assertTrue(authManager.isConversationLocked("bsky_conv", isMls = false))
     }
 
     @Test

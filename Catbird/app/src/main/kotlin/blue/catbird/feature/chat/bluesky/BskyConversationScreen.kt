@@ -168,6 +168,8 @@ fun BskyConversationScreen(
     ConversationBiometricLockGate(
         conversationId = convoId,
         isMls = false,
+        showBackButton = showBackButton,
+        onBack = onBack,
     ) {
         IncomingMessageFeedbackEffect(
             conversationId = convoId,

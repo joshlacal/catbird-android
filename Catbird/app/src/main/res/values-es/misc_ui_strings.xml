@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="misc_catbird_is_locked">Catbird está bloqueado</string>
+    <string name="misc_chat_is_locked">El chat está bloqueado</string>
     <string name="misc_unlock_using_your_biometric_or_device">Desbloquea usando biometría o el bloqueo del dispositivo.</string>
+    <string name="misc_verify_identity_view_conversation">Verifica tu identidad para ver esta conversación.</string>
     <string name="misc_unlock">Desbloquear</string>
+    <string name="misc_back_to_conversations">Volver a las conversaciones</string>
+    <string name="misc_device_settings">Ajustes del dispositivo</string>
+    <string name="misc_biometric_auth_failed">Error de autenticación. Inténtalo de nuevo.</string>
+    <string name="misc_biometric_hw_unavailable">Sensor biométrico no disponible. Inténtalo de nuevo o revisa los ajustes de seguridad del dispositivo.</string>
+    <string name="misc_biometric_lockout">Demasiados intentos fallidos. Espera un momento e inténtalo de nuevo.</string>
+    <string name="misc_biometric_lockout_permanent">El desbloqueo biométrico está bloqueado. Usa el bloqueo de pantalla o revisa los ajustes de seguridad del dispositivo.</string>
+    <string name="misc_biometric_security_update_required">Se requiere una actualización de seguridad para usar el desbloqueo biométrico.</string>
+    <string name="misc_app_lock_credentials_not_enrolled">El bloqueo de la aplicación sigue activado, pero no hay ningún bloqueo de pantalla ni credencial biométrica configurada en este dispositivo. Configura un PIN, patrón, contraseña o biometría en los ajustes del dispositivo y vuelve aquí para desbloquear.</string>
+    <string name="misc_app_lock_credentials_no_hardware">El bloqueo de la aplicación sigue activado, pero este dispositivo no cuenta con hardware biométrico o de bloqueo de pantalla disponible. Revisa los ajustes del dispositivo para configurar un bloqueo de pantalla y vuelve aquí para desbloquear.</string>
     <string name="misc_did_you_test_predictive_back_in">¿Ya probaste el gesto predictivo de retroceso en el visor?</string>
     <string name="misc_yep_smooth_scale_and_scrim_fade">¡Sí! Escala fluida y fundido suave, respetando Reducir movimiento.</string>
     <string name="misc_sending_offline_retry_state">Enviando estado de reintento sin conexión</string>

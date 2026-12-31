@@ -243,6 +243,8 @@ fun ConversationDetailScreen(
     ConversationBiometricLockGate(
         conversationId = conversationId,
         isMls = true,
+        showBackButton = showBackButton,
+        onBack = onBack,
     ) {
         val voicePermissionDeniedText = stringResource(R.string.voice_permission_denied)
         val voiceRecorder =

@@ -1,5 +1,6 @@
 package blue.catbird.feature.settings.privacy
 
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
-import androidx.compose.material.icons.filled.EnhancedEncryption
 import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -59,12 +59,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -79,9 +81,13 @@ import blue.catbird.feature.settings.SettingsGroupDivider
 import blue.catbird.feature.settings.SettingsScreenScaffold
 import blue.catbird.feature.settings.SettingsSectionHeader
 import blue.catbird.feature.settings.SettingsSwitchRow
+import blue.catbird.security.AppLockErrorUi
 import blue.catbird.security.BiometricPromptHelper
 import blue.catbird.security.BiometricStatus
 import blue.catbird.security.findFragmentActivity
+import blue.catbird.security.mapBiometricAuthError
+import blue.catbird.security.mapBiometricStatusToRecoveryError
+import blue.catbird.security.openDeviceSecuritySettings
 import blue.catbird.ui.adaptive.adaptiveDialogWidth
 import blue.catbird.util.InAppBrowser
 import kotlinx.coroutines.launch
@@ -102,16 +108,26 @@ fun PrivacySecurityScreen(
     var showLockScopeDialog by remember { mutableStateOf(false) }
     var showLockTimeoutDialog by remember { mutableStateOf(false) }
     var isAuthenticatingAppLock by remember { mutableStateOf(false) }
+    var appLockError by remember { mutableStateOf<AppLockErrorUi?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer =
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     viewModel.refreshBiometricStatus()
+                    if (viewModel.uiState.value.biometricStatus == BiometricStatus.Available) {
+                        appLockError = null
+                    }
                 }
             }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(uiState.biometricStatus) {
+        if (uiState.biometricStatus == BiometricStatus.Available) {
+            appLockError = null
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -145,62 +161,58 @@ fun PrivacySecurityScreen(
 
             // Biometric App Lock Card
             item {
+                val recoveryError =
+                    if (uiState.isAppLockEnabled) {
+                        mapBiometricStatusToRecoveryError(context, uiState.biometricStatus)
+                    } else {
+                        null
+                    }
+                val displayedAppLockError = recoveryError ?: appLockError
                 AppLockSettingsCard(
                     isAppLockEnabled = uiState.isAppLockEnabled,
                     biometricStatus = uiState.biometricStatus,
                     lockScope = uiState.lockScope,
                     appLockTimeout = uiState.appLockTimeout,
-                    isMlsChatLockEnabled = uiState.isMlsChatLockEnabled,
                     isAuthenticating = isAuthenticatingAppLock,
+                    recoveryError = displayedAppLockError,
+                    onOpenDeviceSettings = { openDeviceSecuritySettings(context) },
                     onToggleAppLock = { enable ->
-                        if (uiState.biometricStatus != BiometricStatus.Available || isAuthenticatingAppLock) {
-                            return@AppLockSettingsCard
-                        }
-                        val activity = context.findFragmentActivity()
-                        if (activity == null) {
-                            Toast
-                                .makeText(
-                                    context,
-                                    "Biometric verification requires an active screen-lock activity.",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                            return@AppLockSettingsCard
-                        }
-                        isAuthenticatingAppLock = true
-                        coroutineScope.launch {
-                            try {
-                                val result =
-                                    BiometricPromptHelper.authenticate(
-                                        activity = activity,
-                                        title = if (enable) "Enable App Lock" else "Disable App Lock",
-                                        subtitle =
-                                            if (enable) {
-                                                "Verify your identity to enable App Lock"
-                                            } else {
-                                                "Verify your identity to disable App Lock"
-                                            },
-                                    )
-                                when (result) {
-                                    BiometricPromptHelper.AuthResult.Success -> {
-                                        viewModel.setAppLockEnabled(enable)
+                        if (!isAuthenticatingAppLock) {
+                            viewModel.refreshBiometricStatus()
+                            val currentStatus = viewModel.uiState.value.biometricStatus
+                            if (currentStatus != BiometricStatus.Available) {
+                                appLockError = mapBiometricStatusToRecoveryError(context, currentStatus)
+                            } else {
+                                val activity = context.findFragmentActivity()
+                                if (activity == null) {
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            "Biometric verification requires an active screen-lock activity.",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                } else {
+                                    isAuthenticatingAppLock = true
+                                    appLockError = null
+                                    coroutineScope.launch {
+                                        try {
+                                            authenticateAppLockToggle(
+                                                context = context,
+                                                activity = activity,
+                                                enable = enable,
+                                                viewModel = viewModel,
+                                                onError = { appLockError = it },
+                                            )
+                                        } finally {
+                                            isAuthenticatingAppLock = false
+                                        }
                                     }
-                                    is BiometricPromptHelper.AuthResult.Error -> {
-                                        Toast
-                                            .makeText(context, result.errString, Toast.LENGTH_SHORT)
-                                            .show()
-                                    }
-                                    BiometricPromptHelper.AuthResult.Cancelled,
-                                    BiometricPromptHelper.AuthResult.Failed,
-                                    -> Unit
                                 }
-                            } finally {
-                                isAuthenticatingAppLock = false
                             }
                         }
                     },
                     onLockScopeClick = { showLockScopeDialog = true },
                     onLockTimeoutClick = { showLockTimeoutDialog = true },
-                    onToggleMlsChatLock = { viewModel.setMlsChatLockEnabled(it) },
                 )
             }
 
@@ -445,18 +457,54 @@ fun PrivacySecurityScreen(
     }
 }
 
+private suspend fun authenticateAppLockToggle(
+    context: Context,
+    activity: FragmentActivity,
+    enable: Boolean,
+    viewModel: PrivacySecurityViewModel,
+    onError: (AppLockErrorUi?) -> Unit,
+) {
+    val result =
+        BiometricPromptHelper.authenticate(
+            activity = activity,
+            title = if (enable) "Enable App Lock" else "Disable App Lock",
+            subtitle =
+                if (enable) {
+                    "Verify your identity to enable App Lock"
+                } else {
+                    "Verify your identity to disable App Lock"
+                },
+        )
+    when (result) {
+        BiometricPromptHelper.AuthResult.Success -> {
+            onError(null)
+            viewModel.setAppLockEnabled(enable)
+        }
+        is BiometricPromptHelper.AuthResult.Error -> {
+            viewModel.refreshBiometricStatus()
+            onError(mapBiometricAuthError(context, result.errorCode, result.errString))
+            Toast
+                .makeText(context, result.errString, Toast.LENGTH_SHORT)
+                .show()
+        }
+        BiometricPromptHelper.AuthResult.Cancelled,
+        BiometricPromptHelper.AuthResult.Failed,
+        -> Unit
+    }
+}
+
 @Composable
 private fun AppLockSettingsCard(
     isAppLockEnabled: Boolean,
     biometricStatus: BiometricStatus,
     lockScope: LockScope,
     appLockTimeout: AppLockTimeout,
-    isMlsChatLockEnabled: Boolean,
     isAuthenticating: Boolean,
+    recoveryError: AppLockErrorUi?,
+    onOpenDeviceSettings: () -> Unit,
     onToggleAppLock: (Boolean) -> Unit,
     onLockScopeClick: () -> Unit,
     onLockTimeoutClick: () -> Unit,
-    onToggleMlsChatLock: (Boolean) -> Unit,
 ) {
     val isBiometricAvailable = biometricStatus == BiometricStatus.Available
     val appLockSubtitle =
@@ -470,6 +518,11 @@ private fun AppLockSettingsCard(
                 "Biometric hardware is currently unavailable."
             BiometricStatus.SecurityUpdateRequired ->
                 "A security update is required to use biometric unlock."
+        }
+    val lockScopeSummary =
+        when (lockScope) {
+            LockScope.ENTIRE_APP -> stringResource(R.string.settings_detail_lock_scope_entire_app_summary)
+            LockScope.PRIVATE_CHATS_ONLY -> stringResource(R.string.settings_detail_lock_scope_private_chats_summary)
         }
 
     Surface(
@@ -485,7 +538,7 @@ private fun AppLockSettingsCard(
                 title = "App Lock",
                 description = appLockSubtitle,
                 checked = isAppLockEnabled,
-                enabled = isBiometricAvailable && !isAuthenticating,
+                enabled = (isBiometricAvailable || isAppLockEnabled) && !isAuthenticating,
                 onCheckedChange = onToggleAppLock,
                 leadingContent = {
                     PrivacyIconBadge(
@@ -506,12 +559,29 @@ private fun AppLockSettingsCard(
                 },
             )
 
+            if (recoveryError != null) {
+                AppLockSettingsRecoveryBanner(
+                    error = recoveryError,
+                    onOpenDeviceSettings = onOpenDeviceSettings,
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                )
+            }
+
             if (isAppLockEnabled) {
                 SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
                 ListItem(
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     headlineContent = { Text(stringResource(R.string.settings_detail_lock_scope)) },
-                    supportingContent = { Text(lockScope.label) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(lockScope.label)
+                            Text(
+                                text = lockScopeSummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
                     leadingContent = {
                         PrivacyIconBadge(
                             icon = Icons.Filled.Tune,
@@ -550,32 +620,49 @@ private fun AppLockSettingsCard(
                     },
                     modifier = Modifier.clickable(onClick = onLockTimeoutClick),
                 )
+            }
+        }
+    }
+}
 
-                if (lockScope == LockScope.PRIVATE_CHATS_ONLY) {
-                    SettingsGroupDivider(startIndent = 72.dp, endIndent = 16.dp, verticalPadding = 0.dp)
-                    SettingsSwitchRow(
-                        title = "Lock encrypted chats",
-                        description = "Require unlock before opening MLS chats",
-                        checked = isMlsChatLockEnabled,
-                        onCheckedChange = onToggleMlsChatLock,
-                        leadingContent = {
-                            PrivacyIconBadge(
-                                icon = Icons.Filled.EnhancedEncryption,
-                                containerColor =
-                                    if (isMlsChatLockEnabled) {
-                                        MaterialTheme.colorScheme.primaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceContainerHighest
-                                    },
-                                contentColor =
-                                    if (isMlsChatLockEnabled) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                            )
-                        },
-                    )
+@Composable
+private fun AppLockSettingsRecoveryBanner(
+    error: AppLockErrorUi,
+    onOpenDeviceSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .testTag("privacy_app_lock_recovery_card"),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = error.message,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            if (error.showDeviceSettingsAction) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
+                    TextButton(
+                        onClick = onOpenDeviceSettings,
+                        modifier =
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("privacy_app_lock_device_settings_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.misc_device_settings),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                        )
+                    }
                 }
             }
         }
@@ -595,6 +682,13 @@ private fun LockScopeSelectionDialog(
         text = {
             Column(modifier = Modifier.selectableGroup()) {
                 LockScope.entries.forEach { scope ->
+                    val scopeDescription =
+                        when (scope) {
+                            LockScope.ENTIRE_APP ->
+                                stringResource(R.string.settings_detail_lock_scope_entire_app_summary)
+                            LockScope.PRIVATE_CHATS_ONLY ->
+                                stringResource(R.string.settings_detail_lock_scope_private_chats_summary)
+                        }
                     Row(
                         modifier =
                             Modifier
@@ -612,10 +706,17 @@ private fun LockScopeSelectionDialog(
                             onClick = null,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = scope.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = scope.label,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = scopeDescription,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
