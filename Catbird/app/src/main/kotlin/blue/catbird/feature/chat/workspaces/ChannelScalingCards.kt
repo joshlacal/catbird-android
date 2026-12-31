@@ -85,7 +85,12 @@ internal fun ChannelD1VerificationCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Icon(imageVector = style.icon, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(
+                    imageVector = style.icon,
+                    contentDescription = null,
+                    tint = style.iconTint,
+                    modifier = Modifier.size(18.dp),
+                )
                 Text(
                     text = stringResource(R.string.workspaces_channel_d1_section_title),
                     style = MaterialTheme.typography.titleSmall,
@@ -110,6 +115,7 @@ internal fun ChannelD1VerificationCard(
 private data class D1CardStyle(
     val containerColor: Color,
     val contentColor: Color,
+    val iconTint: Color,
     val icon: ImageVector,
 )
 
@@ -120,20 +126,25 @@ private fun d1CardStyle(state: ChannelD1VisualState): D1CardStyle =
             D1CardStyle(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                iconTint = MaterialTheme.colorScheme.onErrorContainer,
                 icon = Icons.Filled.Warning,
             )
         ChannelD1VisualState.VERIFIED ->
-            D1CardStyle(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                icon = Icons.Filled.VerifiedUser,
-            )
+            channelToneColors(ChannelTone.SUCCESS).let { tone ->
+                D1CardStyle(
+                    containerColor = tone.container,
+                    contentColor = tone.content,
+                    iconTint = tone.icon,
+                    icon = Icons.Filled.VerifiedUser,
+                )
+            }
         ChannelD1VisualState.VERIFYING,
         ChannelD1VisualState.NONE,
         ->
             D1CardStyle(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentColor = MaterialTheme.colorScheme.onSurface,
+                iconTint = MaterialTheme.colorScheme.onSurface,
                 icon = Icons.Filled.Security,
             )
     }
@@ -252,7 +263,7 @@ private fun NotificationModeChoiceRow(
     onClick: () -> Unit,
 ) {
     val bgColor =
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+        if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLowest
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = bgColor,
@@ -305,8 +316,8 @@ internal fun DormantLeavesSummaryCard(
 ) {
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.fillMaxWidth().testTag("channel_dormant_leaves_card"),
     ) {
         Column(

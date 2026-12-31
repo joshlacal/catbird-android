@@ -317,7 +317,7 @@ private fun WorkspaceRailItem(
                             if (isSelected) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.secondary
+                                MaterialTheme.colorScheme.onSurface
                             },
                         ),
             )

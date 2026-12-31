@@ -49,6 +49,7 @@ import blue.catbird.mls.MemberRole
 import blue.catbird.mls.WorkspaceBindingStatus
 import blue.catbird.mls.WorkspaceDriftReport
 import blue.catbird.theme.CatbirdTheme
+import blue.catbird.theme.LocalCatbirdSemanticColors
 
 /**
  * Compact megaphone / lock / archived / `"Acting as @group via @member"` badge strip shown in
@@ -71,10 +72,11 @@ fun ChannelHeaderBadgesRow(
                 } else {
                     stringResource(R.string.workspaces_channel_mods_and_admins_badge)
                 }
+            val tone = channelToneColors(ChannelTone.NEUTRAL)
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = tone.container,
+                contentColor = tone.content,
                 modifier = Modifier.testTag("channel_post_policy_badge"),
             ) {
                 Row(
@@ -163,7 +165,7 @@ private fun ChannelD1HeaderStatusBadge(context: ChannelTranscriptContext) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(imageVector = badge.icon, contentDescription = null, modifier = Modifier.size(12.dp))
+            Icon(imageVector = badge.icon, contentDescription = null, tint = badge.iconTint, modifier = Modifier.size(12.dp))
             Text(text = badge.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -172,6 +174,7 @@ private fun ChannelD1HeaderStatusBadge(context: ChannelTranscriptContext) {
 private data class D1HeaderBadgePresentation(
     val bg: androidx.compose.ui.graphics.Color,
     val fg: androidx.compose.ui.graphics.Color,
+    val iconTint: androidx.compose.ui.graphics.Color,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val label: String,
 )
@@ -187,6 +190,7 @@ private fun resolveD1HeaderBadgePresentation(
             D1HeaderBadgePresentation(
                 bg = MaterialTheme.colorScheme.errorContainer,
                 fg = MaterialTheme.colorScheme.onErrorContainer,
+                iconTint = MaterialTheme.colorScheme.onErrorContainer,
                 icon = Icons.Filled.Warning,
                 label =
                     stringResource(
@@ -195,18 +199,22 @@ private fun resolveD1HeaderBadgePresentation(
                     ),
             )
         ChannelD1VisualState.VERIFIED ->
-            D1HeaderBadgePresentation(
-                bg = MaterialTheme.colorScheme.secondaryContainer,
-                fg = MaterialTheme.colorScheme.onSecondaryContainer,
-                icon = Icons.Filled.VerifiedUser,
-                label = stringResource(R.string.workspaces_channel_d1_verified_badge),
-            )
+            channelToneColors(ChannelTone.SUCCESS).let { tone ->
+                D1HeaderBadgePresentation(
+                    bg = tone.container,
+                    fg = tone.content,
+                    iconTint = tone.icon,
+                    icon = Icons.Filled.VerifiedUser,
+                    label = stringResource(R.string.workspaces_channel_d1_verified_badge),
+                )
+            }
         ChannelD1VisualState.VERIFYING,
         ChannelD1VisualState.NONE,
         ->
             D1HeaderBadgePresentation(
                 bg = MaterialTheme.colorScheme.surfaceContainerHigh,
                 fg = MaterialTheme.colorScheme.onSurfaceVariant,
+                iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
                 icon = Icons.Filled.Security,
                 label =
                     stringResource(
@@ -273,10 +281,11 @@ fun ChannelTranscriptBanners(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (context.requiresApprovingMemberSignIn != null) {
+            val tone = channelToneColors(ChannelTone.ACCENT)
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                color = tone.container,
+                contentColor = tone.content,
                 modifier = Modifier.fillMaxWidth().testTag("channel_member_signin_banner"),
             ) {
                 Column(
@@ -308,10 +317,11 @@ fun ChannelTranscriptBanners(
                 }
             }
         } else if (context.actingAsGroupHandle != null && context.actingAsMemberHandle != null) {
+            val tone = channelToneColors(ChannelTone.ACCENT)
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = tone.container,
+                contentColor = tone.content,
                 modifier = Modifier.fillMaxWidth().testTag("channel_acting_as_banner"),
             ) {
                 Row(
@@ -356,7 +366,7 @@ fun ChannelTranscriptBanners(
                         Icon(
                             imageVector = Icons.Filled.CloudOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
+                            tint = LocalCatbirdSemanticColors.current.warning,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -398,7 +408,7 @@ fun ChannelTranscriptBanners(
                         Icon(
                             imageVector = Icons.Filled.LinkOff,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.tertiary,
+                            tint = LocalCatbirdSemanticColors.current.warning,
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -493,10 +503,11 @@ fun ChannelTranscriptBanners(
 
         if (context.hasActionableDrift) {
             val report = context.driftReport ?: return@Column
+            val tone = channelToneColors(ChannelTone.WARNING)
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.tertiaryContainer,
-                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                color = tone.container,
+                contentColor = tone.content,
                 modifier = Modifier.fillMaxWidth().testTag("channel_roster_drift_banner"),
             ) {
                 Row(
@@ -507,6 +518,7 @@ fun ChannelTranscriptBanners(
                     Icon(
                         imageVector = Icons.Filled.Sync,
                         contentDescription = null,
+                        tint = tone.icon,
                     )
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(

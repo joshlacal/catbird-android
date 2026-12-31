@@ -413,20 +413,14 @@ private fun WorkspaceChannelRow(
     onClick: () -> Unit,
 ) {
     val rowBg =
-        when {
-            isSelected -> MaterialTheme.colorScheme.secondaryContainer
-            unreadCount > 0 -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.45f)
-            else -> MaterialTheme.colorScheme.surfaceContainerLow
-        }
-    val rowContentColor =
-        if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+        if (isSelected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surfaceContainerLow
     val iconTint =
-        if (isSelected || unreadCount > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = rowBg,
-        contentColor = rowContentColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -527,10 +521,11 @@ private fun WorkspaceChannelRowTrailing(
     onJoinClick: () -> Unit,
 ) {
     if (!isJoined && isJoinRequested) {
+        val tone = channelToneColors(ChannelTone.NEUTRAL)
         Surface(
             shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = tone.container,
+            contentColor = tone.content,
             modifier = Modifier.testTag("workspace_channel_requested_badge_${channel.rkey}"),
         ) {
             Text(

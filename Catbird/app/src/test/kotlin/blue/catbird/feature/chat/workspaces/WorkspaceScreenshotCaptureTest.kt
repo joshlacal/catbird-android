@@ -77,7 +77,11 @@ class WorkspaceScreenshotCaptureTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    private fun maybeSaveScreenshot(fileName: String) {
+    private fun maybeSaveScreenshot(
+        name: String,
+        darkTheme: Boolean,
+    ) {
+        val fileName = if (darkTheme) "$name-dark.png" else "$name.png"
         val dirPath = System.getenv("CATBIRD_WORKSPACE_SCREENSHOTS_DIR")?.takeIf { it.isNotBlank() } ?: return
         val dir = File(dirPath).apply { mkdirs() }
         val bitmap = composeTestRule.onRoot().captureToImage().asAndroidBitmap()
@@ -230,7 +234,12 @@ class WorkspaceScreenshotCaptureTest {
         )
 
     @Test
-    fun capturePhoneWorkspaceRailAndChannels() {
+    fun capturePhoneWorkspaceRailAndChannels() = renderPhoneWorkspaceRailAndChannels(darkTheme = false)
+
+    @Test
+    fun capturePhoneWorkspaceRailAndChannelsDark() = renderPhoneWorkspaceRailAndChannels(darkTheme = true)
+
+    private fun renderPhoneWorkspaceRailAndChannels(darkTheme: Boolean) {
         val primary = samplePrimaryWorkspace()
         val workspaces = listOf(primary, sampleByoWorkspace(primary.config))
         val state =
@@ -242,7 +251,7 @@ class WorkspaceScreenshotCaptureTest {
                 joinedConversationIds = setOf("convo-general", "convo-announcements", "convo-mods"),
             )
         composeTestRule.setContent {
-            CatbirdTheme(dynamicColor = false, accessibilityPreferences = AccessibilityPreferences(reduceMotion = true)) {
+            ScreenshotTheme(darkTheme) {
                 WorkspaceAdaptiveLayoutShell(
                     workspaceState = state,
                     isExpandedWidth = false,
@@ -275,11 +284,16 @@ class WorkspaceScreenshotCaptureTest {
         }
         composeTestRule.onNodeWithTag("workspace_rail").assertIsDisplayed()
         composeTestRule.onNodeWithTag("workspace_channel_list_screen").assertIsDisplayed()
-        maybeSaveScreenshot("w1-7-phone-rail-channels.png")
+        maybeSaveScreenshot("w1-7-phone-rail-channels", darkTheme)
     }
 
     @Test
-    fun capturePhoneCreateJoinWorkspaceSheet() {
+    fun capturePhoneCreateJoinWorkspaceSheet() = renderPhoneCreateJoinWorkspaceSheet(darkTheme = false)
+
+    @Test
+    fun capturePhoneCreateJoinWorkspaceSheetDark() = renderPhoneCreateJoinWorkspaceSheet(darkTheme = true)
+
+    private fun renderPhoneCreateJoinWorkspaceSheet(darkTheme: Boolean) {
         val groups =
             listOf(
                 JoinedGroupWithoutChannels(
@@ -306,7 +320,7 @@ class WorkspaceScreenshotCaptureTest {
                 ),
             )
         composeTestRule.setContent {
-            CatbirdTheme(dynamicColor = false, accessibilityPreferences = AccessibilityPreferences(reduceMotion = true)) {
+            ScreenshotTheme(darkTheme) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxSize()) {
                     CreateJoinWorkspaceSheetContent(
                         activeTab = CreateJoinWorkspaceTab.YOUR_GROUPS,
@@ -327,24 +341,35 @@ class WorkspaceScreenshotCaptureTest {
             }
         }
         composeTestRule.onNodeWithTag("create_join_workspace_sheet").assertIsDisplayed()
-        maybeSaveScreenshot("w1-7-phone-create-join-sheet.png")
+        maybeSaveScreenshot("w1-7-phone-create-join-sheet", darkTheme)
     }
 
     @Test
-    fun capturePhoneChannelTranscriptBannersAndBlockedMessage() {
+    fun capturePhoneChannelTranscriptBannersAndBlockedMessage() = renderPhoneChannelTranscriptBannersAndBlockedMessage(darkTheme = false)
+
+    @Test
+    fun capturePhoneChannelTranscriptBannersAndBlockedMessageDark() = renderPhoneChannelTranscriptBannersAndBlockedMessage(darkTheme = true)
+
+    private fun renderPhoneChannelTranscriptBannersAndBlockedMessage(darkTheme: Boolean) {
         val ctx = sampleChannelContext()
         composeTestRule.setContent {
-            CatbirdTheme(dynamicColor = false, accessibilityPreferences = AccessibilityPreferences(reduceMotion = true)) {
+            ScreenshotTheme(darkTheme) {
                 ChannelTranscriptPreviewSurface(ctx = ctx, messageId = "msg-blocked-1")
             }
         }
         composeTestRule.onNodeWithTag("channel_roster_drift_banner").assertIsDisplayed()
-        maybeSaveScreenshot("w1-7-phone-channel-transcript-banners.png")
+        maybeSaveScreenshot("w1-7-phone-channel-transcript-banners", darkTheme)
     }
 
     @Test
     @Config(sdk = [35], qualifiers = "w1024dp-h768dp-xhdpi")
-    fun captureTabletThreeColumnWorkspaceLayout() {
+    fun captureTabletThreeColumnWorkspaceLayout() = renderTabletThreeColumnWorkspaceLayout(darkTheme = false)
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w1024dp-h768dp-xhdpi")
+    fun captureTabletThreeColumnWorkspaceLayoutDark() = renderTabletThreeColumnWorkspaceLayout(darkTheme = true)
+
+    private fun renderTabletThreeColumnWorkspaceLayout(darkTheme: Boolean) {
         val primary = samplePrimaryWorkspace()
         val workspaces = listOf(primary, sampleByoWorkspace(primary.config))
         val state =
@@ -357,7 +382,7 @@ class WorkspaceScreenshotCaptureTest {
             )
         val ctx = sampleChannelContext()
         composeTestRule.setContent {
-            CatbirdTheme(dynamicColor = false, accessibilityPreferences = AccessibilityPreferences(reduceMotion = true)) {
+            ScreenshotTheme(darkTheme) {
                 WorkspaceAdaptiveLayoutShell(
                     workspaceState = state,
                     isExpandedWidth = true,
@@ -389,7 +414,7 @@ class WorkspaceScreenshotCaptureTest {
             }
         }
         composeTestRule.onNodeWithTag("workspace_three_column_layout").assertIsDisplayed()
-        maybeSaveScreenshot("w1-7-tablet-three-column.png")
+        maybeSaveScreenshot("w1-7-tablet-three-column", darkTheme)
     }
 
     private val channelScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -463,12 +488,17 @@ class WorkspaceScreenshotCaptureTest {
         )
 
     @Test
-    fun capturePhoneChannelWithMessages() {
+    fun capturePhoneChannelWithMessages() = renderPhoneChannelWithMessages(darkTheme = false)
+
+    @Test
+    fun capturePhoneChannelWithMessagesDark() = renderPhoneChannelWithMessages(darkTheme = true)
+
+    private fun renderPhoneChannelWithMessages(darkTheme: Boolean) {
         val viewModel = sampleChannelViewModel()
         val ctx = sampleGeneralChannelContext()
         val shownSenders = mutableSetOf<String>()
         composeTestRule.setContent {
-            CatbirdTheme(dynamicColor = false, accessibilityPreferences = AccessibilityPreferences(reduceMotion = true)) {
+            ScreenshotTheme(darkTheme) {
                 ConversationDetailScreen(
                     conversationId = "convo-general",
                     onBack = {},
@@ -480,7 +510,7 @@ class WorkspaceScreenshotCaptureTest {
             }
         }
         composeTestRule.waitForIdle()
-        maybeSaveScreenshot("w1-7-phone-channel-messages.png")
+        maybeSaveScreenshot("w1-7-phone-channel-messages", darkTheme)
         composeTestRule.onAllNodesWithText("Maya Lindqvist", substring = true).onFirst().assertIsDisplayed()
         composeTestRule.onAllNodesWithText("did:plc:", substring = true).assertCountEquals(0)
         assertTrue(shownSenders.containsAll(listOf(maya, theo)))
@@ -494,7 +524,12 @@ class WorkspaceScreenshotCaptureTest {
         )
 
     @Test
-    fun capturePhoneChannelMemberDrawerAndScalingUi() {
+    fun capturePhoneChannelMemberDrawerAndScalingUi() = renderPhoneChannelMemberDrawerAndScalingUi(darkTheme = false)
+
+    @Test
+    fun capturePhoneChannelMemberDrawerAndScalingUiDark() = renderPhoneChannelMemberDrawerAndScalingUi(darkTheme = true)
+
+    private fun renderPhoneChannelMemberDrawerAndScalingUi(darkTheme: Boolean) {
         val rosterState =
             ChannelMemberDrawerState(
                 conversationId = "convo-engineering",
@@ -525,7 +560,7 @@ class WorkspaceScreenshotCaptureTest {
                 quarantinedLeafIdentities = emptyList(),
             )
         composeTestRule.setContent {
-            CatbirdTheme(dynamicColor = false, accessibilityPreferences = AccessibilityPreferences(reduceMotion = true)) {
+            ScreenshotTheme(darkTheme) {
                 Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxSize()) {
                     ChannelMemberDrawerContent(
                         channelName = "engineering",
@@ -548,8 +583,21 @@ class WorkspaceScreenshotCaptureTest {
             }
         }
         composeTestRule.onNodeWithTag("channel_member_drawer").assertIsDisplayed()
-        maybeSaveScreenshot("w2-4-phone-channel-member-drawer.png")
+        maybeSaveScreenshot("w2-4-phone-channel-member-drawer", darkTheme)
     }
+}
+
+@Composable
+private fun ScreenshotTheme(
+    darkTheme: Boolean,
+    content: @Composable () -> Unit,
+) {
+    CatbirdTheme(
+        darkTheme = darkTheme,
+        dynamicColor = false,
+        accessibilityPreferences = AccessibilityPreferences(reduceMotion = true),
+        content = content,
+    )
 }
 
 @Composable

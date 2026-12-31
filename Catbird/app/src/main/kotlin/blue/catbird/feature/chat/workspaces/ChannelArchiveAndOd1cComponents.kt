@@ -211,13 +211,11 @@ private fun HistoryVisibilityOptionRow(
     onClick: () -> Unit,
 ) {
     val containerColor =
-        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
-    val contentColor =
-        if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+        if (selected) MaterialTheme.colorScheme.surfaceContainerHighest else MaterialTheme.colorScheme.surface
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = containerColor,
-        contentColor = contentColor,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -235,18 +233,18 @@ private fun HistoryVisibilityOptionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(text = title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color =
-                        if (selected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             RadioButton(selected = selected, onClick = null, enabled = enabled)
@@ -404,34 +402,32 @@ fun ChannelArchiveScrollbackBar(
 
 @Composable
 private fun ChannelScrollbackSourceBadge(source: ChannelScrollbackSource) {
-    val (icon, label, containerColor, contentColor) =
+    val (icon, label, tone) =
         when (source) {
             ChannelScrollbackSource.ARCHIVE_INDEXER ->
                 ScrollbackBadgeStyle(
                     icon = Icons.Filled.CloudDone,
                     label = stringResource(R.string.workspaces_channel_scrollback_source_indexer),
-                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    tone = ChannelTone.ACCENT,
                 )
             ChannelScrollbackSource.INDEXER_WITH_SHARD_FALLBACK ->
                 ScrollbackBadgeStyle(
                     icon = Icons.Filled.Security,
                     label = stringResource(R.string.workspaces_channel_scrollback_source_fallback),
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    tone = ChannelTone.WARNING,
                 )
             ChannelScrollbackSource.PER_ERA_OWNER_SHARDS ->
                 ScrollbackBadgeStyle(
                     icon = Icons.Filled.VerifiedUser,
                     label = stringResource(R.string.workspaces_channel_scrollback_source_shards),
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tone = ChannelTone.NEUTRAL,
                 )
         }
+    val colors = channelToneColors(tone)
     Surface(
         shape = CircleShape,
-        color = containerColor,
-        contentColor = contentColor,
+        color = colors.container,
+        contentColor = colors.content,
         modifier = Modifier.testTag("channel_scrollback_source_badge"),
     ) {
         Row(
@@ -439,7 +435,7 @@ private fun ChannelScrollbackSourceBadge(source: ChannelScrollbackSource) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Icon(imageVector = icon, contentDescription = null, modifier = Modifier.size(14.dp))
+            Icon(imageVector = icon, contentDescription = null, tint = colors.icon, modifier = Modifier.size(14.dp))
             Text(text = label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -448,8 +444,7 @@ private fun ChannelScrollbackSourceBadge(source: ChannelScrollbackSource) {
 private data class ScrollbackBadgeStyle(
     val icon: ImageVector,
     val label: String,
-    val containerColor: androidx.compose.ui.graphics.Color,
-    val contentColor: androidx.compose.ui.graphics.Color,
+    val tone: ChannelTone,
 )
 
 @Composable
@@ -523,10 +518,11 @@ fun ChannelAuthOutageBanner(
     if (!outageState.active) return
     val graceMinutes = remainingOutageGraceMinutes(outageState.staleGraceExpiresAt, nowMs = nowMs)
 
+    val tone = channelToneColors(ChannelTone.WARNING)
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        color = tone.container,
+        contentColor = tone.content,
         modifier = modifier.fillMaxWidth().testTag("channel_auth_outage_banner"),
     ) {
         Row(
@@ -534,7 +530,12 @@ fun ChannelAuthOutageBanner(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(imageVector = Icons.Filled.CloudOff, contentDescription = null, modifier = Modifier.size(20.dp))
+            Icon(
+                imageVector = Icons.Filled.CloudOff,
+                contentDescription = null,
+                tint = tone.icon,
+                modifier = Modifier.size(20.dp),
+            )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(R.string.workspaces_od1c_outage_banner_title),

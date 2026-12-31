@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import blue.catbird.R
 import blue.catbird.mls.JoinedGroupWithoutChannels
 import blue.catbird.mls.WorkspaceSummary
+import blue.catbird.theme.LocalCatbirdSemanticColors
 
 @Composable
 internal fun WorkspaceMetadataStrip(
@@ -56,10 +57,11 @@ internal fun WorkspaceMetadataStrip(
         if (sessionState is WorkspaceSessionState.ActingAsGroupRouted) {
             val groupLabel = sessionState.groupHandle ?: "@${workspace.handle}"
             val memberLabel = sessionState.memberHandle ?: sessionState.memberDid
+            val tone = channelToneColors(ChannelTone.ACCENT)
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                color = tone.container,
+                contentColor = tone.content,
                 modifier = Modifier.fillMaxWidth().testTag("acting_as_group_session_chip"),
             ) {
                 Row(
@@ -128,7 +130,7 @@ internal fun WorkspaceHostUnreachableBanner(
             Icon(
                 imageVector = Icons.Filled.CloudOff,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
+                tint = LocalCatbirdSemanticColors.current.warning,
             )
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -207,10 +209,11 @@ internal fun ApprovingMemberSignInCard(
         modifier = Modifier.fillMaxSize().padding(20.dp),
         contentAlignment = Alignment.Center,
     ) {
+        val tone = channelToneColors(ChannelTone.ACCENT)
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            color = tone.container,
+            contentColor = tone.content,
             modifier = Modifier.fillMaxWidth().testTag("approving_member_signin_prompt"),
         ) {
             Column(

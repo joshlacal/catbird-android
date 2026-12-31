@@ -223,10 +223,11 @@ internal fun ChannelMemberDrawerContent(
 
         if (rosterState.restartedFromSnapshotChange) {
             item(key = "snapshot_restarted_notice") {
+                val tone = channelToneColors(ChannelTone.NEUTRAL)
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = tone.container,
+                    contentColor = tone.content,
                     modifier = Modifier.fillMaxWidth().testTag("channel_roster_restarted_notice"),
                 ) {
                     Text(
@@ -438,6 +439,11 @@ private fun ChannelRosterMemberListItem(
             "moderator" -> stringResource(R.string.workspaces_channel_member_role_moderator)
             else -> stringResource(R.string.workspaces_channel_member_role_member)
         }
+    val roleTone =
+        when (member.role.lowercase()) {
+            "admin", "moderator" -> channelToneColors(ChannelTone.ACCENT)
+            else -> channelToneColors(ChannelTone.NEUTRAL)
+        }
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -462,8 +468,8 @@ private fun ChannelRosterMemberListItem(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = roleTone.container,
+                        contentColor = roleTone.content,
                     ) {
                         Text(
                             text = roleLabel,
@@ -478,10 +484,11 @@ private fun ChannelRosterMemberListItem(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (member.hasDormantLeaves) {
+                        val dormantTone = channelToneColors(ChannelTone.NEUTRAL)
                         Surface(
                             shape = CircleShape,
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            color = dormantTone.container,
+                            contentColor = dormantTone.content,
                             modifier = Modifier.testTag("channel_member_dormant_badge_${member.userDid}"),
                         ) {
                             Row(

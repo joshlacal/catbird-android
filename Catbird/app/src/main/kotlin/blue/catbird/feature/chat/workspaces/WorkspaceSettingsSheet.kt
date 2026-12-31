@@ -58,6 +58,7 @@ import blue.catbird.mls.WorkspaceConfigDto
 import blue.catbird.mls.WorkspaceDriftReport
 import blue.catbird.mls.WorkspaceSummary
 import blue.catbird.theme.CatbirdTheme
+import blue.catbird.theme.LocalCatbirdSemanticColors
 import blue.catbird.ui.adaptive.CatbirdModalBottomSheet
 
 /**
@@ -590,7 +591,7 @@ private fun ChannelOd1cAdminActionsBlock(
             Text(
                 text = stringResource(R.string.workspaces_od1c_legacy_secret_badge),
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.tertiary,
+                color = LocalCatbirdSemanticColors.current.warning,
             )
             OutlinedButton(
                 onClick = onStripSecret,
