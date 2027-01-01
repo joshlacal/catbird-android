@@ -2,6 +2,7 @@ package blue.catbird.data.prefs
 
 import android.content.Context
 import blue.catbird.data.auth.AuthRepository
+import blue.catbird.data.auth.AuthState
 import blue.catbird.petrel.client.ATProtoClient
 import blue.catbird.petrel.client.AuthMode
 import blue.catbird.petrel.client.gatewayAs
@@ -19,6 +20,7 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.buildJsonObject
@@ -33,7 +35,7 @@ import blue.catbird.petrel.generated.AppBskyActorDefsPreferencesPreferencesUnion
 
 class SavedFeedLibraryTest {
     private val owner = "did:plc:reader"
-    private var active = owner
+    private val active = MutableStateFlow(AuthState.Authenticated(owner))
     private val client = mockk<ATProtoClient>(relaxed = true)
     private val auth = mockk<AuthRepository>()
     private val context = mockk<Context>(relaxed = true)
@@ -56,8 +58,9 @@ class SavedFeedLibraryTest {
     @Before
     fun setup() {
         mockkStatic(*methods)
-        every { auth.currentAuthenticatedDidOrNull() } answers { active }
-        every { client.getDid() } answers { active }
+        every { auth.authState } returns active
+        every { auth.currentAuthenticatedDidOrNull() } answers { active.value.did }
+        every { client.getDid() } answers { active.value.did }
         every { client.getAuthMode() } returns AuthMode.OAuth
         coEvery { client.networkService.withDirectOAuthAccount<Any?>(owner, any()) } coAnswers {
             secondArg<suspend () -> Any?>().invoke()
@@ -83,6 +86,7 @@ class SavedFeedLibraryTest {
             val repo = PreferencesRepository(context, client, mockk(relaxed = true), auth, mockk(), TestScope())
             val snapshot = repo.loadFeedLibrary().getOrThrow()
             repo.overwriteSavedFeeds(snapshot, snapshot.feeds.take(1)).getOrThrow()
+            assertEquals(owner, repo.preferencesSnapshot.value?.accountDid)
             assertEquals(listOf(extra, section(first)), write.captured.preferences)
             coVerify(exactly = 2) { client.gatewayAs<Any?>(owner, any()) }
         }
@@ -94,6 +98,7 @@ class SavedFeedLibraryTest {
             val loaded = repo.loadFeedLibrary().getOrThrow()
             assertEquals(library, loaded)
             repo.overwriteSavedFeeds(loaded, loaded.feeds.reversed()).getOrThrow()
+            assertEquals(owner, repo.preferencesSnapshot.value?.accountDid)
             assertEquals(listOf(extra, section(second, first)), write.captured.preferences)
             coVerify(exactly = 2) { client.networkService.withDirectOAuthAccount<Any?>(owner, any()) }
         }
@@ -126,12 +131,12 @@ class SavedFeedLibraryTest {
     fun `switch before save or during the fresh read blocks the write even for identical libraries`() =
         runTest {
             val repo = PreferencesRepository(context, client, mockk(relaxed = true), auth, mockk(), TestScope())
-            active = "did:plc:other"
+            active.value = AuthState.Authenticated("did:plc:other")
             assertTrue(repo.overwriteSavedFeeds(library, library.feeds.reversed()).isFailure)
             coVerify(exactly = 0) { any<ATProtoClient.App.Bsky.Actor>().getPreferences(any()) }
-            active = owner
+            active.value = AuthState.Authenticated(owner)
             coEvery { any<ATProtoClient.App.Bsky.Actor>().getPreferences(any()) } coAnswers {
-                active = "did:plc:other"
+                active.value = AuthState.Authenticated("did:plc:other")
                 ATProtoResponse(200, AppBskyActorGetPreferencesOutput(raw), null)
             }
             assertTrue(repo.overwriteSavedFeeds(library, library.feeds.reversed()).exceptionOrNull() is FeedLibraryChanged)
