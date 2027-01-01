@@ -1,8 +1,6 @@
 package blue.catbird
 
-import android.content.Intent
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -18,7 +16,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.UiDevice
@@ -33,7 +30,6 @@ import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ChatStorageErrorSmokeTest {
-
     @get:Rule
     val composeTestRule = createAndroidComposeRule<ComponentActivity>()
 
@@ -45,9 +41,10 @@ class ChatStorageErrorSmokeTest {
         composeTestRule.setContent {
             CatbirdTheme {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     val currentError = errorState
@@ -68,7 +65,8 @@ class ChatStorageErrorSmokeTest {
         // Verify error view, text, and retry button are displayed
         composeTestRule.onNodeWithTag("conversation_error").assertIsDisplayed()
         composeTestRule.onNodeWithText("Unable to load conversations. Tap to retry.").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Retry").assertIsDisplayed()
+        val retry = composeTestRule.onNodeWithText("Try again")
+        retry.assertIsDisplayed()
 
         // Real screenshot capture with verifiable path
         val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -87,7 +85,7 @@ class ChatStorageErrorSmokeTest {
         )
 
         // Exercise retry action
-        composeTestRule.onNodeWithText("Retry").performClick()
+        retry.performClick()
 
         // Verify retry action was exercised and error dismissed
         composeTestRule.waitForIdle()
