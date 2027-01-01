@@ -72,8 +72,10 @@ class EncryptedDevicesHubLoadingTest {
             }
         }
         composeTestRule.waitForIdle()
-        val device = devices.uiState.value.devices.single()
-        assertEquals(device.deviceId, labyrinth.ownDevices.value.single().deviceId)
+        val state = devices.uiState.value
+        val device = state.devices.single()
+        val shared = labyrinth.ownDevices.value
+        assertEquals(device.deviceId, shared.single().deviceId)
         composeTestRule
             .onNodeWithTag("device_row_${device.deviceId}")
             .performScrollTo()
@@ -117,8 +119,9 @@ class EncryptedDevicesHubLoadingTest {
         }
         val devices = DeviceManagementViewModel(MlsDeviceManagementGateway(manager, mockk<SessionManager>(), Dispatchers.Main.immediate))
         composeTestRule.runOnUiThread { devices.refreshRecoveryMethods() }
-        assertTrue(devices.uiState.value.recoveryMethodsFailed)
-        assertTrue(devices.uiState.value.recoveryMethods.isEmpty())
+        val state = devices.uiState.value
+        assertTrue(state.recoveryMethodsFailed)
+        assertTrue(state.recoveryMethods.isEmpty())
     }
 
     @Test
