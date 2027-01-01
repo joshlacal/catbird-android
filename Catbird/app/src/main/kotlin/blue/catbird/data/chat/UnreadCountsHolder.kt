@@ -31,10 +31,11 @@ class UnreadCountsHolder
         val counts: StateFlow<UnreadCounts> = _counts.asStateFlow()
 
         init {
-            refresh()
+            val initialDid = accountManager?.currentDid?.value
+            refreshFor(initialDid)
             accountManager?.let { manager ->
                 scope.launch {
-                    var lastDid = manager.currentDid.value
+                    var lastDid = initialDid
                     manager.currentDid.collect { did ->
                         if (did != lastDid) {
                             lastDid = did
@@ -52,11 +53,17 @@ class UnreadCountsHolder
             }
         }
 
-        fun refresh() {
+        fun refresh() = refreshFor(accountManager?.currentDid?.value)
+
+        private fun refreshFor(did: String?) {
+            // The holder is constructed even on the sign-in screen. Restoration or
+            // sign-in will emit the first account through currentDid.
+            if (accountManager != null && did == null) return
             scope.launch {
+                if (accountManager?.currentDid?.value != did) return@launch
                 repo.getUnreadCounts().fold(
                     onSuccess = { unread ->
-                        _counts.value = unread
+                        if (accountManager?.currentDid?.value == did) _counts.value = unread
                     },
                     onFailure = { err ->
                         Timber.w(err, "Failed to refresh unread counts")
