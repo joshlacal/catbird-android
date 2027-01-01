@@ -191,40 +191,20 @@ class LabyrinthViewModel private constructor(
         sdkManager.ownDeviceSecurityAlertsFlow
     val witnessAnomaly: StateFlow<String?> = sdkManager.witnessAnomalyFlow
 
-    private val _ownDevices = MutableStateFlow<List<OwnDeviceSummary>>(emptyList())
-    val ownDevices: StateFlow<List<OwnDeviceSummary>> = _ownDevices.asStateFlow()
+    val ownDevices: StateFlow<List<OwnDeviceSummary>> = sdkManager.ownDeviceInventoryFlow
 
-    private val _compatiblePasskeyBundles = MutableStateFlow<List<PasskeyBundleView>?>(null)
-    val compatiblePasskeyBundles: StateFlow<List<PasskeyBundleView>?> = _compatiblePasskeyBundles.asStateFlow()
-
-    private val _pendingOtcSessions = MutableStateFlow<List<PendingOtcSessionInfo>>(emptyList())
-    val pendingOtcSessions: StateFlow<List<PendingOtcSessionInfo>> = _pendingOtcSessions.asStateFlow()
+    private val hubReads = LabyrinthHubReads(sdkManager, viewModelScope, ioDispatcher)
+    val compatiblePasskeyBundles = hubReads.compatiblePasskeyBundles
+    val pendingOtcSessions = hubReads.pendingOtcSessions
 
     private val _feedback = MutableStateFlow(LabyrinthUiFeedback())
     val feedback: StateFlow<LabyrinthUiFeedback> = _feedback.asStateFlow()
 
     private var qrOtcPollJob: Job? = null
 
-    fun refreshDevices() {
-        viewModelScope.launch(ioDispatcher) {
-            runCatching {
-                sdkManager.refreshLabyrinthStatus()
-                sdkManager.fetchOwnDeviceInventory()
-            }.onSuccess { devices ->
-                _ownDevices.value = devices
-            }
-            runCatching {
-                sdkManager.listPasskeyBundlesForRpId(LabyrinthPasskeyManager.RP_ID)
-            }.onSuccess { bundles ->
-                _compatiblePasskeyBundles.value = bundles
-            }
-            runCatching {
-                sdkManager.listPendingOtcSessions()
-            }.onSuccess { sessions ->
-                _pendingOtcSessions.value = sessions
-            }
-        }
-    }
+    fun refreshPasskeyBundles() = hubReads.refreshPasskeyBundles()
+
+    fun refreshPendingOtcSessions() = hubReads.refreshPendingOtcSessions()
 
     private fun launchFeedbackAction(
         dispatcher: CoroutineDispatcher = ioDispatcher,
@@ -295,8 +275,7 @@ class LabyrinthViewModel private constructor(
                                         errorMessage = null,
                                     )
                                 }
-                                refreshDevices()
-                                onPaired?.invoke()
+                                hubReads.refreshAfterPairing(onPaired)
                                 keepPolling = false
                             }
                             OtcPairingPollOutcome.Expired -> {
@@ -427,8 +406,7 @@ class LabyrinthViewModel private constructor(
                             errorMessage = null,
                         )
                     }
-                    refreshDevices()
-                    onApproved?.invoke()
+                    hubReads.refreshAfterPairing(onApproved)
                 }.onFailure { err ->
                     _feedback.update {
                         it.copy(
@@ -471,10 +449,10 @@ class LabyrinthViewModel private constructor(
         if (enabled) {
             refreshEligibility()
         } else {
+            hubReads.clear()
             _feedback.update {
                 it.copy(statusBanner = "Encrypted chat turned off.", errorMessage = null)
             }
-            _ownDevices.value = emptyList()
         }
     }
 
@@ -517,7 +495,7 @@ class LabyrinthViewModel private constructor(
                             errorMessage = null,
                         )
                     }
-                    if (eligible) refreshDevices()
+                    if (eligible) hubReads.refreshDevices()
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
                     _feedback.update {
@@ -539,7 +517,7 @@ class LabyrinthViewModel private constructor(
             _feedback.update {
                 it.copy(isEnablingBackup = false, statusBanner = "Encrypted message backup enabled.", errorMessage = null)
             }
-            refreshDevices()
+            hubReads.refreshAfterRecoveryChange()
         }
     }
 
@@ -564,7 +542,7 @@ class LabyrinthViewModel private constructor(
             _feedback.update {
                 it.copy(isPasskeyBusy = false, statusBanner = "Automatic passkey backup is ready.", errorMessage = null)
             }
-            refreshDevices()
+            hubReads.refreshAfterRecoveryChange()
         }
     }
 
@@ -592,7 +570,7 @@ class LabyrinthViewModel private constructor(
                     errorMessage = null,
                 )
             }
-            refreshDevices()
+            hubReads.refreshAfterRecoveryChange()
         }
     }
 
@@ -642,7 +620,7 @@ class LabyrinthViewModel private constructor(
                     errorMessage = null,
                 )
             }
-            refreshDevices()
+            hubReads.refreshAfterRecoveryChange()
         }
     }
 
@@ -675,8 +653,7 @@ class LabyrinthViewModel private constructor(
             _feedback.update {
                 it.copy(isCompletingOtc = false, statusBanner = "Device linked successfully.", errorMessage = null)
             }
-            refreshDevices()
-            onPaired?.invoke()
+            hubReads.refreshAfterPairing(onPaired)
         }
     }
 
@@ -714,8 +691,7 @@ class LabyrinthViewModel private constructor(
                     errorMessage = null,
                 )
             }
-            refreshDevices()
-            onApproved?.invoke()
+            hubReads.refreshAfterPairing(onApproved)
         }
     }
 
@@ -724,7 +700,7 @@ class LabyrinthViewModel private constructor(
             runCatching { sdkManager.approveDevice(deviceId) }
                 .onSuccess {
                     _feedback.update { it.copy(statusBanner = "Device approved.", errorMessage = null) }
-                    refreshDevices()
+                    hubReads.refreshDevices()
                 }.onFailure { err ->
                     _feedback.update { it.copy(errorMessage = err.message ?: "Could not approve device") }
                 }
@@ -750,7 +726,7 @@ class LabyrinthViewModel private constructor(
     fun revokeDevice(deviceId: String) {
         val selfDeviceId = sdkManager.peekCurrentDeviceId()
         val isSelf =
-            _ownDevices.value.firstOrNull { it.deviceId == deviceId }?.isCurrentDevice == true ||
+            ownDevices.value.firstOrNull { it.deviceId == deviceId }?.isCurrentDevice == true ||
                 (!selfDeviceId.isNullOrBlank() && selfDeviceId.equals(deviceId.trim(), ignoreCase = true))
         if (isSelf) {
             _feedback.update {
@@ -769,7 +745,7 @@ class LabyrinthViewModel private constructor(
                             errorMessage = null,
                         )
                     }
-                    refreshDevices()
+                    hubReads.refreshDevices()
                 }.onFailure { err ->
                     _feedback.update { it.copy(errorMessage = err.message ?: "Could not remove device") }
                 }

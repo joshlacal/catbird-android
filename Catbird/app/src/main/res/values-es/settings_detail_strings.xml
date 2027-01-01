@@ -151,6 +151,7 @@
     <string name="settings_detail_restore_history_from_code">Restaurar historial desde código</string>
     <string name="settings_detail_saved_recovery_methods">Métodos de recuperación guardados</string>
     <string name="settings_detail_review_active_or_outdated_passkeys_and">Revisa las llaves de acceso y códigos de recuperación activos o caducados registrados para esta cuenta.</string>
+    <string name="settings_detail_recovery_methods_failed">No se pudieron cargar los métodos de recuperación guardados. Actualiza para volver a intentarlo.</string>
     <string name="settings_detail_no_saved_recovery_methods_yet">Todavía no hay métodos de recuperación guardados.</string>
     <string name="settings_detail_advanced_diagnostics">Avanzado y diagnóstico</string>
     <string name="settings_detail_history_re_indexing_and_technical_backup">Reindexación del historial y estado técnico de la copia de seguridad.</string>

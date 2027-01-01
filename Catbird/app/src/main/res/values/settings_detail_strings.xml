@@ -154,6 +154,7 @@
     <string name="settings_detail_restore_history_from_code">Restore History from Code</string>
     <string name="settings_detail_saved_recovery_methods">Saved Recovery Methods</string>
     <string name="settings_detail_review_active_or_outdated_passkeys_and">Review active or outdated passkeys and recovery codes registered for this account.</string>
+    <string name="settings_detail_recovery_methods_failed">Could not load saved recovery methods. Refresh to try again.</string>
     <string name="settings_detail_no_saved_recovery_methods_yet">No saved recovery methods yet.</string>
     <string name="settings_detail_advanced_diagnostics">Advanced &amp; Diagnostics</string>
     <string name="settings_detail_history_re_indexing_and_technical_backup">History re-indexing and technical backup status.</string>

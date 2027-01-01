@@ -164,11 +164,25 @@ fun EncryptedDevicesAndBackupHub(
     var deviceRemovalTarget by remember { mutableStateOf<DeviceManagementDevice?>(null) }
     var recoveryRemovalTarget by remember { mutableStateOf<DeviceManagementRecoveryMethod?>(null) }
 
-    LaunchedEffect(mlsEnabled) {
-        if (mlsEnabled) {
-            labyrinthViewModel.refreshDevices()
-            deviceViewModel.refresh()
+    fun refreshSelectedTab() {
+        if (!spacesStatus.eligible) return
+        when (selectedTab) {
+            EncryptedDevicesHubTab.DEVICES -> Unit
+            EncryptedDevicesHubTab.PAIR_DEVICE -> labyrinthViewModel.refreshPendingOtcSessions()
+            EncryptedDevicesHubTab.RECOVERY_BACKUP -> {
+                deviceViewModel.refreshRecoveryMethods()
+                labyrinthViewModel.refreshPasskeyBundles()
+            }
         }
+    }
+
+    // Inventory drives the security banner on every tab. Only the visible tab
+    // needs its extra archive reads, including when opening Recovery directly.
+    LaunchedEffect(mlsEnabled) {
+        if (mlsEnabled) deviceViewModel.refresh()
+    }
+    LaunchedEffect(mlsEnabled, spacesStatus.eligible, selectedTab) {
+        if (mlsEnabled) refreshSelectedTab()
     }
 
     LaunchedEffect(feedback.scannedBaselinePairing) {
@@ -222,9 +236,12 @@ fun EncryptedDevicesAndBackupHub(
             IconButton(
                 onClick = {
                     deviceViewModel.refresh()
-                    labyrinthViewModel.refreshDevices()
+                    refreshSelectedTab()
                 },
-                enabled = !deviceState.isLoading,
+                enabled =
+                    mlsEnabled &&
+                        !deviceState.isLoading &&
+                        !(selectedTab == EncryptedDevicesHubTab.RECOVERY_BACKUP && deviceState.isLoadingRecoveryMethods),
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Refresh devices and backup")
             }
@@ -1719,7 +1736,15 @@ private fun RecoveryAndBackupTabContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (deviceState.recoveryMethods.isEmpty()) {
+            if (deviceState.isLoadingRecoveryMethods) {
+                CircularProgressIndicator(modifier = Modifier.testTag("recovery_methods_loading"))
+            } else if (deviceState.recoveryMethodsFailed) {
+                Text(
+                    text = stringResource(R.string.settings_detail_recovery_methods_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else if (deviceState.recoveryMethods.isEmpty()) {
                 Text(
                     text = stringResource(R.string.settings_detail_no_saved_recovery_methods_yet),
                     style = MaterialTheme.typography.bodySmall,

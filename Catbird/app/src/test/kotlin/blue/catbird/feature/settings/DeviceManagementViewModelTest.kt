@@ -1,7 +1,7 @@
 package blue.catbird.feature.settings
 
-
 import blue.catbird.mls.PendingLabyrinthRecoveryNotice
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -228,7 +228,7 @@ class DeviceManagementViewModelTest {
             ),
         )
         val viewModel = DeviceManagementViewModel(gateway)
-        viewModel.refresh()
+        viewModel.refreshRecoveryMethods()
         advanceUntilIdle()
         assertEquals(listOf(oldHex, newHex), viewModel.uiState.value.recoveryMethods.map { it.vdeviceIdHex })
 
@@ -304,4 +304,41 @@ class DeviceManagementViewModelTest {
             return Result.success(Unit)
         }
     }
+
+    @Test
+    fun `waiting for recovery never blocks device inventory and retries recover from failures`() =
+        runTest {
+            val device = DeviceManagementDevice("phone", "Phone", "did:plc:alice#phone", null)
+            val method = DeviceManagementRecoveryMethod("ff", "code", 1L)
+            val release = CompletableDeferred<Unit>()
+            var attempts = 0
+            val gateway =
+                object : DeviceManagementGateway by FakeDeviceManagementGateway(listOf(device)) {
+                    override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> {
+                        attempts++
+                        release.await()
+                        return if (attempts == 1) Result.failure(IllegalStateException("offline")) else Result.success(listOf(method))
+                    }
+                }
+            val viewModel = DeviceManagementViewModel(gateway)
+
+            viewModel.refreshRecoveryMethods()
+            viewModel.refreshRecoveryMethods()
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isLoadingRecoveryMethods)
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(listOf(device), viewModel.uiState.value.devices)
+            assertEquals(1, attempts)
+
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.recoveryMethodsFailed)
+            assertFalse(viewModel.uiState.value.isLoadingRecoveryMethods)
+            viewModel.refreshRecoveryMethods()
+            advanceUntilIdle()
+            assertEquals(2, attempts)
+            assertFalse(viewModel.uiState.value.recoveryMethodsFailed)
+            assertEquals(listOf(method), viewModel.uiState.value.recoveryMethods)
+        }
 }
