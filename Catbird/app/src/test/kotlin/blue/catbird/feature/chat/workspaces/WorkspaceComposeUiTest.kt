@@ -23,6 +23,7 @@ import blue.catbird.mls.MemberRole
 import blue.catbird.mls.WorkspaceBindingStatus
 import blue.catbird.mls.WorkspaceConfigDto
 import blue.catbird.mls.WorkspaceDriftReport
+import blue.catbird.mls.WorkspaceRoleUpdate
 import blue.catbird.mls.WorkspaceSummary
 import blue.catbird.theme.AccessibilityPreferences
 import blue.catbird.theme.CatbirdTheme
@@ -284,6 +285,20 @@ class WorkspaceComposeUiTest {
         )
 
     @Test
+    fun driftSummarySelectsRoleAndChannelPluralsIndependently() {
+        val report =
+            checkNotNull(sampleChannelContextWithDrift().driftReport).copy(
+                membersToRemove = emptyList(),
+                roleUpdates = listOf(WorkspaceRoleUpdate("did:plc:moderator", MemberRole.MEMBER, MemberRole.ADMIN)),
+                affectedUnjoinedChannels = listOf("convo-eng", "convo-design"),
+            )
+
+        composeTestRule.setContent { Text(report.driftSummary()) }
+
+        composeTestRule.onNodeWithText("0 removed · 1 role change · 2 extra channels to rotate").assertIsDisplayed()
+    }
+
+    @Test
     fun localBlockCollapseTogglesRevealAndChannelBannersRender() {
         var reconciled = false
         val channelCtx = sampleChannelContextWithDrift()
@@ -313,6 +328,7 @@ class WorkspaceComposeUiTest {
         composeTestRule.onNodeWithTag("channel_post_policy_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("channel_host_unreachable_banner").assertIsDisplayed()
         composeTestRule.onNodeWithTag("channel_roster_drift_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 removed · 0 role changes · 1 extra channel to rotate").assertIsDisplayed()
         composeTestRule.onNodeWithTag("channel_roster_drift_sync_cta").performClick()
         assertTrue(reconciled)
 

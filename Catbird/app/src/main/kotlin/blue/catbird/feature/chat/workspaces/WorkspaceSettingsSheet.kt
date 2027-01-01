@@ -631,13 +631,7 @@ private fun ChannelDriftStatusBlock(
         return
     }
     Text(
-        text =
-            stringResource(
-                R.string.workspaces_drift_banner_summary,
-                drift.membersToRemove.size,
-                drift.roleUpdates.size,
-                drift.affectedUnjoinedChannels.size,
-            ),
+        text = drift.driftSummary(),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.error,
     )

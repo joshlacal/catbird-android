@@ -258,7 +258,19 @@
     <string name="workspaces_unverified_binding_title">Unverified workspace binding</string>
     <string name="workspaces_unverified_binding_body">This channel\'s cryptographic workspace binding could not be verified. Automatic roster sync and posting are paused.</string>
     <string name="workspaces_drift_banner_title">Workspace roster out of sync</string>
-    <string name="workspaces_drift_banner_summary" tools:ignore="PluralsCandidate">%1$d removed · %2$d role changes · %3$d extra channels to rotate</string>
+    <string name="workspaces_drift_banner_summary">%1$s · %2$s · %3$s</string>
+    <plurals name="workspaces_drift_members_removed">
+        <item quantity="one">%1$d removed</item>
+        <item quantity="other">%1$d removed</item>
+    </plurals>
+    <plurals name="workspaces_drift_role_changes">
+        <item quantity="one">%1$d role change</item>
+        <item quantity="other">%1$d role changes</item>
+    </plurals>
+    <plurals name="workspaces_drift_extra_channels">
+        <item quantity="one">%1$d extra channel to rotate</item>
+        <item quantity="other">%1$d extra channels to rotate</item>
+    </plurals>
     <string name="workspaces_drift_sync_cta">Sync &amp; rotate</string>
     <string name="workspaces_drift_syncing">Syncing…</string>
     <string name="workspaces_drift_up_to_date">Roster is up to date</string>
