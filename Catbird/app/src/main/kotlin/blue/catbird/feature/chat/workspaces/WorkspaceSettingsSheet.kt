@@ -2,6 +2,7 @@ package blue.catbird.feature.chat.workspaces
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -406,7 +407,10 @@ private fun ChannelPolicyChipsRow(
         text = stringResource(R.string.workspaces_settings_post_policy_label),
         style = MaterialTheme.typography.labelLarge,
     )
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         FilterChip(
             selected = selectedPostPolicy == ChannelPostPolicy.ALL_MEMBERS,
             onClick = { onSelectPostPolicy(ChannelPostPolicy.ALL_MEMBERS) },
