@@ -19,6 +19,7 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -120,7 +121,8 @@ class EncryptedDevicesHubLoadingTest {
         val devices = DeviceManagementViewModel(MlsDeviceManagementGateway(manager, mockk<SessionManager>(), Dispatchers.Main.immediate))
         composeTestRule.runOnUiThread { devices.refreshRecoveryMethods() }
         val state = devices.uiState.value
-        assertTrue(state.recoveryMethodsFailed)
+        assertFalse(state.isLoadingRecoveryMethods)
+        assertFalse(state.recoveryMethodsFailed)
         assertTrue(state.recoveryMethods.isEmpty())
     }
 

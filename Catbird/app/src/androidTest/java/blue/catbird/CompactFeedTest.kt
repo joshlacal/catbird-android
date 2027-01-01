@@ -123,7 +123,7 @@ class CompactFeedTest {
             .performTouchInput { click() }
         ui.onNodeWithContentDescription("Share").performScrollTo().assertIsDisplayed()
         ui.runOnIdle {
-            assertEquals(RichLinkTarget.Hashtag("birds"), selected)
+            assertEquals(RichLinkTarget.Hashtag("birds", authorHandle = post.authorHandle), selected)
             assertEquals(quote.uri, opened)
             assertEquals(0, outerClicks)
         }

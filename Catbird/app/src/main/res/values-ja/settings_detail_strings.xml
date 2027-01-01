@@ -81,6 +81,11 @@
     <string name="settings_detail_external_media">外部メディア</string>
     <string name="settings_detail_manage_embed_permissions_for_youtube_spotify">YouTube、Spotify などの埋め込み許可を管理</string>
     <string name="settings_detail_encrypted_devices_backup">暗号化デバイスとバックアップ</string>
+    <string name="settings_detail_current_device">この端末</string>
+    <string name="settings_detail_active_device">有効</string>
+    <string name="settings_detail_device_added">追加日時：%1$s</string>
+    <string name="settings_detail_device_last_active">最終利用日時：%1$s</string>
+    <string name="settings_detail_device_inactive_since">非アクティブ開始日時：%1$s</string>
     <string name="settings_detail_pair_device">デバイスをペアリング</string>
     <string name="settings_detail_recovery">リカバリー</string>
     <string name="settings_detail_this_device_is_waiting_for_approval">このデバイスは承認待ちです</string>

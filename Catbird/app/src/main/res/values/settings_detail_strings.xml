@@ -84,6 +84,11 @@
     <string name="settings_detail_external_media">External media</string>
     <string name="settings_detail_manage_embed_permissions_for_youtube_spotify">Manage embed permissions for YouTube, Spotify, etc.</string>
     <string name="settings_detail_encrypted_devices_backup">Encrypted Devices &amp; Backup</string>
+    <string name="settings_detail_current_device">This Device</string>
+    <string name="settings_detail_active_device">Active</string>
+    <string name="settings_detail_device_added">Added %1$s</string>
+    <string name="settings_detail_device_last_active">Last active %1$s</string>
+    <string name="settings_detail_device_inactive_since">Inactive since %1$s</string>
     <string name="settings_detail_pair_device">Pair Device</string>
     <string name="settings_detail_recovery">Recovery</string>
     <string name="settings_detail_this_device_is_waiting_for_approval">This Device Is Waiting for Approval</string>

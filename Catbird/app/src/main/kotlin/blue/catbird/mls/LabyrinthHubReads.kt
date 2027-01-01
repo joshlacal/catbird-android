@@ -1,11 +1,13 @@
 package blue.catbird.mls
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Tab-specific archive reads owned by the encrypted devices screen's view model. */
 internal class LabyrinthHubReads(
@@ -13,11 +15,61 @@ internal class LabyrinthHubReads(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val _compatiblePasskeyBundles = MutableStateFlow<List<PasskeyBundleView>?>(null)
-    val compatiblePasskeyBundles: StateFlow<List<PasskeyBundleView>?> = _compatiblePasskeyBundles.asStateFlow()
+    private val session = sdkManager.deviceSessionRevision
+    private val passkeys =
+        TabRead<List<PasskeyBundleView>?>(null) {
+            sdkManager.listPasskeyBundlesForRpId(LabyrinthPasskeyManager.RP_ID)
+        }
+    private val pairings = TabRead(emptyList()) { sdkManager.listPendingOtcSessions() }
+    val compatiblePasskeyBundles = passkeys.items
+    val pendingOtcSessions = pairings.items
 
-    private val _pendingOtcSessions = MutableStateFlow<List<PendingOtcSessionInfo>>(emptyList())
-    val pendingOtcSessions: StateFlow<List<PendingOtcSessionInfo>> = _pendingOtcSessions.asStateFlow()
+    // The view model scope serializes publication and cancellation on Main. Only
+    // the native read runs on IO, where it may finish even after a client closes.
+    private inner class TabRead<T>(
+        private val empty: T,
+        private val load: () -> T,
+    ) {
+        private var owner = session.value
+        private var job: Job? = null
+        private val value = MutableStateFlow(empty)
+        val items = value.asStateFlow()
+
+        init {
+            scope.launch {
+                session.collect {
+                    if (owner != session.value) clear()
+                }
+            }
+        }
+
+        fun refresh() {
+            val expected = session.value
+            scope.launch {
+                if (expected != session.value) return@launch
+                clear()
+                owner = expected
+                job =
+                    launch {
+                        val result =
+                            withContext(ioDispatcher) {
+                                runCatching {
+                                    if (expected == session.value && sdkManager.clientOrNull() != null) load() else empty
+                                }
+                            }
+                        val error = result.exceptionOrNull()
+                        if (error is CancellationException) throw error
+                        if (expected == session.value) value.value = result.getOrDefault(empty)
+                    }
+            }
+        }
+
+        fun clear() {
+            job?.cancel()
+            job = null
+            value.value = empty
+        }
+    }
 
     fun refreshDevices() {
         scope.launch(ioDispatcher) {
@@ -31,27 +83,9 @@ internal class LabyrinthHubReads(
         refreshPasskeyBundles()
     }
 
-    fun refreshPasskeyBundles() {
-        scope.launch(ioDispatcher) {
-            val client = sdkManager.clientOrNull() ?: return@launch
-            runCatching {
-                sdkManager.listPasskeyBundlesForRpId(LabyrinthPasskeyManager.RP_ID)
-            }.onSuccess { bundles ->
-                if (sdkManager.clientOrNull() === client) _compatiblePasskeyBundles.value = bundles
-            }
-        }
-    }
+    fun refreshPasskeyBundles() = passkeys.refresh()
 
-    fun refreshPendingOtcSessions() {
-        scope.launch(ioDispatcher) {
-            val client = sdkManager.clientOrNull() ?: return@launch
-            runCatching {
-                sdkManager.listPendingOtcSessions()
-            }.onSuccess { sessions ->
-                if (sdkManager.clientOrNull() === client) _pendingOtcSessions.value = sessions
-            }
-        }
-    }
+    fun refreshPendingOtcSessions() = pairings.refresh()
 
     fun refreshAfterPairing(onLinked: (() -> Unit)?) {
         // The hub callback fetches the same inventory through its device gateway.
@@ -60,7 +94,9 @@ internal class LabyrinthHubReads(
     }
 
     fun clear() {
-        _compatiblePasskeyBundles.value = null
-        _pendingOtcSessions.value = emptyList()
+        scope.launch {
+            passkeys.clear()
+            pairings.clear()
+        }
     }
 }

@@ -336,6 +336,10 @@ class MlsSdkManager private constructor(
     private val _inviteLinkChangesFlow = MutableStateFlow(0L)
     val inviteLinkChangesFlow: StateFlow<Long> = _inviteLinkChangesFlow.asStateFlow()
 
+    // Reopening a client for the same account also invalidates in-flight device reads.
+    private val _deviceSessionRevision = MutableStateFlow(0L)
+    internal val deviceSessionRevision: StateFlow<Long> = _deviceSessionRevision.asStateFlow()
+
     private val _ownDeviceInventoryFlow = MutableStateFlow<List<OwnDeviceSummary>>(emptyList())
     val ownDeviceInventoryFlow: StateFlow<List<OwnDeviceSummary>> = _ownDeviceInventoryFlow.asStateFlow()
 
@@ -997,6 +1001,7 @@ class MlsSdkManager private constructor(
                     activeTransport = transport
                     activeClient = client
                     activeClientDid = canonicalDid
+                    _deviceSessionRevision.value++
                     setOutboxDrainSuspended(false)
                     client
                 }.onFailure { err ->
@@ -1148,6 +1153,7 @@ class MlsSdkManager private constructor(
         _messagesByConvoFlow.value = emptyMap()
         reactionsIndexByConvo.clear()
         _reactionsByConvoFlow.value = emptyMap()
+        _deviceSessionRevision.value++
         conversationChanges.update { it + 1 }
     }
 
@@ -1402,6 +1408,7 @@ class MlsSdkManager private constructor(
             activeTransport = transport
             activeClient = client
             activeClientDid = canonicalDid
+            _deviceSessionRevision.value++
             return client
         }
     }
@@ -2018,6 +2025,9 @@ class MlsSdkManager private constructor(
             activeClient = client
             activeClientDid = if (client != null) owner else null
             activeDid = did
+            _ownDeviceInventoryFlow.value = emptyList()
+            _ownDeviceSecurityAlertsFlow.value = emptyList()
+            _deviceSessionRevision.value++
         }
         if (eligible) {
             _spacesStatusFlow.value =
@@ -2511,29 +2521,34 @@ class MlsSdkManager private constructor(
                     .thenBy { it.status == OwnDeviceLifecycleState.REVOKED }
                     .thenBy { it.deviceId },
             )
-        if (did == currentDidOrNull()) {
-            _ownDeviceInventoryFlow.value = sorted
-            val flaggedAlerts =
-                sorted
-                    .filter { it.requiresSecurityAttention }
-                    .map { summary ->
-                        OwnDeviceSecurityAlert(
-                            deviceId = summary.deviceId,
-                            status = summary.status,
-                            deviceName = summary.deviceName,
-                            unrecognized = summary.unrecognized,
-                            isWitnessAnomaly = summary.status == OwnDeviceLifecycleState.WITNESS_ANOMALY,
-                        )
-                    }
-            _ownDeviceSecurityAlertsFlow.value = flaggedAlerts
-            _witnessAnomalyFlow.value =
-                if (sorted.any { it.status == OwnDeviceLifecycleState.WITNESS_ANOMALY }) {
-                    "Transparency witness detected a device missing from your account directory. Review your devices."
-                } else {
-                    null
+        val flaggedAlerts =
+            sorted
+                .filter { it.requiresSecurityAttention }
+                .map { summary ->
+                    OwnDeviceSecurityAlert(
+                        deviceId = summary.deviceId,
+                        status = summary.status,
+                        deviceName = summary.deviceName,
+                        unrecognized = summary.unrecognized,
+                        isWitnessAnomaly = summary.status == OwnDeviceLifecycleState.WITNESS_ANOMALY,
+                    )
                 }
+        val anomaly =
+            if (sorted.any { it.status == OwnDeviceLifecycleState.WITNESS_ANOMALY }) {
+                "Transparency witness detected a device missing from your account directory. Review your devices."
+            } else {
+                null
+            }
+        return synchronized(clientLock) {
+            if ((session != null && !isCurrent(session)) || did != currentDidOrNull()) {
+                emptyList()
+            } else {
+                _ownDeviceInventoryFlow.value = sorted
+                _ownDeviceSecurityAlertsFlow.value = flaggedAlerts
+                _witnessAnomalyFlow.value = anomaly
+                sorted
+            }
         }
-        return sorted
     }
 
     fun initiateOtcPairing(): OtcPairingOffer {
