@@ -81,6 +81,11 @@
     <string name="settings_detail_external_media">外部メディア</string>
     <string name="settings_detail_manage_embed_permissions_for_youtube_spotify">YouTube、Spotify などの埋め込み許可を管理</string>
     <string name="settings_detail_encrypted_devices_backup">暗号化デバイスとバックアップ</string>
+    <string name="settings_detail_current_device">この端末</string>
+    <string name="settings_detail_active_device">有効</string>
+    <string name="settings_detail_device_added">追加日時：%1$s</string>
+    <string name="settings_detail_device_last_active">最終利用日時：%1$s</string>
+    <string name="settings_detail_device_inactive_since">非アクティブ開始日時：%1$s</string>
     <string name="settings_detail_pair_device">デバイスをペアリング</string>
     <string name="settings_detail_recovery">リカバリー</string>
     <string name="settings_detail_this_device_is_waiting_for_approval">このデバイスは承認待ちです</string>
@@ -151,6 +156,7 @@
     <string name="settings_detail_restore_history_from_code">コードから履歴を復元</string>
     <string name="settings_detail_saved_recovery_methods">保存済みのリカバリー方法</string>
     <string name="settings_detail_review_active_or_outdated_passkeys_and">このアカウントに登録されている有効または古いパスキーとリカバリーコードを確認します。</string>
+    <string name="settings_detail_recovery_methods_failed">保存済みのリカバリー方法を読み込めませんでした。更新してもう一度お試しください。</string>
     <string name="settings_detail_no_saved_recovery_methods_yet">保存済みのリカバリー方法はまだありません。</string>
     <string name="settings_detail_advanced_diagnostics">詳細と診断</string>
     <string name="settings_detail_history_re_indexing_and_technical_backup">履歴の再インデックスと技術的なバックアップ状態。</string>

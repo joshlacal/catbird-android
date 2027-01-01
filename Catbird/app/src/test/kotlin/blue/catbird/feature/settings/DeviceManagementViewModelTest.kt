@@ -1,7 +1,7 @@
 package blue.catbird.feature.settings
 
-
 import blue.catbird.mls.PendingLabyrinthRecoveryNotice
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -228,7 +228,7 @@ class DeviceManagementViewModelTest {
             ),
         )
         val viewModel = DeviceManagementViewModel(gateway)
-        viewModel.refresh()
+        viewModel.refreshRecoveryMethods()
         advanceUntilIdle()
         assertEquals(listOf(oldHex, newHex), viewModel.uiState.value.recoveryMethods.map { it.vdeviceIdHex })
 
@@ -304,4 +304,120 @@ class DeviceManagementViewModelTest {
             return Result.success(Unit)
         }
     }
+
+    @Test
+    fun `waiting for recovery never blocks device inventory and retries recover from failures`() =
+        runTest {
+            val device = DeviceManagementDevice("phone", "Phone", "did:plc:alice#phone", null)
+            val method = DeviceManagementRecoveryMethod("ff", "code", 1L)
+            val release = CompletableDeferred<Unit>()
+            var attempts = 0
+            val gateway =
+                object : DeviceManagementGateway by FakeDeviceManagementGateway(listOf(device)) {
+                    override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> {
+                        attempts++
+                        release.await()
+                        return if (attempts == 1) Result.failure(IllegalStateException("offline")) else Result.success(listOf(method))
+                    }
+                }
+            val viewModel = DeviceManagementViewModel(gateway)
+
+            viewModel.refreshRecoveryMethods()
+            viewModel.refreshRecoveryMethods()
+            viewModel.refresh()
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.isLoadingRecoveryMethods)
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertEquals(listOf(device), viewModel.uiState.value.devices)
+            assertEquals(1, attempts)
+
+            release.complete(Unit)
+            advanceUntilIdle()
+            assertTrue(viewModel.uiState.value.recoveryMethodsFailed)
+            assertFalse(viewModel.uiState.value.isLoadingRecoveryMethods)
+            viewModel.refreshRecoveryMethods()
+            advanceUntilIdle()
+            assertEquals(2, attempts)
+            assertFalse(viewModel.uiState.value.recoveryMethodsFailed)
+            assertEquals(listOf(method), viewModel.uiState.value.recoveryMethods)
+        }
+
+    @Test
+    fun `a slow account cannot restore devices or methods after switching accounts`() =
+        runTest {
+            val revision = kotlinx.coroutines.flow.MutableStateFlow(1L)
+            val slow = CompletableDeferred<Unit>()
+            val alice = DeviceManagementDevice("old", "Phone", "did:plc:alice#old", null)
+            val bob = DeviceManagementDevice("new", "Tablet", "did:plc:bob#new", null)
+            val oldMethod = DeviceManagementRecoveryMethod("aa", "code", 1L)
+            val newMethod = DeviceManagementRecoveryMethod("bb", "code", 2L)
+            var hold = false
+            val gateway =
+                object : DeviceManagementGateway by FakeDeviceManagementGateway(emptyList()) {
+                    override val deviceSessionRevision = revision
+
+                    override suspend fun listDevices(): Result<List<DeviceManagementDevice>> {
+                        val device = if (revision.value == 1L) alice else bob
+                        if (hold) slow.await()
+                        return Result.success(listOf(device))
+                    }
+
+                    override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> {
+                        val method = if (revision.value == 1L) oldMethod else newMethod
+                        if (hold) slow.await()
+                        return Result.success(listOf(method))
+                    }
+                }
+            val model = DeviceManagementViewModel(gateway)
+
+            fun refresh() {
+                model.refresh()
+                model.refreshRecoveryMethods()
+            }
+            refresh()
+            advanceUntilIdle()
+            val first = model.uiState.value
+            assertEquals(listOf(alice), first.devices)
+            assertEquals(listOf(oldMethod), first.recoveryMethods)
+            hold = true
+            refresh()
+            advanceUntilIdle()
+            revision.value++
+            advanceUntilIdle()
+            assertEquals(DeviceManagementUiState(), model.uiState.value)
+            hold = false
+            refresh()
+            advanceUntilIdle()
+            slow.complete(Unit)
+            advanceUntilIdle()
+            val last = model.uiState.value
+            assertEquals(listOf(bob), last.devices)
+            assertEquals(listOf(newMethod), last.recoveryMethods)
+        }
+
+    @Test
+    fun `a cancelled recovery refresh drops old rows and permits retry`() =
+        runTest {
+            val method = DeviceManagementRecoveryMethod("aa", "code", 1L)
+            var cancel = false
+            val gateway =
+                object : DeviceManagementGateway by FakeDeviceManagementGateway(emptyList()) {
+                    override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> {
+                        if (cancel) throw kotlinx.coroutines.CancellationException()
+                        return Result.success(listOf(method))
+                    }
+                }
+            val model = DeviceManagementViewModel(gateway)
+            model.refreshRecoveryMethods()
+            advanceUntilIdle()
+            cancel = true
+            model.refreshRecoveryMethods()
+            advanceUntilIdle()
+            assertEquals(DeviceManagementUiState(), model.uiState.value)
+            cancel = false
+            model.refreshRecoveryMethods()
+            advanceUntilIdle()
+            val recovered = model.uiState.value
+            assertEquals(listOf(method), recovered.recoveryMethods)
+        }
 }

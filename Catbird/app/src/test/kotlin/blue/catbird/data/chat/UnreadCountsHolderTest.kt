@@ -2,10 +2,12 @@ package blue.catbird.data.chat
 
 import blue.catbird.data.auth.AccountManager
 import blue.catbird.data.auth.SessionManager
+import blue.catbird.data.repository.BlueskyConversationRepository
 import blue.catbird.data.repository.FakeBlueskyConversationRepository
 import blue.catbird.domain.model.UnreadCounts
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -30,20 +32,75 @@ class UnreadCountsHolderTest {
     private fun createHolder(
         scope: kotlinx.coroutines.CoroutineScope,
         scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
+        repo: BlueskyConversationRepository = fakeRepo,
+        accountManager: AccountManager? = null,
     ): UnreadCountsHolder {
         val bus =
             ChatEventBus(
-                repo = fakeRepo,
+                repo = repo,
                 sessionManager = sessionManager,
                 scope = scope,
                 dispatcher = StandardTestDispatcher(scheduler),
             )
         return UnreadCountsHolder(
-            repo = fakeRepo,
+            repo = repo,
             bus = bus,
             scope = scope,
+            accountManager = accountManager,
         )
     }
+
+    @Test
+    fun `signed out startup and refresh wait for account restoration`() =
+        runTest {
+            val did = MutableStateFlow<String?>(null)
+            val manager = mockk<AccountManager>()
+            every { manager.currentDid } returns did
+            var reads = 0
+            val repo =
+                object : BlueskyConversationRepository by fakeRepo {
+                    override suspend fun getUnreadCounts(): Result<UnreadCounts> {
+                        reads++
+                        return Result.success(UnreadCounts(3, 1))
+                    }
+                }
+            val holder = createHolder(backgroundScope, testScheduler, repo, manager)
+            holder.refresh()
+            runCurrent()
+            assertEquals(0, reads)
+            assertEquals(UnreadCounts(0, 0), holder.counts.value)
+            did.value = "did:plc:alice"
+            runCurrent()
+            assertEquals(1, reads)
+            assertEquals(UnreadCounts(3, 1), holder.counts.value)
+        }
+
+    @Test
+    fun `a late unread response cannot restore the badge after sign out`() =
+        runTest {
+            val did = MutableStateFlow<String?>("did:plc:alice")
+            val manager = mockk<AccountManager>()
+            every { manager.currentDid } returns did
+            val pending = CompletableDeferred<Unit>()
+            var reads = 0
+            val repo =
+                object : BlueskyConversationRepository by fakeRepo {
+                    override suspend fun getUnreadCounts(): Result<UnreadCounts> {
+                        reads++
+                        pending.await()
+                        return Result.success(UnreadCounts(3, 1))
+                    }
+                }
+            val holder = createHolder(backgroundScope, testScheduler, repo, manager)
+            runCurrent()
+            assertEquals(1, reads)
+            did.value = null
+            runCurrent()
+            pending.complete(Unit)
+            runCurrent()
+            assertEquals(1, reads)
+            assertEquals(UnreadCounts(0, 0), holder.counts.value)
+        }
 
     @Test
     fun `refresh updates unread counts from repo`() =

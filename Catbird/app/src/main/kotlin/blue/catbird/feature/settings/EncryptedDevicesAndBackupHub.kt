@@ -134,6 +134,7 @@ fun EncryptedDevicesAndBackupHub(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val deviceSession by deviceViewModel.deviceSessionRevision.collectAsStateWithLifecycle()
     val deviceState by deviceViewModel.uiState.collectAsStateWithLifecycle()
     val mlsEnabled by labyrinthViewModel.mlsEnabled.collectAsStateWithLifecycle()
     val spacesStatus by labyrinthViewModel.spacesStatus.collectAsStateWithLifecycle()
@@ -161,14 +162,28 @@ fun EncryptedDevicesAndBackupHub(
     var verifyConvoIdInput by rememberSaveable { mutableStateOf("") }
     var showAdvancedDiagnostics by rememberSaveable { mutableStateOf(false) }
 
-    var deviceRemovalTarget by remember { mutableStateOf<DeviceManagementDevice?>(null) }
-    var recoveryRemovalTarget by remember { mutableStateOf<DeviceManagementRecoveryMethod?>(null) }
+    var deviceRemovalTarget by remember(deviceSession) { mutableStateOf<DeviceManagementDevice?>(null) }
+    var recoveryRemovalTarget by remember(deviceSession) { mutableStateOf<DeviceManagementRecoveryMethod?>(null) }
 
-    LaunchedEffect(mlsEnabled) {
-        if (mlsEnabled) {
-            labyrinthViewModel.refreshDevices()
-            deviceViewModel.refresh()
+    fun refreshSelectedTab() {
+        if (!spacesStatus.eligible) return
+        when (selectedTab) {
+            EncryptedDevicesHubTab.DEVICES -> Unit
+            EncryptedDevicesHubTab.PAIR_DEVICE -> labyrinthViewModel.refreshPendingOtcSessions()
+            EncryptedDevicesHubTab.RECOVERY_BACKUP -> {
+                deviceViewModel.refreshRecoveryMethods()
+                labyrinthViewModel.refreshPasskeyBundles()
+            }
         }
+    }
+
+    // Inventory drives the security banner on every tab. Only the visible tab
+    // needs its extra archive reads, including when opening Recovery directly.
+    LaunchedEffect(mlsEnabled, deviceSession) {
+        if (mlsEnabled) deviceViewModel.refresh()
+    }
+    LaunchedEffect(mlsEnabled, spacesStatus.eligible, selectedTab, deviceSession) {
+        if (mlsEnabled) refreshSelectedTab()
     }
 
     LaunchedEffect(feedback.scannedBaselinePairing) {
@@ -216,15 +231,17 @@ fun EncryptedDevicesAndBackupHub(
         title = stringResource(R.string.settings_detail_encrypted_devices_backup),
         onBack = onBack,
         showBackButton = showBackButton,
-        titleMaxLines = 1,
-        titleOverflow = TextOverflow.Ellipsis,
+        titleStyle = MaterialTheme.typography.titleLarge,
         actions = {
             IconButton(
                 onClick = {
                     deviceViewModel.refresh()
-                    labyrinthViewModel.refreshDevices()
+                    refreshSelectedTab()
                 },
-                enabled = !deviceState.isLoading,
+                enabled =
+                    mlsEnabled &&
+                        !deviceState.isLoading &&
+                        !(selectedTab == EncryptedDevicesHubTab.RECOVERY_BACKUP && deviceState.isLoadingRecoveryMethods),
             ) {
                 Icon(Icons.Outlined.Refresh, contentDescription = "Refresh devices and backup")
             }
@@ -240,33 +257,7 @@ fun EncryptedDevicesAndBackupHub(
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Three-tab hub selector
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                SegmentedButton(
-                    selected = selectedTab == EncryptedDevicesHubTab.DEVICES,
-                    onClick = { selectedTab = EncryptedDevicesHubTab.DEVICES },
-                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
-                    modifier = Modifier.testTag("hub_tab_devices"),
-                ) {
-                    Text(stringResource(R.string.settings_row_devices_mls), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                SegmentedButton(
-                    selected = selectedTab == EncryptedDevicesHubTab.PAIR_DEVICE,
-                    onClick = { selectedTab = EncryptedDevicesHubTab.PAIR_DEVICE },
-                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
-                    modifier = Modifier.testTag("hub_tab_pair"),
-                ) {
-                    Text(stringResource(R.string.settings_detail_pair_device), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                SegmentedButton(
-                    selected = selectedTab == EncryptedDevicesHubTab.RECOVERY_BACKUP,
-                    onClick = { selectedTab = EncryptedDevicesHubTab.RECOVERY_BACKUP },
-                    shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
-                    modifier = Modifier.testTag("hub_tab_recovery"),
-                ) {
-                    Text(stringResource(R.string.settings_detail_recovery), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            DeviceHubTabs(selectedTab) { selectedTab = it }
 
             // Persistent, non-dismissible S4 security banner across all hub tabs
             OwnDeviceSecurityBanner(
@@ -918,7 +909,7 @@ private fun HubDeviceRow(
                 )
                 if (device.isCurrentDevice) {
                     HubBadgePill(
-                        label = "This Device",
+                        label = stringResource(R.string.settings_detail_current_device),
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         testTag = "this_device_badge_${device.deviceId}",
@@ -928,7 +919,7 @@ private fun HubDeviceRow(
                     when (device.status) {
                         OwnDeviceLifecycleState.ACTIVE ->
                             Triple(
-                                "Active",
+                                stringResource(R.string.settings_detail_active_device),
                                 MaterialTheme.colorScheme.secondaryContainer,
                                 MaterialTheme.colorScheme.onSecondaryContainer,
                             )
@@ -983,23 +974,11 @@ private fun HubDeviceRow(
                     )
                 }
             }
-            val activitySubtitle =
-                when {
-                    !device.dormantAt.isNullOrBlank() && device.status == OwnDeviceLifecycleState.DORMANT ->
-                        "Inactive since ${device.dormantAt}"
-                    !device.lastActiveAt.isNullOrBlank() ->
-                        "Last active ${device.lastActiveAt}"
-                    !device.registeredAt.isNullOrBlank() ->
-                        "Added ${device.registeredAt}"
-                    else -> null
-                }
-            if (activitySubtitle != null) {
+            deviceActivitySubtitle(device)?.let { subtitle ->
                 Text(
-                    text = activitySubtitle,
+                    text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -1719,7 +1698,15 @@ private fun RecoveryAndBackupTabContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            if (deviceState.recoveryMethods.isEmpty()) {
+            if (deviceState.isLoadingRecoveryMethods) {
+                CircularProgressIndicator(modifier = Modifier.testTag("recovery_methods_loading"))
+            } else if (deviceState.recoveryMethodsFailed) {
+                Text(
+                    text = stringResource(R.string.settings_detail_recovery_methods_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else if (deviceState.recoveryMethods.isEmpty()) {
                 Text(
                     text = stringResource(R.string.settings_detail_no_saved_recovery_methods_yet),
                     style = MaterialTheme.typography.bodySmall,

@@ -81,6 +81,11 @@
     <string name="settings_detail_external_media">Medios externos</string>
     <string name="settings_detail_manage_embed_permissions_for_youtube_spotify">Gestionar permisos de incrustación para YouTube, Spotify, etc.</string>
     <string name="settings_detail_encrypted_devices_backup">Dispositivos cifrados y copia de seguridad</string>
+    <string name="settings_detail_current_device">Este dispositivo</string>
+    <string name="settings_detail_active_device">Activo</string>
+    <string name="settings_detail_device_added">Añadido el %1$s</string>
+    <string name="settings_detail_device_last_active">Última actividad el %1$s</string>
+    <string name="settings_detail_device_inactive_since">Inactivo desde el %1$s</string>
     <string name="settings_detail_pair_device">Vincular dispositivo</string>
     <string name="settings_detail_recovery">Recuperación</string>
     <string name="settings_detail_this_device_is_waiting_for_approval">Este dispositivo está esperando aprobación</string>
@@ -151,6 +156,7 @@
     <string name="settings_detail_restore_history_from_code">Restaurar historial desde código</string>
     <string name="settings_detail_saved_recovery_methods">Métodos de recuperación guardados</string>
     <string name="settings_detail_review_active_or_outdated_passkeys_and">Revisa las llaves de acceso y códigos de recuperación activos o caducados registrados para esta cuenta.</string>
+    <string name="settings_detail_recovery_methods_failed">No se pudieron cargar los métodos de recuperación guardados. Actualiza para volver a intentarlo.</string>
     <string name="settings_detail_no_saved_recovery_methods_yet">Todavía no hay métodos de recuperación guardados.</string>
     <string name="settings_detail_advanced_diagnostics">Avanzado y diagnóstico</string>
     <string name="settings_detail_history_re_indexing_and_technical_backup">Reindexación del historial y estado técnico de la copia de seguridad.</string>

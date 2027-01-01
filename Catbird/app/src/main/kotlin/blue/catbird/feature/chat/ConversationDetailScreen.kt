@@ -377,21 +377,23 @@ fun ConversationDetailScreen(
             contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
             topBar = {
                 val semanticColors = LocalCatbirdSemanticColors.current
+                val conversationName = uiState.conversationName.ifBlank { stringResource(R.string.feed_encrypted_chat) }
                 Column {
                     ConversationTopAppBar(
-                        conversationName = uiState.conversationName,
+                        conversationName = conversationName,
                         isGroup = uiState.isGroup,
                         memberCount = uiState.memberCount,
                         showBackButton = showBackButton,
                         onBack = onBack,
                         titleModifier =
                             if (uiState.isGroup) {
+                                val members = stringResource(R.string.chat_members, uiState.memberCount)
+                                val groupInfo = stringResource(R.string.chat_group_info)
                                 Modifier
                                     .minimumInteractiveComponentSize()
                                     .semantics {
                                         role = Role.Button
-                                        contentDescription =
-                                            "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
+                                        contentDescription = "$conversationName, $members, $groupInfo"
                                     }.clickable {
                                         onGroupDetailClick(uiState.conversationId)
                                     }
@@ -683,13 +685,9 @@ fun ConversationDetailScreen(
                                 !nextMessage.isSystem &&
                                 !message.isSystem
 
-                        // Show timestamp between message groups (when sender changes or >5min gap)
-                        val showTimestamp =
-                            prevMessage == null ||
-                                !MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) ||
-                                (message.timestamp - prevMessage.timestamp) > 300_000
-
-                        if (showTimestamp && !message.isSystem) {
+                        // Each bubble already has a timestamp. Only mark a break in the conversation.
+                        val afterGap = prevMessage != null && message.timestamp - prevMessage.timestamp > 300_000
+                        if (afterGap && !message.isSystem) {
                             Spacer(Modifier.height(8.dp))
                             val formattedTimestamp =
                                 remember(message.timestamp) {

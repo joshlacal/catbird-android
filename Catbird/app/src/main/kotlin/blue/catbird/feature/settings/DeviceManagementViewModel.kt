@@ -10,6 +10,7 @@ import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.OwnDeviceSecurityAlert
 import blue.catbird.mls.PendingLabyrinthRecoveryNotice
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -57,6 +58,8 @@ data class DeviceManagementRecoveryMethod(
 
 data class DeviceManagementUiState(
     val isLoading: Boolean = false,
+    val isLoadingRecoveryMethods: Boolean = false,
+    val recoveryMethodsFailed: Boolean = false,
     val devices: List<DeviceManagementDevice> = emptyList(),
     val recoveryMethods: List<DeviceManagementRecoveryMethod> = emptyList(),
     val securityAlerts: List<OwnDeviceSecurityAlert> = emptyList(),
@@ -71,6 +74,9 @@ data class DeviceManagementUiState(
 )
 
 interface DeviceManagementGateway {
+    val deviceSessionRevision: StateFlow<Long>
+        get() = MutableStateFlow(0L)
+
     suspend fun listDevices(): Result<List<DeviceManagementDevice>>
 
     suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> = Result.success(emptyList())
@@ -103,10 +109,11 @@ class MlsDeviceManagementGateway
         private val sessionManager: SessionManager,
         @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher,
     ) : DeviceManagementGateway {
+        override val deviceSessionRevision = sdkManager.deviceSessionRevision
+
         override suspend fun listDevices(): Result<List<DeviceManagementDevice>> =
             withContext(ioDispatcher) {
                 runCatching {
-                    sdkManager.refreshLabyrinthStatus()
                     val did = MlsSdkManager.stripDidFragment(sessionManager.getSession()?.did.orEmpty())
                     sdkManager.fetchOwnDeviceInventory().map { summary ->
                         DeviceManagementDevice(
@@ -133,7 +140,10 @@ class MlsDeviceManagementGateway
         override suspend fun listRecoveryMethods(): Result<List<DeviceManagementRecoveryMethod>> =
             withContext(ioDispatcher) {
                 runCatching {
-                    sdkManager.listRecoveryMethods().map { method ->
+                    val client = sdkManager.clientOrNull()
+                    val methods = sdkManager.listRecoveryMethods()
+                    check(sdkManager.clientOrNull() === client) { "Account changed while loading recovery methods" }
+                    methods.map { method ->
                         DeviceManagementRecoveryMethod(
                             vdeviceIdHex = method.vdeviceId.joinToString("") { "%02x".format(it) },
                             mechanism = method.mechanism,
@@ -225,7 +235,26 @@ class DeviceManagementViewModel
             )
         val uiState: StateFlow<DeviceManagementUiState> = _uiState.asStateFlow()
 
+        internal val deviceSessionRevision = gateway.deviceSessionRevision
+        private var displayedSession = deviceSessionRevision.value
+
+        private fun resetIfSessionChanged() {
+            val current = deviceSessionRevision.value
+            if (displayedSession != current) {
+                displayedSession = current
+                _uiState.value =
+                    DeviceManagementUiState(
+                        pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
+                        securityAlerts = gateway.securityAlertsFlow.value,
+                        witnessAnomaly = gateway.witnessAnomalyFlow.value,
+                    )
+            }
+        }
+
         init {
+            viewModelScope.launch {
+                deviceSessionRevision.collect { resetIfSessionChanged() }
+            }
             viewModelScope.launch {
                 gateway.recoveryNoticeFlow.collect { notice ->
                     _uiState.update { it.copy(pendingRecoveryNotice = notice) }
@@ -244,23 +273,28 @@ class DeviceManagementViewModel
         }
 
         fun refresh() {
+            val session = deviceSessionRevision.value
             viewModelScope.launch {
+                if (session != deviceSessionRevision.value) return@launch
+                resetIfSessionChanged()
+                if (_uiState.value.isLoading) return@launch
                 _uiState.update { it.copy(isLoading = true, error = null) }
-                val recoveryMethods = gateway.listRecoveryMethods().getOrElse { emptyList() }
-                gateway
-                    .listDevices()
+                val result = runCatching { gateway.listDevices().getOrThrow() }
+                if (session != deviceSessionRevision.value) return@launch
+                result
                     .onSuccess { devices ->
                         _uiState.update { state ->
                             state.copy(
                                 isLoading = false,
                                 devices = devices,
-                                recoveryMethods = recoveryMethods,
                                 securityAlerts = deriveSecurityAlerts(devices, gateway.securityAlertsFlow.value),
                                 error = null,
                                 pendingRecoveryNotice = gateway.recoveryNoticeFlow.value,
                             )
                         }
                     }.onFailure { error ->
+                        _uiState.update { it.copy(isLoading = false, devices = emptyList()) }
+                        if (error is CancellationException) throw error
                         Timber.e(error, "Failed to load devices")
                         val mapped =
                             UiErrorMapper.map(
@@ -275,6 +309,30 @@ class DeviceManagementViewModel
                             )
                         }
                     }
+            }
+        }
+
+        // Listing recovery methods acquires the native archive lock. Keep this read
+        // independent of the device inventory and the security alerts it supplies.
+        fun refreshRecoveryMethods() {
+            val session = deviceSessionRevision.value
+            viewModelScope.launch {
+                if (session != deviceSessionRevision.value) return@launch
+                resetIfSessionChanged()
+                val current = _uiState.value
+                if (current.isLoadingRecoveryMethods || current.removingRecoveryMethodId != null) return@launch
+                _uiState.update { it.copy(isLoadingRecoveryMethods = true, recoveryMethodsFailed = false, recoveryMethods = emptyList()) }
+                val result = runCatching { gateway.listRecoveryMethods().getOrThrow() }
+                if (session != deviceSessionRevision.value) return@launch
+                val error = result.exceptionOrNull()
+                _uiState.update {
+                    it.copy(
+                        isLoadingRecoveryMethods = false,
+                        recoveryMethodsFailed = error != null && error !is CancellationException,
+                        recoveryMethods = result.getOrNull().orEmpty(),
+                    )
+                }
+                if (error is CancellationException) throw error
             }
         }
 

@@ -120,6 +120,30 @@ class ConversationDetailViewModelQuarantineTest {
         )
 
     @Test
+    fun `a missing initial snapshot does not hide a late title or later renames`() =
+        runTest {
+            val conversation = MutableStateFlow<ConversationEntity?>(null)
+            every { mlsSdkManager.observeConversation("convo-1") } returns conversation
+            every { mlsSdkManager.getActiveMembersSnapshot("convo-1") } returns emptyList()
+            every { mlsSdkManager.getConversationSnapshot("convo-1") } returns null
+            val vm = createViewModel()
+            runCurrent()
+            assertEquals("", vm.uiState.value.conversationName)
+
+            conversation.value = quarantinedConversation(null)
+            runCurrent()
+            assertEquals("Maya Lin", vm.uiState.value.conversationName)
+
+            conversation.value = conversation.value?.copy(title = "Weekend plans")
+            runCurrent()
+            assertEquals("Weekend plans", vm.uiState.value.conversationName)
+
+            conversation.value = conversation.value?.copy(title = null)
+            runCurrent()
+            assertEquals("", vm.uiState.value.conversationName)
+        }
+
+    @Test
     fun `one-to-one chat resolves suspected peer DID with fragment to display name and handle`() =
         runTest {
             val convo = quarantinedConversation("did:plc:maya#device-1")

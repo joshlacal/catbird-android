@@ -451,6 +451,7 @@ class ConversationDetailViewModel
                     if (entity != null) {
                         _uiState.update { current ->
                             current.copy(
+                                conversationName = entity.title.orEmpty(),
                                 mutedUntil = entity.mutedUntil,
                                 quarantine = entity.toQuarantineState(memberLabels),
                             )
@@ -1355,7 +1356,7 @@ private fun resolveConversationHeaderInfo(
             emptyMap()
         }
     return ConversationHeaderInfo(
-        title = convo.title ?: "Conversation",
+        title = convo.title.orEmpty(),
         isGroup = isGroup,
         memberCount = memberCount,
         mutedUntil = convo.mutedUntil,
