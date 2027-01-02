@@ -549,18 +549,18 @@ internal class MlsProtocolTestTransport(
     private fun revokeDevice(request: PlatformHttpRequest): PlatformHttpResponse {
         val body = request.jsonBody()["signedRequest"]?.jsonObject?.get("body")?.jsonObject
             ?: return failure(400u, "InvalidRequest", "signedRequest is required")
-        val targetDeviceId = body.str("targetDeviceId")
-        val views = ownDeviceViews[body.str("actorDid")]
-        val index = views?.indexOfFirst { it.str("deviceId") == targetDeviceId } ?: -1
-        if (views == null || index < 0) {
-            return failure(404u, "DeviceNotRegistered", "Unknown device")
+        val views = ownDeviceViews[body.str("actorDid")].orEmpty()
+        val device = views.firstOrNull { it.str("deviceId") == body.str("targetDeviceId") }
+        return when {
+            device == null -> failure(404u, "DeviceNotRegistered", "Unknown device")
+            body.str("keyId") != device.str("keyId") ->
+                failure(401u, "InvalidSignature", "keyId does not match the enrolled device")
+            else -> {
+                val revoked = JsonObject(device + ("status" to JsonPrimitive("revoked")))
+                ownDeviceViews.getValue(body.str("actorDid"))[views.indexOf(device)] = revoked
+                ok(buildJsonObject { put("device", revoked) })
+            }
         }
-        if (body.str("keyId") != views[index].str("keyId")) {
-            return failure(401u, "InvalidSignature", "keyId does not match the enrolled device")
-        }
-        val revoked = JsonObject(views[index] + ("status" to JsonPrimitive("revoked")))
-        views[index] = revoked
-        return ok(buildJsonObject { put("device", revoked) })
     }
 
     private fun getOwnDevices(query: Map<String, String>): PlatformHttpResponse {
