@@ -3090,19 +3090,20 @@ class MlsSdkAndPushTest {
         io.mockk.verify(exactly = 0) { client.listMembers(any()) }
         io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
 
-        // sendPayloadJson -> refreshes messages + conversations only
+        // sendPayloadJson -> refreshes messages + conversations only, and reads this
+        // conversation's settings once to tell whether it is a workspace channel
         manager.sendPayloadJson("convo-1", """{"version":1,"messageType":"text","text":"hi"}""")
         io.mockk.verify(exactly = 2) { client.listConversations(null, 200u) }
         io.mockk.verify(exactly = 2) { client.listMessages("convo-1", null, 100u) }
         io.mockk.verify(exactly = 0) { client.listRequests(any()) }
-        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+        io.mockk.verify(exactly = 1) { client.getGroupMetadata(any()) }
 
         // markConversationRead -> refreshes conversations only
         manager.markConversationRead("convo-1")
         io.mockk.verify(exactly = 3) { client.listConversations(null, 200u) }
         io.mockk.verify(exactly = 2) { client.listMessages("convo-1", null, 100u) }
         io.mockk.verify(exactly = 0) { client.listRequests(any()) }
-        io.mockk.verify(exactly = 0) { client.getGroupMetadata(any()) }
+        io.mockk.verify(exactly = 1) { client.getGroupMetadata(any()) }
 
         // addMembers -> calls listMembers ONCE (no duplicate call)
         manager.addMembers("convo-1", listOf("did:plc:bob"))

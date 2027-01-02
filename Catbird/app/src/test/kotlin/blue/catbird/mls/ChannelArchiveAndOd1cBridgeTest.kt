@@ -309,6 +309,15 @@ class ChannelArchiveAndOd1cBridgeTest {
             every {
                 mockWs.stripChannelInviteSecret(groupDid, "https://groups.catbird.blue", "did:web:groups.catbird.blue", spaceUri, "ch-1")
             } returns stripped
+            // Sending to a channel needs a member list that shows nobody has left.
+            val workspace = mockk<WorkspaceSummary>(relaxed = true)
+            every { workspace.groupDid } returns groupDid
+            every { workspace.channels } returns listOf(stripped)
+            every { mockWs.discoverJoinedGroupsPartitioned() } returns WorkspaceDiscoveryResult(listOf(workspace), emptyList())
+            val cleanReport = mockk<WorkspaceDriftReport>(relaxed = true)
+            every { cleanReport.bindingStatus } returns WorkspaceBindingStatus.Verified
+            every { cleanReport.membersToRemove } returns emptyList()
+            every { mockWs.inspectWorkspaceChannelDrift(groupDid, any(), any(), spaceUri, "ch-1", convoId) } returns cleanReport
 
             val (sdkManager, client) = buildBridgeHarness(mockRust, mockWs)
             client.setOd1cEnforcementEnabled(true)

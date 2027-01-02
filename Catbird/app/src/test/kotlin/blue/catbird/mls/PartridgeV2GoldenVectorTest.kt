@@ -239,6 +239,7 @@ internal object PartridgeV2IndependentVerifier {
         checks += verifyEraLink(doc.requireObj("eraLink"), eraData.cidBytes16, eraData.gen, eraData.era0Root, eraData.era1Root)
         checks +=
             verifyExtensions(
+                inputs = doc.requireObj("inputs"),
                 ext = doc.requireObj("extensions"),
                 gen = eraData.gen,
                 era0Id = eraData.era0Id,
@@ -431,6 +432,7 @@ internal object PartridgeV2IndependentVerifier {
     }
 
     private fun verifyExtensions(
+        inputs: JsonObject,
         ext: JsonObject,
         gen: Long,
         era0Id: Long,
@@ -466,12 +468,14 @@ internal object PartridgeV2IndependentVerifier {
                                 "eraId" to era1Id,
                                 "openingEpoch" to era1OpenEpoch,
                                 "eraRoot" to era1Root,
+                                "lastActivityMs" to inputs.requireObj("era1").requireLong("lastActivityMs"),
                             ),
                             mapOf(
                                 "generation" to gen,
                                 "eraId" to era0Id,
                                 "openingEpoch" to era0OpenEpoch,
                                 "eraRoot" to era0Root,
+                                "lastActivityMs" to inputs.requireObj("era0").requireLong("lastActivityMs"),
                             ),
                         ),
                 ),

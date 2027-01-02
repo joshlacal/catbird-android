@@ -95,11 +95,16 @@ internal class ChannelSendHold(
     private fun hold(reason: ChannelSendHeldException.Reason): Nothing = throw ChannelSendHeldException(reason)
 
     /** People still in the channel who have left, after this device removes those it may remove. */
-    private fun check(conversationId: String): Check {
-        val (workspace, channel) =
-            runCatching { host.workspaceChannel(conversationId) }
-                .getOrElse { return Check.Unreachable }
-                ?: return Check.Unverified
+    private fun check(conversationId: String): Check =
+        runCatching { host.workspaceChannel(conversationId) }.fold(
+            onSuccess = { found -> found?.let { (workspace, channel) -> check(workspace, channel) } ?: Check.Unverified },
+            onFailure = { Check.Unreachable },
+        )
+
+    private fun check(
+        workspace: WorkspaceSummary,
+        channel: ChannelRecordDto,
+    ): Check {
         val first = inspect(workspace, channel)
         val departed = (first as? Check.Members)?.departed.orEmpty()
         val actorDid = host.actorDid()
