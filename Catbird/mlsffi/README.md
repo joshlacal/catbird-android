@@ -36,6 +36,15 @@ python3 mls_jni_bundle.py pack --out <dir>   # maintainer, after regenerate.sh: 
 
 Each regeneration writes a new `build_id` into `native-packaged-manifest.json`, so you must publish the corresponding `mls-jni-<build_id>` GitHub Release asset (`gh release create ... --repo joshlacal/catbird-android`) before CI's `.github/actions/provision-mls-jnilibs` step can pass. `pack` never publishes automatically.
 
+For an offline source check in `android/Catbird/mlsffi`, run the following before building the native libraries.
+
+```bash
+python3 ../scripts/verify-ci-dependencies.py checkouts --strict
+python3 manifest_paths.py check --sources
+```
+
+The first command checks the sibling commits against the lock. The second compares the recorded SDK revision to that lock and hashes the path-package files listed in the two receipts. It accepts inherited workspace files such as `../Cargo.lock` within a sibling. It needs neither Cargo nor the Android SDK. Use the full verification below for newly added files, resolved features, build tools, and the resulting libraries.
+
 Verify the locally generated bundle and receipt path portability:
 
 ```bash

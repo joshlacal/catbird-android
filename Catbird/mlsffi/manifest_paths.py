@@ -22,7 +22,8 @@ directory, or a retired scratch checkout name anywhere in the file. With
 ``--verify``, it also expands the recorded pipeline inputs back to real paths
 and runs ``native-artifact-manifest.py verify-android`` with them, so the
 tracked bundle can be verified without the absolute paths the generator would
-otherwise read from ``diagnostics``.
+otherwise read from ``diagnostics``. With ``--sources``, it checks the recorded
+SDK revision and path-package files offline before a native build is available.
 """
 
 import argparse
@@ -147,6 +148,61 @@ def cmd_relativize(args):
         print(f"manifest_paths: relativized {path}")
 
 
+def check_sources(build, packaged, module_dir, workspace_root):
+    """Check recorded path dependencies without invoking Cargo or requiring JNI binaries."""
+    if any(receipt.get("schema") != 2 or receipt.get("kind") != "android" for receipt in (build, packaged)):
+        raise ValueError("expected schema 2 Android receipts")
+    inputs = packaged["inputs"]
+    if inputs != build["inputs"] or digest_json(inputs) != packaged["inputs_sha256"]:
+        raise ValueError("invalid or inconsistent native input digests")
+    paths = packaged["diagnostics"]["path_package_manifests"]
+    if paths != build["diagnostics"]["path_package_manifests"]:
+        raise ValueError("receipts disagree on path package locations")
+    packages = inputs["path_packages"]
+    names = [f"path#{p['name']}@{p['version']}" for p in packages]
+    expected = {key for key in inputs["resolved_features"] if key.startswith("path#")}
+    if not names or len(set(names)) != len(names) or set(names) != set(paths) or set(names) != expected:
+        raise ValueError("incomplete or ambiguous path package list")
+    if [paths[name] for name in names if name.startswith("path#catbird_mls@")] != ["catbird-mls/Cargo.toml"]:
+        raise ValueError("expected the SDK package at catbird-mls/Cargo.toml")
+
+    lock = json.loads((module_dir.parent / "sibling-repos.lock.json").read_text())["repositories"]
+    issues = []
+    pin = lock["catbird-mls"]["revision"]
+    if not re.fullmatch(r"[0-9a-f]{40}", pin):
+        raise ValueError("catbird-mls lock requires an exact revision")
+    if inputs["native_source_revision"] != pin:
+        issues.append(f"catbird-mls source {inputs['native_source_revision']} differs from lock {pin}")
+    checked = matched = 0
+    for name, package in zip(names, packages, strict=True):
+        manifest = Path(paths[name])
+        if (manifest.is_absolute() or ".." in manifest.parts or len(manifest.parts) < 2
+                or manifest.name != "Cargo.toml" or manifest.parts[0] not in lock):
+            raise ValueError(f"{name} must identify a sibling Cargo.toml")
+        root = (workspace_root / manifest.parts[0]).resolve()
+        directory = workspace_root / manifest.parent
+        if "Cargo.toml" not in package["files"]:
+            raise ValueError(f"{name} has no Cargo.toml digest")
+        changed = []
+        for relative, digest in package["files"].items():
+            # Inherited workspace inputs can be ../Cargo.lock, but stay in the same sibling.
+            path = (directory / relative).resolve()
+            if Path(relative).is_absolute() or not path.is_relative_to(root):
+                raise ValueError(f"{name} input outside sibling: {relative}")
+            checked += 1
+            if not path.is_file():
+                changed.append(f"missing {relative}")
+            elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+                changed.append(f"changed {relative}")
+            else:
+                matched += 1
+        if changed:
+            issues.append(f"{name} ({len(changed)} mismatches): {', '.join(changed[:3])}")
+    print(f"manifest_paths: {matched}/{checked} recorded path package inputs match")
+    if issues:
+        raise ValueError("\n".join(issues))
+
+
 def cmd_check(args):
     failures = []
     for path in args.manifests:
@@ -158,7 +214,7 @@ def cmd_check(args):
             print(f"manifest_paths: non-portable path: {line}", file=sys.stderr)
         raise SystemExit(1)
     print(f"manifest_paths: {len(args.manifests)} receipt(s) hold only portable paths")
-    if not args.verify:
+    if not (args.verify or args.sources):
         return
     module_dir = Path(args.module_dir)
     catbird_mls = Path(args.workspace_root) / "catbird-mls"
@@ -176,6 +232,13 @@ def cmd_check(args):
     if packaged.get("inputs_sha256") != build.get("inputs_sha256"):
         raise SystemExit("manifest_paths: build and packaged receipts disagree on inputs")
     print("manifest_paths: packaged receipt links to the build receipt")
+    if args.sources:
+        try:
+            check_sources(build, packaged, module_dir, Path(args.workspace_root))
+        except (AttributeError, KeyError, TypeError) as error:
+            raise ValueError(f"malformed source receipt or sibling lock: {error}") from error
+    if not args.verify:
+        return
     for path in [packaged_path]:
         receipt = packaged
         recorded = receipt.get("diagnostics", {}).get("extra_pipeline_inputs", {})
@@ -208,10 +271,15 @@ def main():
     relativize.add_argument("manifests", nargs="*")
     check = sub.add_parser("check")
     check.add_argument("--verify", action="store_true")
+    check.add_argument("--sources", action="store_true",
+                       help="Compare the SDK pin and recorded path package files offline")
     check.add_argument("manifests", nargs="*")
     args = parser.parse_args()
+    if args.command == "check" and args.sources and args.manifests:
+        parser.error("--sources checks the receipt pair in --module-dir, not individual manifests")
     if not args.manifests:
-        args.manifests = [str(module_dir / name) for name in RECEIPTS]
+        base = Path(args.module_dir) if args.command == "check" else module_dir
+        args.manifests = [str(base / name) for name in RECEIPTS]
     try:
         if args.command == "relativize":
             cmd_relativize(args)
