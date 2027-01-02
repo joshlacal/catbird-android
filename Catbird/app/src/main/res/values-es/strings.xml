@@ -256,7 +256,22 @@
     <string name="workspaces_unverified_binding_title">Vínculo del espacio de trabajo sin verificar</string>
     <string name="workspaces_unverified_binding_body">No se pudo verificar el vínculo criptográfico de este canal. La sincronización automática y los envíos están pausados.</string>
     <string name="workspaces_drift_banner_title">Lista de miembros desincronizada</string>
-    <string name="workspaces_drift_banner_summary">%1$d eliminados · %2$d cambios de rol · %3$d canales extra por rotar</string>
+    <string name="workspaces_drift_banner_summary">%1$s · %2$s · %3$s</string>
+    <plurals name="workspaces_drift_members_removed">
+        <item quantity="one">%1$d eliminado</item>
+        <item quantity="many">%1$d eliminados</item>
+        <item quantity="other">%1$d eliminados</item>
+    </plurals>
+    <plurals name="workspaces_drift_role_changes">
+        <item quantity="one">%1$d cambio de rol</item>
+        <item quantity="many">%1$d cambios de rol</item>
+        <item quantity="other">%1$d cambios de rol</item>
+    </plurals>
+    <plurals name="workspaces_drift_extra_channels">
+        <item quantity="one">%1$d canal extra por rotar</item>
+        <item quantity="many">%1$d canales extra por rotar</item>
+        <item quantity="other">%1$d canales extra por rotar</item>
+    </plurals>
     <string name="workspaces_drift_sync_cta">Sincronizar y rotar</string>
     <string name="workspaces_drift_syncing">Sincronizando…</string>
     <string name="workspaces_drift_up_to_date">La lista de miembros está actualizada</string>

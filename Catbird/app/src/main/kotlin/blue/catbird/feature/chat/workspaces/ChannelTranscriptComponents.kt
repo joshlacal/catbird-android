@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -256,6 +257,19 @@ private fun ChannelNotificationModeBadge(context: ChannelTranscriptContext) {
             Text(text = label, style = MaterialTheme.typography.labelSmall)
         }
     }
+}
+
+@Composable
+internal fun WorkspaceDriftReport.driftSummary(): String {
+    val removed = membersToRemove.size
+    val changed = roleUpdates.size
+    val extra = affectedUnjoinedChannels.size
+    return stringResource(
+        R.string.workspaces_drift_banner_summary,
+        pluralStringResource(R.plurals.workspaces_drift_members_removed, removed, removed),
+        pluralStringResource(R.plurals.workspaces_drift_role_changes, changed, changed),
+        pluralStringResource(R.plurals.workspaces_drift_extra_channels, extra, extra),
+    )
 }
 
 /**
@@ -530,13 +544,7 @@ fun ChannelTranscriptBanners(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text =
-                                stringResource(
-                                    R.string.workspaces_drift_banner_summary,
-                                    report.membersToRemove.size,
-                                    report.roleUpdates.size,
-                                    report.affectedUnjoinedChannels.size,
-                                ),
+                            text = report.driftSummary(),
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }

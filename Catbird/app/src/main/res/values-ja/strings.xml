@@ -252,7 +252,16 @@
     <string name="workspaces_unverified_binding_title">未検証のワークスペース連携</string>
     <string name="workspaces_unverified_binding_body">このチャンネルの暗号化ワークスペース連携を検証できませんでした。自動メンバー同期と投稿は一時停止されています。</string>
     <string name="workspaces_drift_banner_title">ワークスペースのメンバー構成が未同期です</string>
-    <string name="workspaces_drift_banner_summary">%1$d 件の削除 · %2$d 件のロール変更 · %3$d 件の追加チャンネル更新</string>
+    <string name="workspaces_drift_banner_summary">%1$s · %2$s · %3$s</string>
+    <plurals name="workspaces_drift_members_removed">
+        <item quantity="other">%1$d 件の削除</item>
+    </plurals>
+    <plurals name="workspaces_drift_role_changes">
+        <item quantity="other">%1$d 件のロール変更</item>
+    </plurals>
+    <plurals name="workspaces_drift_extra_channels">
+        <item quantity="other">%1$d 件の追加チャンネル更新</item>
+    </plurals>
     <string name="workspaces_drift_sync_cta">同期して鍵を更新</string>
     <string name="workspaces_drift_syncing">同期中…</string>
     <string name="workspaces_drift_up_to_date">メンバー構成は最新です</string>
