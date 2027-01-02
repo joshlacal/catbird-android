@@ -51,8 +51,8 @@ import blue.catbird.mls.OwnDeviceLifecycleState
 import blue.catbird.mls.ParsedMlsMessage
 import blue.catbird.mls.PeerRepinProposalInfo
 import blue.catbird.mls.attributedStatusLine
+import blue.catbird.mls.mlsMessageSummaryText
 import blue.catbird.mls.parseMlsPayload
-import blue.catbird.mls.unsupportedAttachmentLabel
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.ui.components.LocalMentionController
 import blue.catbird.ui.components.MentionSuggestionsState
@@ -719,6 +719,11 @@ class ConversationDetailViewModel
                             is ParsedMlsMessage.PlainText ->
                                 messageProcessor.sendMessage(conversationId, parsed.text, targetMessage.replyTo)
                             is ParsedMlsMessage.ImageMessage,
+                            is ParsedMlsMessage.AudioMessage,
+                            is ParsedMlsMessage.PostMessage,
+                            is ParsedMlsMessage.LinkMessage,
+                            is ParsedMlsMessage.GifMessage,
+                            is ParsedMlsMessage.GroupInvitationMessage,
                             is ParsedMlsMessage.UnsupportedAttachment,
                             ->
                                 mlsClient.sendPayloadJson(conversationId, targetMessage.text)
@@ -1443,13 +1448,7 @@ private fun buildReplyTarget(
     val senderName =
         target.senderName
             ?: if (target.isOwn) "You" else target.senderDid.takeLast(12)
-    val preview =
-        when (val parsed = target.parsedMessage) {
-            is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
-            is ParsedMlsMessage.PlainText -> parsed.text
-            is ParsedMlsMessage.UnsupportedAttachment ->
-                parsed.caption.ifBlank { unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n') }
-        }
+    val preview = mlsMessageSummaryText(target.parsedMessage)
     return ReplyTarget(
         messageId = messageId,
         senderName = senderName,

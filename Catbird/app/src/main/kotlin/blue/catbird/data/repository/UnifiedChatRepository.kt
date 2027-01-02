@@ -80,7 +80,7 @@ class UnifiedChatRepository
                                 UnifiedConversation.Mls(
                                     id = convo.conversationID,
                                     title = convo.title ?: "Conversation",
-                                    lastMessagePreview = latestMsg?.displayText,
+                                    lastMessagePreview = latestMsg?.previewText,
                                     lastActivityAt = convo.lastMessageAt?.time ?: convo.createdAt.time,
                                     unreadCount = unreadCount,
                                     avatarUrl = convo.avatarURL,

@@ -47,6 +47,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -216,6 +217,12 @@ class MlsSdkManager private constructor(
             gatewaySessionStore.peekSession(memberDid) != null || sessionManager.hasStoredAccount(memberDid)
         },
     )
+
+    // Ordered foreground/background SQLCipher open-close state gate (`I9`).
+    // Always acquire [lifecycleGateLock] BEFORE [clientLock] (never the reverse).
+    private val lifecycleGateLock = Any()
+    private var isAppForegrounded: Boolean = false
+    private var activeBackgroundLeases: Int = 0
 
     private val clientLock = Any()
     private var activeClient: CatbirdMlsClient? = null
@@ -1118,7 +1125,105 @@ class MlsSdkManager private constructor(
             activeClient?.takeIf { canonicalDidEquals(activeClientDid, accountDid) && canonicalDidEquals(activeDid, accountDid) }
         }
 
+    internal class BackgroundWorkLease internal constructor(
+        private val manager: MlsSdkManager,
+    ) : AutoCloseable {
+        private val released = AtomicBoolean(false)
+
+        override fun close() {
+            if (released.compareAndSet(false, true)) {
+                manager.releaseBackgroundWorkLease()
+            }
+        }
+    }
+
+    /**
+     * Records whether the application process UI is currently foregrounded.
+     * Guarded by [lifecycleGateLock] so background WorkManager completions can
+     * never race with foreground startup and close an active SQLCipher database.
+     */
+    fun onAppForegroundChanged(foreground: Boolean) {
+        synchronized(lifecycleGateLock) {
+            isAppForegrounded = foreground
+        }
+    }
+
+    internal fun isAppForegroundedForTesting(): Boolean = synchronized(lifecycleGateLock) { isAppForegrounded }
+
+    internal fun activeBackgroundLeaseCountForTesting(): Int {
+        return synchronized(lifecycleGateLock) { activeBackgroundLeases }
+    }
+
+    internal fun acquireBackgroundWorkLease(refreshStateOnResume: Boolean = false): BackgroundWorkLease? =
+        synchronized(lifecycleGateLock) {
+            if (!isMlsChatEnabled()) {
+                null
+            } else {
+                activeBackgroundLeases += 1
+                try {
+                    resumeFromBackgroundLocked(refreshState = refreshStateOnResume, fromBackgroundWorker = true)
+                    BackgroundWorkLease(this)
+                } catch (err: Throwable) {
+                    activeBackgroundLeases = (activeBackgroundLeases - 1).coerceAtLeast(0)
+                    if (!isAppForegrounded && activeBackgroundLeases == 0) {
+                        prepareForBackgroundLocked()
+                    }
+                    throw err
+                }
+            }
+        }
+
+    private fun releaseBackgroundWorkLease() {
+        synchronized(lifecycleGateLock) {
+            activeBackgroundLeases = (activeBackgroundLeases - 1).coerceAtLeast(0)
+            if (!isAppForegrounded && activeBackgroundLeases == 0) {
+                prepareForBackgroundLocked()
+            } else {
+                Timber.d(
+                    "Retaining open MLS SQLCipher handle after background work (foreground=%s, activeLeases=%d)",
+                    isAppForegrounded,
+                    activeBackgroundLeases,
+                )
+            }
+        }
+    }
+
+    /**
+     * Executes background WorkManager MLS work under a reference-counted lease so
+     * finishing workers never close the Rust SQLCipher database while the app is
+     * foregrounded or while a sibling background worker is still running.
+     */
+    suspend fun <T> runBackgroundWork(
+        refreshStateOnResume: Boolean = false,
+        block: suspend () -> T,
+    ): T? {
+        val lease = acquireBackgroundWorkLease(refreshStateOnResume = refreshStateOnResume) ?: return null
+        return try {
+            block()
+        } finally {
+            lease.close()
+        }
+    }
+
     fun prepareForBackground() {
+        synchronized(lifecycleGateLock) {
+            if (isAppForegrounded) {
+                Timber.d("Skipping prepareForBackground because app is foregrounded")
+                return
+            }
+            if (activeBackgroundLeases > 0) {
+                setOutboxDrainSuspended(true)
+                Timber.d(
+                    "Deferring prepareForBackground while %d background worker lease(s) are active",
+                    activeBackgroundLeases,
+                )
+                return
+            }
+            prepareForBackgroundLocked()
+        }
+    }
+
+    private fun prepareForBackgroundLocked() {
         setOutboxDrainSuspended(true)
         val client = synchronized(clientLock) { activeClient } ?: return
         runCatching { client.prepareForBackground() }
@@ -1126,9 +1231,23 @@ class MlsSdkManager private constructor(
     }
 
     fun resumeFromBackground(refreshState: Boolean = true) {
+        synchronized(lifecycleGateLock) {
+            resumeFromBackgroundLocked(refreshState = refreshState, fromBackgroundWorker = false)
+        }
+    }
+
+    private fun resumeFromBackgroundLocked(
+        refreshState: Boolean,
+        fromBackgroundWorker: Boolean,
+    ) {
         if (!isMlsChatEnabled()) return
         val client = synchronized(clientLock) { activeClient }
         if (client != null) {
+            val skipRedundantResume = fromBackgroundWorker && !refreshState && isAppForegrounded
+            if (skipRedundantResume && !client.isHandleClosed()) {
+                setOutboxDrainSuspended(false)
+                return
+            }
             runCatching { client.resumeFromBackground() }
                 .onSuccess {
                     setOutboxDrainSuspended(false)
@@ -1588,18 +1707,9 @@ class MlsSdkManager private constructor(
             runCatching {
                 client.listMessages(conversationId, beforeSeq = null, limit = limit.coerceIn(1, 500).toUInt())
             }.getOrNull()
-        val reactionRows = mutableListOf<MessageRow>()
-        val displayEntities = mutableListOf<MessageEntity>()
-        var latestControlSeq: Long? = null
-        rows?.forEach { row ->
-            val entity = MessageEntity.fromSdkRow(row, did)
-            when (entity.contentType) {
-                "reaction" -> reactionRows += row
-                in CONTROL_PAYLOAD_TYPES -> latestControlSeq = maxOf(latestControlSeq ?: row.seq, row.seq)
-                else -> displayEntities += entity
-            }
-        }
-        val parsedReactions = parseReactionOperations(conversationId, reactionRows)
+        val partitioned = partitionSnapshotRows(rows, did)
+        val displayEntities = applyEditOperations(partitioned.displayEntities, partitioned.editRows)
+        val parsedReactions = parseReactionOperations(conversationId, partitioned.reactionRows)
         return synchronized(clientLock) {
             if (activeClient !== client || !canonicalDidEquals(activeDid, did)) {
                 return@synchronized emptyList()
@@ -1608,12 +1718,52 @@ class MlsSdkManager private constructor(
                 messageReads.remove(conversationId)
                 if (rows != null) {
                     applyParsedReactionsLocked(conversationId, parsedReactions)
-                    latestControlSeq?.let { latestControlSeqByConvo[conversationId] = it }
+                    partitioned.latestControlSeq?.let { latestControlSeqByConvo[conversationId] = it }
                     _messagesByConvoFlow.update { it + (conversationId to displayEntities) }
                 }
             }
             _messagesByConvoFlow.value[conversationId].orEmpty()
         }
+    }
+
+    private data class PartitionedSnapshotRows(
+        val reactionRows: List<MessageRow>,
+        val editRows: List<MessageRow>,
+        val displayEntities: List<MessageEntity>,
+        val latestControlSeq: Long?,
+    )
+
+    private fun partitionSnapshotRows(
+        rows: List<MessageRow>?,
+        currentUserDid: String,
+    ): PartitionedSnapshotRows {
+        val reactionRows = mutableListOf<MessageRow>()
+        val editRows = mutableListOf<MessageRow>()
+        val displayEntities = mutableListOf<MessageEntity>()
+        var latestControlSeq: Long? = null
+        rows?.forEach { row ->
+            val entity = MessageEntity.fromSdkRow(row, currentUserDid)
+            when {
+                entity.contentType == "reaction" -> {
+                    reactionRows += row
+                    latestControlSeq = maxOf(latestControlSeq ?: row.seq, row.seq)
+                }
+                entity.contentType == "edit" -> {
+                    editRows += row
+                    latestControlSeq = maxOf(latestControlSeq ?: row.seq, row.seq)
+                }
+                !isDisplayableMlsMessageType(entity.contentType) -> {
+                    latestControlSeq = maxOf(latestControlSeq ?: row.seq, row.seq)
+                }
+                else -> displayEntities += entity
+            }
+        }
+        return PartitionedSnapshotRows(
+            reactionRows = reactionRows,
+            editRows = editRows,
+            displayEntities = displayEntities,
+            latestControlSeq = latestControlSeq,
+        )
     }
 
     internal data class ReactionKey(
@@ -1641,42 +1791,66 @@ class MlsSdkManager private constructor(
         conversationId: String,
         row: MessageRow,
     ): Pair<ReactionKey, ReactionEntity?>? {
-        val obj =
-            runCatching { payloadJsonSerializer.parseToJsonElement(row.plaintextJson).jsonObject }.getOrNull()
-        val targetMessageId =
-            obj
-                ?.let { it["messageId"] ?: it["targetMessageId"] }
-                ?.jsonPrimitive
-                ?.contentOrNull
-                ?.takeIf { it.isNotBlank() }
-        val emoji =
-            obj
-                ?.get("emoji")
-                ?.jsonPrimitive
-                ?.contentOrNull
-                ?.takeIf { it.isNotBlank() }
         val canonicalSender = stripDidFragment(row.senderDid).takeIf { it.isNotBlank() }
-        return if (targetMessageId != null && emoji != null && canonicalSender != null) {
-            val action = obj["action"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "add"
-            val key = ReactionKey(targetMessageId, emoji, canonicalSender)
-            val entity =
-                if (action == "remove") {
-                    null
-                } else {
-                    ReactionEntity(
-                        id = row.seq.takeIf { it > 0L } ?: row.createdAtMs,
-                        messageId = targetMessageId,
-                        conversationId = conversationId,
-                        senderDid = canonicalSender,
-                        emoji = emoji,
-                        action = "add",
-                        createdAt = Date(row.createdAtMs),
-                    )
-                }
-            key to entity
-        } else {
-            null
+        val reaction = parseMlsControlPayload(row.plaintextJson) as? ParsedMlsControlMessage.Reaction
+        if (canonicalSender == null || reaction == null) return null
+
+        val key = ReactionKey(reaction.messageId, reaction.emoji, canonicalSender)
+        val entity =
+            if (reaction.action == "remove") {
+                null
+            } else {
+                ReactionEntity(
+                    id = row.seq.takeIf { it > 0L } ?: row.createdAtMs,
+                    messageId = reaction.messageId,
+                    conversationId = conversationId,
+                    senderDid = canonicalSender,
+                    emoji = reaction.emoji,
+                    action = "add",
+                    createdAt = Date(row.createdAtMs),
+                )
+            }
+        return key to entity
+    }
+
+    internal fun applyEditOperations(
+        entities: List<MessageEntity>,
+        editRows: List<MessageRow>,
+    ): List<MessageEntity> {
+        val latestEditsByTargetAndSender = collectLatestEdits(editRows)
+        if (entities.isEmpty() || latestEditsByTargetAndSender.isEmpty()) return entities
+
+        return entities.map { entity ->
+            val canonicalSender = stripDidFragment(entity.senderDID)
+            val newText = latestEditsByTargetAndSender[entity.messageID to canonicalSender]
+            if (newText != null && canApplySameSenderEdit(entity, canonicalSender)) {
+                entity.copy(plaintext = applyMlsTextEditToPayloadJson(entity.plaintext, newText))
+            } else {
+                entity
+            }
         }
+    }
+
+    private fun collectLatestEdits(editRows: List<MessageRow>): Map<Pair<String, String>, String> {
+        if (editRows.isEmpty()) return emptyMap()
+        val latestEdits = LinkedHashMap<Pair<String, String>, String>()
+        val orderedEdits = editRows.sortedWith(compareBy<MessageRow> { it.seq }.thenBy { it.createdAtMs })
+        for (row in orderedEdits) {
+            val sender = stripDidFragment(row.senderDid).takeIf { it.isNotBlank() }
+            val edit = parseMlsControlPayload(row.plaintextJson) as? ParsedMlsControlMessage.Edit
+            if (sender != null && edit != null) {
+                latestEdits[edit.targetMessageId to sender] = edit.newText
+            }
+        }
+        return latestEdits
+    }
+
+    private fun canApplySameSenderEdit(
+        entity: MessageEntity,
+        editSenderDid: String,
+    ): Boolean {
+        val isLivePlaintextRow = entity.hasPlaintext && entity.isTombstone == 0 && entity.deletedAt == null
+        return isLivePlaintextRow && entity.statusLine == null && canonicalDidEquals(entity.senderDID, editSenderDid)
     }
 
     internal fun applyParsedReactionsLocked(
@@ -1932,6 +2106,14 @@ class MlsSdkManager private constructor(
             buildJsonObject {
                 put("version", 1)
                 put("messageType", "reaction")
+                put(
+                    "reaction",
+                    buildJsonObject {
+                        put("messageId", messageId)
+                        put("emoji", emoji)
+                        put("action", action)
+                    },
+                )
                 put("messageId", messageId)
                 put("emoji", emoji)
                 put("action", action)
@@ -4244,10 +4426,6 @@ class MlsSdkManager private constructor(
         const val DEFAULT_RETIRE_DEVICE_TIMEOUT_MS = 3_000L
         private val ACCOUNT_DATABASE_SUFFIXES = listOf(".db", ".db-wal", ".db-shm")
         const val DEVICE_DORMANCY_THRESHOLD_MS = 48L * 60L * 60L * 1_000L
-
-        /** Payload types that drive protocol state and are never shown as messages. */
-        private val CONTROL_PAYLOAD_TYPES =
-            setOf("readReceipt", "typing", "adminRoster", "adminAction", "deliveryAck", "recoveryRequest", "edit")
 
         private val payloadJsonSerializer =
             Json {

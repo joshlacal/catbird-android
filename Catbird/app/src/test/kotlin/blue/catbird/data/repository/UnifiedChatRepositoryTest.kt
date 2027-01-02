@@ -706,4 +706,33 @@ class UnifiedChatRepositoryTest {
             status = "accepted",
         )
     }
+
+    @Test
+    fun `MLS conversation lastMessagePreview summarizes structured JSON payloads instead of showing raw JSON`() =
+        runTest {
+            val unifiedChatRepository = createRepo()
+            val userDid = "did:plc:user"
+            val mlsConvo = createMlsConvo("convo-embed", "Maya", 5000L)
+            val postPayloadJson =
+                """{"version":1,"messageType":"text","text":"",""" +
+                    """"embed":{"type":"post","data":{"uri":"at://did:plc:maya1234567/app.bsky.feed.post/3k1",""" +
+                    """"author_did":"did:plc:maya1234567","author_handle":"maya.bsky.social"}}}"""
+            val msgEntity =
+                blue.catbird.data.local.db.entity.MessageEntity(
+                    messageID = "m-post",
+                    currentUserDID = userDid,
+                    conversationID = "convo-embed",
+                    senderDID = "did:plc:maya1234567",
+                    plaintext = postPayloadJson,
+                    sentAt = Date(5000L),
+                    epoch = 1L,
+                    sequenceNumber = 1L,
+                )
+            every { mlsSdkManager.observeConversationsForOwner(userDid) } returns flowOf(listOf(mlsConvo))
+            every { mlsSdkManager.peekMessagesSnapshot("convo-embed") } returns listOf(msgEntity)
+
+            val combined = unifiedChatRepository.conversations(userDid).first()
+            assertEquals(1, combined.size)
+            assertEquals("Shared a post by @maya.bsky.social", combined.single().lastMessagePreview)
+        }
 }

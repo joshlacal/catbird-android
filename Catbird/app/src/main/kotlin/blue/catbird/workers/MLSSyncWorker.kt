@@ -18,6 +18,7 @@ import androidx.work.WorkerParameters
 import blue.catbird.mls.MlsSdkManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 import java.util.concurrent.TimeUnit
 
@@ -123,13 +124,17 @@ class MLSSyncWorker
                 return Result.success()
             }
             return try {
-                sdkManager.resumeFromBackground(refreshState = false)
-                runCatching { sdkManager.sync(refreshState = false) }
-                    .onFailure { Timber.d(it, "Background MLS catch-up sync deferred; refreshing local snapshot") }
-                sdkManager.refreshStateFromSdk(conversationId = null)
-                sdkManager.prepareForBackground()
+                sdkManager.runBackgroundWork(refreshStateOnResume = false) {
+                    runCatching { sdkManager.sync(refreshState = false) }
+                        .onFailure {
+                            Timber.d(it, "Background MLS catch-up sync deferred; refreshing local snapshot")
+                        }
+                    sdkManager.refreshStateFromSdk(conversationId = null)
+                }
                 Timber.d("Background MLS sync completed silently")
                 Result.success()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Timber.e(e, "Background MLS sync failed")
                 Result.retry()

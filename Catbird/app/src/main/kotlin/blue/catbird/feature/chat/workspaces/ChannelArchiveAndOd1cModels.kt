@@ -10,8 +10,11 @@ import blue.catbird.mls.ChannelHistoryVisibilityDto
 import blue.catbird.mls.ChannelScrollbackPage
 import blue.catbird.mls.ChannelScrollbackSource
 import blue.catbird.mls.MlsSdkManager
-import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.ParsedMlsControlMessage
 import blue.catbird.mls.VerifiedChannelArchiveMessage
+import blue.catbird.mls.applyMlsTextEditToPayloadJson
+import blue.catbird.mls.mlsMessageSummaryText
+import blue.catbird.mls.parseMlsControlPayload
 import blue.catbird.mls.parseMlsPayload
 
 /**
@@ -105,13 +108,7 @@ internal fun verifiedArchiveMessageToChatItem(
     val bareSender = MlsSdkManager.stripDidFragment(message.senderDid)
     val isOwn = currentUserDid.isNotBlank() && MlsSdkManager.canonicalDidEquals(bareSender, currentUserDid)
     val parsedPayload = parseMlsPayload(message.plaintextJson)
-    val displayText =
-        when (val parsed = parsedPayload?.message) {
-            is ParsedMlsMessage.PlainText -> parsed.text
-            is ParsedMlsMessage.ImageMessage -> parsed.caption
-            is ParsedMlsMessage.UnsupportedAttachment -> parsed.caption
-            null -> message.plaintextJson
-        }
+    val displayText = mlsMessageSummaryText(parsedPayload.message)
     return ChatMessageItem(
         id = message.messageId,
         senderDid = bareSender,
@@ -123,14 +120,15 @@ internal fun verifiedArchiveMessageToChatItem(
         deliveryStatus = MessageDeliveryStatus.DELIVERED,
         errorMessage = null,
         isSystem = false,
-        parsedMessage = parsedPayload?.message ?: ParsedMlsMessage.PlainText(displayText),
-        replyTo = parsedPayload?.replyTo,
+        parsedMessage = parsedPayload.message,
+        replyTo = parsedPayload.replyTo,
     )
 }
 
 /**
  * Merges live local SQLCipher messages with verified Partridge v2 archive scrollback messages,
- * deduplicating by message ID (preferring live local rows) and sorting chronologically.
+ * filtering non-display control frames, applying same-sender archive edits, deduplicating by
+ * message ID (preferring live local rows), and sorting chronologically.
  */
 internal fun mergeLiveAndArchivedChannelMessages(
     liveItems: List<ChatMessageItem>,
@@ -138,15 +136,43 @@ internal fun mergeLiveAndArchivedChannelMessages(
     currentUserDid: String,
     senderNames: Map<String, String>,
 ): List<ChatMessageItem> {
+    if (archivedMessages.isEmpty()) return liveItems
+    val archiveEditsByTargetAndSender = LinkedHashMap<Pair<String, String>, String>()
+    val displayableArchived = ArrayList<VerifiedChannelArchiveMessage>(archivedMessages.size)
+    val chronologicalArchived =
+        archivedMessages.sortedWith(
+            compareBy<VerifiedChannelArchiveMessage>({ it.seq }, { it.timestampMs }),
+        )
+    for (msg in chronologicalArchived) {
+        when (val control = parseMlsControlPayload(msg.plaintextJson)) {
+            is ParsedMlsControlMessage.Edit -> {
+                val sender = MlsSdkManager.stripDidFragment(msg.senderDid)
+                if (sender.isNotBlank()) {
+                    archiveEditsByTargetAndSender[control.targetMessageId to sender] = control.newText
+                }
+            }
+            null -> displayableArchived += msg
+            else -> Unit
+        }
+    }
     val liveIds = liveItems.mapTo(HashSet(liveItems.size)) { it.id }
     val olderArchived =
-        if (archivedMessages.isEmpty()) {
-            emptyList()
-        } else {
-            archivedMessages
-                .filterNot { it.messageId in liveIds }
-                .map { verifiedArchiveMessageToChatItem(it, currentUserDid, senderNames) }
-        }
+        displayableArchived
+            .filterNot { it.messageId in liveIds }
+            .map { msg ->
+                val canonicalSender = MlsSdkManager.stripDidFragment(msg.senderDid)
+                val newText =
+                    canonicalSender
+                        .takeIf { it.isNotBlank() }
+                        ?.let { archiveEditsByTargetAndSender[msg.messageId to it] }
+                val effective =
+                    if (newText != null) {
+                        msg.copy(plaintextJson = applyMlsTextEditToPayloadJson(msg.plaintextJson, newText))
+                    } else {
+                        msg
+                    }
+                verifiedArchiveMessageToChatItem(effective, currentUserDid, senderNames)
+            }
     return if (olderArchived.isEmpty()) {
         liveItems
     } else {

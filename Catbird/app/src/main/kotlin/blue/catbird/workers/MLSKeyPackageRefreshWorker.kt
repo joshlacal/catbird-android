@@ -13,55 +13,62 @@ import androidx.work.WorkerParameters
 import blue.catbird.mls.MlsSdkManager
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.CancellationException
 import timber.log.Timber
 
 /**
  * One-shot key-package replenishment wake worker delegating to [MlsSdkManager].
  */
 @HiltWorker
-class MLSKeyPackageRefreshWorker @AssistedInject constructor(
-    @Assisted context: Context,
-    @Assisted params: WorkerParameters,
-    private val sdkManager: MlsSdkManager,
-) : CoroutineWorker(context, params) {
+class MLSKeyPackageRefreshWorker
+    @AssistedInject
+    constructor(
+        @Assisted context: Context,
+        @Assisted params: WorkerParameters,
+        private val sdkManager: MlsSdkManager,
+    ) : CoroutineWorker(context, params) {
+        companion object {
+            const val WORK_NAME = "mls_key_package_refresh"
+            private const val MAX_RETRY_ATTEMPTS = 3
 
-    companion object {
-        const val WORK_NAME = "mls_key_package_refresh"
+            fun enqueue(context: Context) {
+                enqueue(WorkManager.getInstance(context))
+            }
 
-        fun enqueue(context: Context) {
-            enqueue(WorkManager.getInstance(context))
-        }
-
-        internal fun enqueue(workManager: WorkManager) {
-            workManager.enqueueUniqueWork(
-                WORK_NAME,
-                ExistingWorkPolicy.KEEP,
-                buildRequest(),
-            )
-        }
-
-        internal fun buildRequest(): OneTimeWorkRequest =
-            OneTimeWorkRequestBuilder<MLSKeyPackageRefreshWorker>()
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED)
-                        .build()
+            internal fun enqueue(workManager: WorkManager) {
+                workManager.enqueueUniqueWork(
+                    WORK_NAME,
+                    ExistingWorkPolicy.KEEP,
+                    buildRequest(),
                 )
-                .build()
-    }
+            }
 
-    override suspend fun doWork(): Result {
-        if (!sdkManager.isMlsChatEnabled()) {
-            return Result.success()
+            internal fun buildRequest(): OneTimeWorkRequest =
+                OneTimeWorkRequestBuilder<MLSKeyPackageRefreshWorker>()
+                    .setConstraints(
+                        Constraints
+                            .Builder()
+                            .setRequiredNetworkType(NetworkType.CONNECTED)
+                            .build(),
+                    ).build()
         }
-        return try {
-            sdkManager.resumeFromBackground()
-            sdkManager.prepareForBackground()
-            Timber.d("Push-triggered key package replenishment completed")
-            Result.success()
-        } catch (e: Exception) {
-            Timber.e(e, "Push-triggered key package replenishment failed")
-            if (runAttemptCount < 3) Result.retry() else Result.failure()
+
+        override suspend fun doWork(): Result {
+            if (!sdkManager.isMlsChatEnabled()) {
+                return Result.success()
+            }
+            return try {
+                sdkManager.runBackgroundWork(refreshStateOnResume = true) {
+                    // Key-package inventory check & replenishment runs inside resumeFromBackground
+                    // while holding a foreground-safe background work lease.
+                }
+                Timber.d("Push-triggered key package replenishment completed")
+                Result.success()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.e(e, "Push-triggered key package replenishment failed")
+                if (runAttemptCount < MAX_RETRY_ATTEMPTS) Result.retry() else Result.failure()
+            }
         }
     }
-}
