@@ -2,11 +2,12 @@ package blue.catbird.data.local.db.entity
 
 import blue.catbird.mls.MessageRow
 import blue.catbird.mls.MlsSdkManager
+import blue.catbird.mls.mlsMessageSummaryText
 import blue.catbird.mls.mlsStatusLineFromPayloadJson
+import blue.catbird.mls.parseMlsPayload
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.util.Date
 
 /**
@@ -54,6 +55,8 @@ data class MessageEntity(
         if (currentUserDID != other.currentUserDID) return false
         if (conversationID != other.conversationID) return false
         if (senderDID != other.senderDID) return false
+        if (plaintext != other.plaintext) return false
+        if (plaintextExpired != other.plaintextExpired) return false
         return true
     }
 
@@ -62,6 +65,8 @@ data class MessageEntity(
         result = 31 * result + currentUserDID.hashCode()
         result = 31 * result + conversationID.hashCode()
         result = 31 * result + senderDID.hashCode()
+        result = 31 * result + (plaintext?.hashCode() ?: 0)
+        result = 31 * result + plaintextExpired.hashCode()
         return result
     }
 
@@ -72,17 +77,31 @@ data class MessageEntity(
         get() = !isSent && sendAttempts < 3
 
     val displayText: String
-        get() = when {
-            plaintextExpired -> "🔒 Message expired (forward secrecy)"
-            plaintext != null -> plaintext
-            else -> "[Encrypted]"
-        }
+        get() =
+            when {
+                plaintextExpired -> "🔒 Message expired (forward secrecy)"
+                plaintext != null -> plaintext
+                else -> "[Encrypted]"
+            }
+
+    val previewText: String
+        get() =
+            when {
+                plaintextExpired || !hasPlaintext || isTombstone != 0 || deletedAt != null -> displayText
+                statusLine != null -> statusLine
+                else -> mlsMessageSummaryText(parseMlsPayload(displayText).message)
+            }
 
     companion object {
-        fun fromSdkRow(row: MessageRow, currentUserDid: String): MessageEntity {
-            val contentType = runCatching {
-                Json.parseToJsonElement(row.plaintextJson).jsonObject["messageType"]?.jsonPrimitive?.contentOrNull
-            }.getOrNull() ?: "text"
+        fun fromSdkRow(
+            row: MessageRow,
+            currentUserDid: String,
+        ): MessageEntity {
+            val contentType =
+                runCatching {
+                    val obj = Json.parseToJsonElement(row.plaintextJson) as? JsonObject
+                    (obj?.get("messageType") as? JsonPrimitive)?.takeIf { it.isString }?.content
+                }.getOrNull() ?: "text"
             return MessageEntity(
                 messageID = row.messageId,
                 currentUserDID = currentUserDid,

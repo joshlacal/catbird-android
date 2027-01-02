@@ -3,6 +3,8 @@ package blue.catbird.mls
 import blue.catbird.data.local.db.entity.ReactionEntity
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
+import io.mockk.verify
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -235,5 +237,163 @@ class MlsReactionHydrationTest {
             // Closing active client clears both flow and internal reaction index
             manager.closeActiveClient()
             assertTrue(manager.observeReactions("convo-1").first().isEmpty())
+        }
+
+    @Test
+    fun `hydrates iOS nested reaction payloads and emits iOS-compatible nested reaction JSON on send`() =
+        runBlocking {
+            val manager = testManager()
+            val client = mockk<CatbirdMlsClient>(relaxed = true)
+            val sentJsonSlot = slot<String>()
+            every { client.sendMessage("convo-1", any(), capture(sentJsonSlot)) } returns mockk(relaxed = true)
+            manager.setActiveClientForTesting(client, "did:plc:alice")
+
+            manager.sendReaction(conversationId = "convo-1", messageId = "m1", emoji = "🎉", remove = false)
+            val sentObj = json.parseToJsonElement(sentJsonSlot.captured).jsonObject
+            val nestedSent = sentObj["reaction"]?.jsonObject
+            assertEquals("m1", nestedSent?.get("messageId")?.jsonPrimitive?.contentOrNull)
+            assertEquals("🎉", nestedSent?.get("emoji")?.jsonPrimitive?.contentOrNull)
+            assertEquals("add", nestedSent?.get("action")?.jsonPrimitive?.contentOrNull)
+
+            val iosNestedRows =
+                listOf(
+                    MessageRow(
+                        messageId = "r-ios-1",
+                        conversationId = "convo-1",
+                        groupId = byteArrayOf(1),
+                        epoch = 1L,
+                        seq = 20L,
+                        senderDid = "did:plc:bob#ios-phone",
+                        senderDeviceId = "ios-phone",
+                        plaintextJson =
+                            """{"version":1,"messageType":"reaction",""" +
+                                """"reaction":{"messageId":"m1","emoji":"❤️","action":"add"}}""",
+                        createdAtMs = 20_000L,
+                        isOwn = false,
+                    ),
+                    MessageRow(
+                        messageId = "r-ios-2",
+                        conversationId = "convo-1",
+                        groupId = byteArrayOf(1),
+                        epoch = 1L,
+                        seq = 21L,
+                        senderDid = "did:plc:alice#ios-ipad",
+                        senderDeviceId = "ios-ipad",
+                        plaintextJson =
+                            """{"version":1,"messageType":"reaction",""" +
+                                """"reaction":{"messageId":"m1","emoji":"🎉","action":"remove"}}""",
+                        createdAtMs = 21_000L,
+                        isOwn = true,
+                    ),
+                )
+            every { client.listMessages("convo-1", null, 100u) } returns iosNestedRows
+
+            val visibleMessages = manager.getMessagesSnapshot("convo-1")
+            assertTrue("Reaction rows must never appear as chat messages", visibleMessages.isEmpty())
+
+            val hydrated = manager.observeReactions("convo-1").first()
+            assertEquals(1, hydrated.size)
+            assertEquals("did:plc:bob", hydrated.single().senderDid)
+            assertEquals("❤️", hydrated.single().emoji)
+        }
+
+    private fun messageRow(
+        id: String,
+        seq: Long,
+        senderDid: String,
+        plaintextJson: String,
+    ): MessageRow =
+        MessageRow(
+            messageId = id,
+            conversationId = "convo-1",
+            groupId = byteArrayOf(1),
+            epoch = 1L,
+            seq = seq,
+            senderDid = senderDid,
+            senderDeviceId = "dev-1",
+            plaintextJson = plaintextJson,
+            createdAtMs = seq * 1_000L,
+            isOwn = false,
+        )
+
+    @Test
+    fun `applies chronological same-sender edits in place and rejects spoofed cross-sender edits`() =
+        runBlocking {
+            val manager = testManager()
+            val client = mockk<CatbirdMlsClient>(relaxed = true)
+            manager.setActiveClientForTesting(client, "did:plc:alice")
+
+            val initial =
+                messageRow(
+                    id = "m1",
+                    seq = 1L,
+                    senderDid = "did:plc:bob#dev-1",
+                    plaintextJson = """{"version":1,"messageType":"text","text":"initial typo","replyTo":{"messageId":"m0"}}""",
+                )
+            every { client.listMessages("convo-1", null, 100u) } returns listOf(initial)
+            val firstSnapshot = manager.getMessagesSnapshot("convo-1")
+            assertEquals(1, firstSnapshot.size)
+
+            val editedRows =
+                listOf(
+                    initial,
+                    messageRow(
+                        id = "e1",
+                        seq = 4L,
+                        senderDid = "did:plc:bob#dev-2",
+                        plaintextJson =
+                            """{"version":1,"messageType":"edit",""" +
+                                """"edit":{"targetMessageId":"m1","newText":"final fixed text"}}""",
+                    ),
+                    messageRow(
+                        id = "e0",
+                        seq = 2L,
+                        senderDid = "did:plc:bob#dev-1",
+                        plaintextJson = """{"version":1,"messageType":"edit","edit":{"targetMessageId":"m1","newText":"first edit"}}""",
+                    ),
+                    messageRow(
+                        id = "e-spoof",
+                        seq = 5L,
+                        senderDid = "did:plc:mallory",
+                        plaintextJson = """{"version":1,"messageType":"edit","edit":{"targetMessageId":"m1","newText":"spoofed"}}""",
+                    ),
+                )
+            every { client.listMessages("convo-1", null, 100u) } returns editedRows
+            val secondSnapshot = manager.getMessagesSnapshot("convo-1")
+            assertEquals(1, secondSnapshot.size)
+            val parsedM1 = parseMlsPayload(secondSnapshot.single().displayText)
+            assertEquals(ParsedMlsMessage.PlainText("final fixed text"), parsedM1.message)
+            assertEquals("m0", parsedM1.replyTo?.messageId)
+            assertTrue(firstSnapshot.single() != secondSnapshot.single())
+        }
+
+    @Test
+    fun `filters all iOS and future control payloads while advancing read cursor`() =
+        runBlocking {
+            val manager = testManager()
+            val client = mockk<CatbirdMlsClient>(relaxed = true)
+            manager.setActiveClientForTesting(client, "did:plc:alice")
+
+            val rows =
+                listOf(
+                    messageRow("m1", 1L, "did:plc:bob", """{"version":1,"messageType":"text","text":"hello"}"""),
+                    messageRow(
+                        "c-ack",
+                        6L,
+                        "did:plc:bob",
+                        """{"version":1,"messageType":"deliveryAck","deliveryAck":{"messageId":"m1"}}""",
+                    ),
+                    messageRow("c-typ", 7L, "did:plc:bob", """{"version":1,"messageType":"typing","typing":{"isTyping":true,"ts":7000}}"""),
+                    messageRow("c-rr", 8L, "did:plc:bob", """{"version":1,"messageType":"readReceipt","readReceipt":{"messageId":"m1"}}"""),
+                    messageRow("c-fut", 9L, "did:plc:bob", """{"version":1,"messageType":"futureProtocolOp","text":"should not render"}"""),
+                )
+            every { client.listMessages("convo-1", null, 100u) } returns rows
+            val snapshot = manager.getMessagesSnapshot("convo-1")
+            assertEquals(1, snapshot.size)
+            assertEquals("m1", snapshot.single().messageID)
+
+            manager.markConversationRead("convo-1")
+            verify(exactly = 1) { client.acknowledgeEntriesUpTo("convo-1", 9L) }
+            verify(exactly = 1) { client.advanceReadState("convo-1", 9uL) }
         }
 }

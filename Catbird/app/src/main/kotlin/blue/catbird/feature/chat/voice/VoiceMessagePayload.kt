@@ -1,13 +1,11 @@
 package blue.catbird.feature.chat.voice
 
 import blue.catbird.mls.MLSReplyRef
-import kotlinx.serialization.SerialName
+import blue.catbird.mls.ParsedMlsMessage
+import blue.catbird.mls.parseMlsPayload
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.decodeFromJsonElement
 
 const val VOICE_CONTENT_TYPE = "audio/ogg; codecs=opus"
 const val MAX_VOICE_DURATION_MS = 300_000L
@@ -16,21 +14,10 @@ const val VOICE_WAVEFORM_BARS = 64
 const val VOICE_SAMPLE_RATE_HZ = 48_000
 
 /**
- * First-class encrypted voice message attachment matching `catbird-mls`
- * `MLSAudioEmbed` wire format (`snake_case` JSON inside `embed.type == "audio"`).
+ * Type alias preserving source compatibility for callers importing [MLSAudioEmbedData]
+ * from `blue.catbird.feature.chat.voice` while sharing the unified MLS domain model.
  */
-@Serializable
-data class MLSAudioEmbedData(
-    @SerialName("blob_id") val blobId: String,
-    val key: String,
-    val iv: String,
-    val sha256: String,
-    @SerialName("content_type") val contentType: String = VOICE_CONTENT_TYPE,
-    val size: Long,
-    @SerialName("duration_ms") val durationMs: Long,
-    val waveform: List<Float> = emptyList(),
-    val transcript: String? = null,
-)
+typealias MLSAudioEmbedData = blue.catbird.mls.MLSAudioEmbedData
 
 @Serializable
 data class MLSAudioEmbedWrapper(
@@ -55,27 +42,13 @@ private val voiceJson =
 
 /**
  * Parses an inbound MLS message JSON payload into [MLSAudioEmbedData] when
- * `embed.type == "audio"` and the required attachment fields are present.
+ * `embed.type == "audio"` (supporting both iOS `messageType == "text"` and
+ * Android `messageType == "audio"`) and the required attachment fields are present.
  * Returns `null` for non-audio or malformed payloads. Never throws.
  */
 fun parseVoiceEmbed(rawText: String): MLSAudioEmbedData? {
-    val trimmed = rawText.trimStart()
-    val root =
-        trimmed
-            .takeIf { it.startsWith("{") }
-            ?.let { runCatching { voiceJson.parseToJsonElement(it) }.getOrNull() as? JsonObject }
-    val embed = root?.get("embed") as? JsonObject
-    val isAudio = (embed?.get("type") as? JsonPrimitive)?.takeIf { it.isString }?.content == "audio"
-    val parsed =
-        if (isAudio) {
-            embed["data"]?.let { runCatching { voiceJson.decodeFromJsonElement<MLSAudioEmbedData>(it) }.getOrNull() }
-        } else {
-            null
-        }
-    return parsed?.takeIf(MLSAudioEmbedData::hasRequiredFields)
+    return (parseMlsPayload(rawText).message as? ParsedMlsMessage.AudioMessage)?.embed
 }
-
-private fun MLSAudioEmbedData.hasRequiredFields(): Boolean = listOf(blobId, key, iv, sha256).all(String::isNotBlank)
 
 /**
  * Encodes an [MLSAudioEmbedData] into the cross-platform MLS audio message JSON payload.

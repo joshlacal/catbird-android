@@ -114,6 +114,7 @@ import blue.catbird.feature.chat.components.EncryptedChatPhotoViewer
 import blue.catbird.feature.chat.components.EncryptionTrustSheet
 import blue.catbird.feature.chat.components.IncomingMessageFeedbackEffect
 import blue.catbird.feature.chat.components.LeaveConversationDialog
+import blue.catbird.feature.chat.components.MlsRichMessageContent
 import blue.catbird.feature.chat.components.PhotoReviewDialog
 import blue.catbird.feature.chat.components.ReplyPreviewBar
 import blue.catbird.feature.chat.components.ReverseListPaginationEffect
@@ -129,7 +130,6 @@ import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.rememberMessageHighlightState
 import blue.catbird.feature.chat.components.startsNewMessageDay
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
-import blue.catbird.feature.chat.voice.VoiceMessageBubble
 import blue.catbird.feature.chat.voice.VoiceMessageRecorder
 import blue.catbird.feature.chat.voice.VoicePlaybackState
 import blue.catbird.feature.chat.voice.VoicePreviewPlaybackState
@@ -138,7 +138,6 @@ import blue.catbird.feature.chat.voice.VoiceRecordButton
 import blue.catbird.feature.chat.voice.VoiceRecorderBar
 import blue.catbird.feature.chat.voice.VoiceRecorderErrorReason
 import blue.catbird.feature.chat.voice.VoiceRecordingState
-import blue.catbird.feature.chat.voice.parseVoiceEmbed
 import blue.catbird.feature.chat.voice.showsRecorderBar
 import blue.catbird.feature.chat.workspaces.ChannelArchiveScrollbackBar
 import blue.catbird.feature.chat.workspaces.ChannelHeaderBadgesRow
@@ -153,7 +152,7 @@ import blue.catbird.mls.EncryptedChatCopy
 import blue.catbird.mls.MLSImageEmbedData
 import blue.catbird.mls.MlsSdkManager
 import blue.catbird.mls.ParsedMlsMessage
-import blue.catbird.mls.unsupportedAttachmentLabel
+import blue.catbird.mls.mlsMessageSummaryText
 import blue.catbird.services.translation.TranslationService
 import blue.catbird.theme.CatbirdMotion
 import blue.catbird.theme.LocalAccessibilityPreferences
@@ -181,6 +180,9 @@ fun ConversationDetailScreen(
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
     onOpenDeviceManagement: () -> Unit = {},
+    onNavigateToThread: ((String) -> Unit)? = null,
+    onNavigateToProfile: ((String) -> Unit)? = null,
+    onNavigateToConversation: ((String) -> Unit)? = null,
     channelContext: ChannelTranscriptContext? = null,
     onRetryChannelHostSync: () -> Unit = {},
     onReconcileChannelDrift: () -> Unit = {},
@@ -796,14 +798,7 @@ fun ConversationDetailScreen(
                                     }
                                 val replyParentPreview =
                                     replyParent?.let {
-                                        when (val parsed = it.parsedMessage) {
-                                            is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
-                                            is ParsedMlsMessage.PlainText -> parsed.text
-                                            is ParsedMlsMessage.UnsupportedAttachment ->
-                                                parsed.caption.ifBlank {
-                                                    unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n')
-                                                }
-                                        }
+                                        mlsMessageSummaryText(it.parsedMessage)
                                     }
                                 val translatableText =
                                     if (!message.isSystem && !message.isPlaintextUnavailable) {
@@ -871,6 +866,9 @@ fun ConversationDetailScreen(
                                         voicePlaybackState = voicePlaybackState,
                                         onToggleVoicePlayback = viewModel::toggleVoicePlayback,
                                         onSeekVoicePlayback = viewModel::seekVoicePlayback,
+                                        onPostClick = onNavigateToThread,
+                                        onAuthorClick = onNavigateToProfile,
+                                        onConversationInviteClick = onNavigateToConversation,
                                     )
                                 }
                                 if (message.collapsedByLocalBlock) {
@@ -1068,6 +1066,9 @@ private fun MessageBubble(
     voicePlaybackState: VoicePlaybackState = VoicePlaybackState(),
     onToggleVoicePlayback: (String, MLSAudioEmbedData) -> Unit = { _, _ -> },
     onSeekVoicePlayback: (String, MLSAudioEmbedData, Float) -> Unit = { _, _, _ -> },
+    onPostClick: ((String) -> Unit)? = null,
+    onAuthorClick: ((String) -> Unit)? = null,
+    onConversationInviteClick: ((String) -> Unit)? = null,
 ) {
     val isOwn = message.isOwn
     val isFailed = message.deliveryStatus.isFailed
@@ -1173,35 +1174,25 @@ private fun MessageBubble(
                 // MLS payloads carry no facets (wire format unchanged): detect locally at render.
                 ChatBubbleText(text = parsed.text, ink = bubbleTextColor, isSentBubble = isOwn)
             }
-            is ParsedMlsMessage.UnsupportedAttachment -> {
-                val voiceEmbed =
-                    if (parsed.embedType == "audio") {
-                        remember(message.text) { parseVoiceEmbed(message.text) }
-                    } else {
-                        null
-                    }
-                if (voiceEmbed != null) {
-                    VoiceMessageBubble(
-                        embed = voiceEmbed,
-                        playbackState = voicePlaybackState,
-                        isActiveMessage = voicePlaybackState.activeMessageId == message.id,
-                        isError = voicePlaybackState.errorMessageId == message.id,
-                        contentColor = bubbleTextColor,
-                        onTogglePlayPause = { onToggleVoicePlayback(message.id, voiceEmbed) },
-                        onSeek = { progress -> onSeekVoicePlayback(message.id, voiceEmbed, progress) },
-                    )
-                } else {
-                    Column {
-                        if (parsed.caption.isNotBlank()) {
-                            ChatBubbleText(text = parsed.caption, ink = bubbleTextColor, isSentBubble = isOwn)
-                        }
-                        Text(
-                            text = unsupportedAttachmentLabel(parsed.embedType),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = bubbleTextColor,
-                        )
-                    }
-                }
+            is ParsedMlsMessage.AudioMessage,
+            is ParsedMlsMessage.PostMessage,
+            is ParsedMlsMessage.LinkMessage,
+            is ParsedMlsMessage.GifMessage,
+            is ParsedMlsMessage.GroupInvitationMessage,
+            is ParsedMlsMessage.UnsupportedAttachment,
+            -> {
+                MlsRichMessageContent(
+                    messageId = message.id,
+                    parsed = parsed,
+                    bubbleTextColor = bubbleTextColor,
+                    isOwn = isOwn,
+                    voicePlaybackState = voicePlaybackState,
+                    onToggleVoicePlayback = onToggleVoicePlayback,
+                    onSeekVoicePlayback = onSeekVoicePlayback,
+                    onPostClick = onPostClick,
+                    onAuthorClick = onAuthorClick,
+                    onConversationInviteClick = onConversationInviteClick,
+                )
             }
         }
     }
@@ -1270,6 +1261,11 @@ internal fun mlsCopyableText(parsed: ParsedMlsMessage): String? =
     when (parsed) {
         is ParsedMlsMessage.PlainText -> parsed.text
         is ParsedMlsMessage.ImageMessage -> parsed.caption
+        is ParsedMlsMessage.AudioMessage -> parsed.caption.ifBlank { parsed.embed.transcript.orEmpty() }
+        is ParsedMlsMessage.PostMessage -> parsed.caption.ifBlank { parsed.embed.text.orEmpty() }
+        is ParsedMlsMessage.LinkMessage -> parsed.caption.ifBlank { parsed.embed.url }
+        is ParsedMlsMessage.GifMessage -> parsed.caption.ifBlank { parsed.embed.primaryUrl.orEmpty() }
+        is ParsedMlsMessage.GroupInvitationMessage -> parsed.caption
         is ParsedMlsMessage.UnsupportedAttachment -> parsed.caption
     }.takeIf { it.isNotBlank() }
 

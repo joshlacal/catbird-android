@@ -812,6 +812,15 @@ fun CatbirdNavHost(
                             onOpenDeviceManagement = {
                                 navController.navigate(Routes.DEVICE_MANAGEMENT)
                             },
+                            onNavigateToThread = { uri ->
+                                navController.navigate(Routes.thread(uri))
+                            },
+                            onNavigateToProfile = { did ->
+                                navController.navigate(Routes.profile(did))
+                            },
+                            onNavigateToConversation = { targetId ->
+                                navController.navigate(Routes.conversationDetail(targetId))
+                            },
                         )
                     }
 

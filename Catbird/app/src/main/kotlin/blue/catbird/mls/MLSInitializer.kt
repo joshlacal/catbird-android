@@ -43,14 +43,18 @@ class MLSInitializer
         override fun onStart(owner: LifecycleOwner) {
             if (isRunning) return
             isRunning = true
+            sdkManager.onAppForegroundChanged(true)
 
             val previousTransition = transitionJob
             transitionJob =
                 transitionScope.launch {
                     previousTransition?.join()
                     sdkManager.ensurePreCutoverWipeOnce()
-                    if (isRunning && sdkManager.isMlsChatEnabled()) {
-                        sdkManager.resumeFromBackground()
+                    if (isRunning) {
+                        sdkManager.onAppForegroundChanged(true)
+                        if (sdkManager.isMlsChatEnabled()) {
+                            sdkManager.resumeFromBackground()
+                        }
                     }
                 }
 
@@ -81,16 +85,22 @@ class MLSInitializer
             if (!isRunning) return
             isRunning = false
 
+            val jobToCancel = authObserverJob
+            val scopeToCancel = scope
+            authObserverJob = null
+            scope = null
+            jobToCancel?.cancel()
+
             val previousTransition = transitionJob
             transitionJob =
                 transitionScope.launch {
                     previousTransition?.join()
+                    jobToCancel?.join()
+                    scopeToCancel?.cancel()
+                    if (!isRunning) {
+                        sdkManager.onAppForegroundChanged(false)
+                    }
                     sdkManager.prepareForBackground()
                 }
-
-            authObserverJob?.cancel()
-            authObserverJob = null
-            scope?.cancel()
-            scope = null
         }
     }
