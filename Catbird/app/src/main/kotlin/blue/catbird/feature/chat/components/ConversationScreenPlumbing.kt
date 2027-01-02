@@ -331,7 +331,10 @@ internal fun ConversationBiometricLockGate(
     }
 }
 
-/** Shared conversation [TopAppBar] with back button, group subtitle, and styled overflow menu. */
+/**
+ * Shared conversation [TopAppBar] with back button, group subtitle, and styled overflow menu.
+ * [subtitle] replaces the member count, and [leadingActions] sit before the overflow button.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ConversationTopAppBar(
@@ -343,6 +346,8 @@ internal fun ConversationTopAppBar(
     modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
     titleLeadingIcon: (@Composable () -> Unit)? = null,
+    subtitle: (@Composable () -> Unit)? = null,
+    leadingActions: (@Composable () -> Unit)? = null,
     overflowMenuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit,
 ) {
     var showOverflow by rememberSaveable { mutableStateOf(false) }
@@ -359,7 +364,9 @@ internal fun ConversationTopAppBar(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (isGroup && memberCount > 0) {
+                    if (subtitle != null) {
+                        subtitle()
+                    } else if (isGroup && memberCount > 0) {
                         Text(
                             text = stringResource(R.string.chat_members, memberCount),
                             style = MaterialTheme.typography.labelSmall,
@@ -388,6 +395,7 @@ internal fun ConversationTopAppBar(
             }
         },
         actions = {
+            leadingActions?.invoke()
             Box {
                 IconButton(onClick = { showOverflow = true }) {
                     Icon(Icons.Default.MoreVert, contentDescription = "More")

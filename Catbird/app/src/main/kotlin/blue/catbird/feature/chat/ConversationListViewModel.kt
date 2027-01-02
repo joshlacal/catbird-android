@@ -138,10 +138,15 @@ class ConversationListViewModel private constructor(
         marker = Unit,
     )
 
+    private fun effectiveMlsActorDid(): String? {
+        val session = sessionManager.getSession() ?: return null
+        return session.approvingMemberDid?.takeIf { it.isNotBlank() } ?: session.did.takeIf { it.isNotBlank() }
+    }
+
     private val _uiState =
         MutableStateFlow(
             ConversationListUiState(
-                currentUserDid = sessionManager.getSession()?.did.orEmpty(),
+                currentUserDid = effectiveMlsActorDid().orEmpty(),
             ),
         )
     val uiState: StateFlow<ConversationListUiState> = _uiState
@@ -267,7 +272,7 @@ class ConversationListViewModel private constructor(
     }
 
     private fun observeConversations() {
-        val userDid = sessionManager.getSession()?.did
+        val userDid = effectiveMlsActorDid()
         _uiState.update { it.copy(currentUserDid = userDid.orEmpty()) }
         if (conversationJob?.isActive == true) return
         if (userDid == null) {

@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -119,6 +120,8 @@ fun ConversationListScreen(
     onOpenLabyrinthSettings: () -> Unit = {},
     onOpenDeviceManagement: () -> Unit = onOpenLabyrinthSettings,
     selectedConversation: SelectedConversation? = null,
+    showWorkspacesOptInAction: Boolean = false,
+    onOpenWorkspaces: (() -> Unit)? = null,
     viewModel: ConversationListViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -184,6 +187,8 @@ fun ConversationListScreen(
         onGrantSpacesPermissions = { viewModel.requestSpacesScopeUpgrade(context) },
         onDismissSpacesBanner = viewModel::dismissSpacesBanner,
         selectedConversation = selectedConversation,
+        showWorkspacesOptInAction = showWorkspacesOptInAction,
+        onOpenWorkspaces = onOpenWorkspaces,
     )
 
     // MLS action sheet
@@ -379,6 +384,8 @@ internal fun ConversationInboxContent(
     onGrantSpacesPermissions: (() -> Unit)? = null,
     onDismissSpacesBanner: () -> Unit = {},
     selectedConversation: SelectedConversation? = null,
+    showWorkspacesOptInAction: Boolean = false,
+    onOpenWorkspaces: (() -> Unit)? = null,
 ) {
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
     val listState = rememberLazyListState()
@@ -407,6 +414,18 @@ internal fun ConversationInboxContent(
                     )
                 },
                 actions = {
+                    if (showWorkspacesOptInAction && onOpenWorkspaces != null) {
+                        val workspacesCd = stringResource(R.string.workspaces_opt_in_action)
+                        IconButton(
+                            onClick = onOpenWorkspaces,
+                            modifier = Modifier.testTag("workspaces_opt_in_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Groups,
+                                contentDescription = workspacesCd,
+                            )
+                        }
+                    }
                     IconButton(onClick = onOpenChatSettings) {
                         Icon(
                             imageVector = Icons.Filled.Settings,

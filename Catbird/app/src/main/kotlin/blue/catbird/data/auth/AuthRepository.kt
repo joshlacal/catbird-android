@@ -757,10 +757,18 @@ class AuthRepository(
         handOffMlsSession(userDid, revision)
     }
 
+    private fun storedApprovingMemberDid(userDid: String): String? =
+        sessionManager
+            .getSession()
+            ?.takeIf { MlsSdkManager.canonicalDidEquals(it.did, userDid) }
+            ?.approvingMemberDid
+            ?.takeIf { it.isNotBlank() }
+
     private suspend fun handOffMlsSession(
         userDid: String,
         revision: Long,
     ) {
+        val storedMemberDid = storedApprovingMemberDid(userDid)
         if (!mlsSdkManager.isMlsChatEnabled()) {
             val accepted =
                 mlsSdkManager.onAccountSessionAvailable(
@@ -771,6 +779,7 @@ class AuthRepository(
                             authenticatedApiEndpoint = "",
                             pdsSupportsSpaces = null,
                             grantedOauthScopes = null,
+                            approvingMemberDid = storedMemberDid,
                         ),
                     expectedRevision = revision,
                 )
@@ -795,6 +804,7 @@ class AuthRepository(
                     authenticatedApiEndpoint = authenticatedApiEndpoint,
                     pdsSupportsSpaces = null,
                     grantedOauthScopes = null,
+                    approvingMemberDid = storedMemberDid,
                 )
             }
         val accepted =
@@ -804,8 +814,10 @@ class AuthRepository(
                 expectedRevision = revision,
             )
         if (accepted) {
-            mlsSdkManager.enrollChatDeviceIfEligible(userDid)
-            applyPendingQrAppHandoffIfMatched(userDid)
+            if (evidence.approvingMemberDid == null) {
+                mlsSdkManager.enrollChatDeviceIfEligible(userDid)
+                applyPendingQrAppHandoffIfMatched(userDid)
+            }
         } else {
             logRefusedHandOff()
         }
@@ -873,27 +885,34 @@ class AuthRepository(
                     MlsSdkManager.scopeGranted(granted, required, canonicalDid)
                 }
             } == true
-        val pdsSupportsSpaces =
-            if (pdsEndpoint != null && hasRequiredScopes) {
-                val probe =
-                    atProtoClient.com.atproto.space.listSpaces(
-                        ComAtprotoSpaceListSpacesParameters(limit = 1),
-                    )
-                when (probe.responseCode) {
-                    in 200..299 -> probe.data?.let { true }
-                    404 -> false
-                    else -> null
-                }
-            } else {
-                null
-            }
+        val pdsSupportsSpaces = probePdsSpacesSupport(pdsEndpoint, hasRequiredScopes)
+        val resolvedApprovingMemberDid =
+            session?.member?.trim()?.takeIf { it.isNotEmpty() }
+                ?: storedApprovingMemberDid(userDid)
 
         return MlsSessionEvidence(
             accountPdsEndpoint = pdsEndpoint,
             authenticatedApiEndpoint = authenticatedApiEndpoint,
             pdsSupportsSpaces = pdsSupportsSpaces,
             grantedOauthScopes = grantedScopes,
+            approvingMemberDid = resolvedApprovingMemberDid,
         ).also { recordPdsSupportsSpaces(canonicalDid, it.pdsSupportsSpaces) }
+    }
+
+    private suspend fun probePdsSpacesSupport(
+        pdsEndpoint: String?,
+        hasRequiredScopes: Boolean,
+    ): Boolean? {
+        if (pdsEndpoint == null || !hasRequiredScopes) return null
+        val probe =
+            atProtoClient.com.atproto.space.listSpaces(
+                ComAtprotoSpaceListSpacesParameters(limit = 1),
+            )
+        return when (probe.responseCode) {
+            in 200..299 -> probe.data?.let { true }
+            404 -> false
+            else -> null
+        }
     }
 
     private fun scheduleAuthenticatedMLSWork() {
@@ -2199,6 +2218,7 @@ private data class MlsGatewaySessionInfo(
     val did: String,
     @SerialName("granted_scopes")
     val grantedScopes: List<String>? = null,
+    val member: String? = null,
 )
 
 /**

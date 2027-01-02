@@ -37,8 +37,10 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -95,6 +97,7 @@ import blue.catbird.R
 import blue.catbird.data.local.db.entity.ReactionEntity
 import blue.catbird.domain.model.MessageDeliveryStatus
 import blue.catbird.domain.model.ReportSubject
+import blue.catbird.feature.chat.components.ChatDaySeparator
 import blue.catbird.feature.chat.components.ChatMessageActionsSheet
 import blue.catbird.feature.chat.components.ChatMessageBubbleShell
 import blue.catbird.feature.chat.components.ChatReactionDetailItem
@@ -124,6 +127,7 @@ import blue.catbird.feature.chat.components.nestedScaffoldImePadding
 import blue.catbird.feature.chat.components.rememberChatBubbleStyle
 import blue.catbird.feature.chat.components.rememberConversationViewModel
 import blue.catbird.feature.chat.components.rememberMessageHighlightState
+import blue.catbird.feature.chat.components.startsNewMessageDay
 import blue.catbird.feature.chat.voice.MLSAudioEmbedData
 import blue.catbird.feature.chat.voice.VoiceMessageBubble
 import blue.catbird.feature.chat.voice.VoiceMessageRecorder
@@ -136,6 +140,13 @@ import blue.catbird.feature.chat.voice.VoiceRecorderErrorReason
 import blue.catbird.feature.chat.voice.VoiceRecordingState
 import blue.catbird.feature.chat.voice.parseVoiceEmbed
 import blue.catbird.feature.chat.voice.showsRecorderBar
+import blue.catbird.feature.chat.workspaces.ChannelArchiveScrollbackBar
+import blue.catbird.feature.chat.workspaces.ChannelHeaderBadgesRow
+import blue.catbird.feature.chat.workspaces.ChannelTranscriptBanners
+import blue.catbird.feature.chat.workspaces.ChannelTranscriptContext
+import blue.catbird.feature.chat.workspaces.CollapsedBlockedChannelMessageRow
+import blue.catbird.feature.chat.workspaces.ReadOnlyChannelComposerNotice
+import blue.catbird.feature.chat.workspaces.channelSenderDids
 import blue.catbird.feature.composer.BluemojiPickerViewModel
 import blue.catbird.feature.moderation.ReportSheet
 import blue.catbird.mls.EncryptedChatCopy
@@ -170,6 +181,15 @@ fun ConversationDetailScreen(
     onBack: () -> Unit,
     onGroupDetailClick: (String) -> Unit = {},
     onOpenDeviceManagement: () -> Unit = {},
+    channelContext: ChannelTranscriptContext? = null,
+    onRetryChannelHostSync: () -> Unit = {},
+    onReconcileChannelDrift: () -> Unit = {},
+    onOpenChannelMembers: (() -> Unit)? = null,
+    onSignInApprovingMember: ((String) -> Unit)? = null,
+    onLoadChannelScrollback: (() -> Unit)? = null,
+    onRequestChannelEraRoll: (() -> Unit)? = null,
+    onRefreshChannelAuthOutage: (() -> Unit)? = null,
+    onChannelSendersShown: ((Set<String>) -> Unit)? = null,
     viewModel: ConversationDetailViewModel =
         rememberConversationViewModel(
             keyPrefix = "mls_",
@@ -178,6 +198,19 @@ fun ConversationDetailScreen(
         ),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val effectiveChannelContext = channelContext ?: uiState.channelContext
+    var revealedBlockedMessageIds by remember(conversationId) { mutableStateOf(emptySet<String>()) }
+
+    LaunchedEffect(channelContext) {
+        viewModel.updateChannelContext(channelContext)
+    }
+    val channelSenders =
+        remember(uiState.messages, onChannelSendersShown == null) {
+            if (onChannelSendersShown == null) emptySet() else channelSenderDids(uiState.messages)
+        }
+    LaunchedEffect(channelSenders) {
+        if (channelSenders.isNotEmpty()) onChannelSendersShown?.invoke(channelSenders)
+    }
     val voicePlaybackState by viewModel.voicePlaybackState.collectAsStateWithLifecycle()
     val listState = rememberSaveable(conversationId, saver = LazyListState.Saver) { LazyListState() }
     var showMuteSheet by rememberSaveable { mutableStateOf(false) }
@@ -377,9 +410,10 @@ fun ConversationDetailScreen(
             contentWindowInsets = CatbirdWindowInsets.scaffoldContentWindowInsets(),
             topBar = {
                 val semanticColors = LocalCatbirdSemanticColors.current
+                val title = effectiveChannelContext?.let { "#${it.channelName}" } ?: uiState.conversationName
                 Column {
                     ConversationTopAppBar(
-                        conversationName = uiState.conversationName,
+                        conversationName = title,
                         isGroup = uiState.isGroup,
                         memberCount = uiState.memberCount,
                         showBackButton = showBackButton,
@@ -391,7 +425,7 @@ fun ConversationDetailScreen(
                                     .semantics {
                                         role = Role.Button
                                         contentDescription =
-                                            "${uiState.conversationName}, ${uiState.memberCount} members, View group info"
+                                            "$title, ${uiState.memberCount} members, View group info"
                                     }.clickable {
                                         onGroupDetailClick(uiState.conversationId)
                                     }
@@ -414,7 +448,46 @@ fun ConversationDetailScreen(
                                 )
                             }
                         },
+                        subtitle =
+                            effectiveChannelContext?.let { ctx ->
+                                { ChannelHeaderBadgesRow(context = ctx) }
+                            },
+                        leadingActions =
+                            onOpenChannelMembers?.takeIf { effectiveChannelContext != null }?.let { openMembers ->
+                                {
+                                    IconButton(
+                                        onClick = openMembers,
+                                        modifier =
+                                            Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .testTag("channel_members_drawer_button"),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Groups,
+                                            contentDescription = stringResource(R.string.workspaces_channel_members_action),
+                                        )
+                                    }
+                                }
+                            },
                     ) { dismiss ->
+                        if (effectiveChannelContext != null && onOpenChannelMembers != null) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workspaces_channel_members_action)) },
+                                leadingIcon = { Icon(Icons.Filled.Groups, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    onOpenChannelMembers()
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.workspaces_channel_notif_action)) },
+                                leadingIcon = { Icon(Icons.Filled.Notifications, contentDescription = null) },
+                                onClick = {
+                                    dismiss()
+                                    onOpenChannelMembers()
+                                },
+                            )
+                        }
                         if (uiState.isGroup) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.chat_group_info)) },
@@ -511,11 +584,24 @@ fun ConversationDetailScreen(
                             onDecline = { viewModel.declineInvitation() },
                         )
                     }
+
+                    effectiveChannelContext?.let { ctx ->
+                        ChannelTranscriptBanners(
+                            context = ctx,
+                            onRetryHostSync = onRetryChannelHostSync,
+                            onReconcileDrift = onReconcileChannelDrift,
+                            onSignInApprovingMember = onSignInApprovingMember,
+                            onOpenChannelMembers = onOpenChannelMembers,
+                            onRefreshAuthOutage = onRefreshChannelAuthOutage,
+                        )
+                    }
                 }
             },
             bottomBar = {
                 Column(modifier = Modifier.conversationBottomBarInsets()) {
-                    if (uiState.isPendingInvitation) {
+                    if (effectiveChannelContext != null && !effectiveChannelContext.canViewerPost) {
+                        ReadOnlyChannelComposerNotice(context = effectiveChannelContext)
+                    } else if (uiState.isPendingInvitation) {
                         InvitationActionBar(
                             isAccepting = uiState.isAcceptingInvitation,
                             onAccept = { viewModel.acceptInvitation() },
@@ -646,7 +732,12 @@ fun ConversationDetailScreen(
                 // largest index, so the tail of visibleItemsInfo is the oldest.
                 ReverseListPaginationEffect(
                     listState = listState,
-                    onLoadOlder = viewModel::loadOlderMessages,
+                    onLoadOlder = {
+                        viewModel.loadOlderMessages()
+                        if (effectiveChannelContext?.scrollbackState?.hasMore == true) {
+                            onLoadChannelScrollback?.invoke()
+                        }
+                    },
                 )
 
                 val messageMap = remember(messages) { messages.associateBy { it.id } }
@@ -683,122 +774,138 @@ fun ConversationDetailScreen(
                                 !nextMessage.isSystem &&
                                 !message.isSystem
 
-                        // Show timestamp between message groups (when sender changes or >5min gap)
-                        val showTimestamp =
-                            prevMessage == null ||
-                                !MlsSdkManager.canonicalDidEquals(prevMessage.senderDid, message.senderDid) ||
-                                (message.timestamp - prevMessage.timestamp) > 300_000
+                        // A reversed list stacks an item's own parts bottom up, so the column keeps them in reading order.
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (startsNewMessageDay(prevMessage?.timestamp, message.timestamp)) {
+                                ChatDaySeparator(timestampMs = message.timestamp)
+                            }
 
-                        if (showTimestamp && !message.isSystem) {
-                            Spacer(Modifier.height(8.dp))
-                            val formattedTimestamp =
-                                remember(message.timestamp) {
-                                    formatMessageTimestamp(message.timestamp)
-                                }
-                            Text(
-                                text = formattedTimestamp,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            )
-                            Spacer(Modifier.height(4.dp))
-                        }
-
-                        if (message.isSystem) {
-                            SystemMessage(text = message.text)
-                        } else {
-                            // Resolve the reply parent from the loaded window. Absent
-                            // parent (paged out / deleted) → render "unavailable".
-                            val replyParentId = message.replyTo?.messageId
-                            val replyParent =
-                                replyParentId?.let { pid ->
-                                    messageMap[pid]
-                                }
-                            val replyParentName =
-                                replyParent?.let {
-                                    it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)
-                                }
-                            val replyParentPreview =
-                                replyParent?.let {
-                                    when (val parsed = it.parsedMessage) {
-                                        is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
-                                        is ParsedMlsMessage.PlainText -> parsed.text
-                                        is ParsedMlsMessage.UnsupportedAttachment ->
-                                            parsed.caption.ifBlank {
-                                                unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n')
-                                            }
+                            if (message.isSystem) {
+                                SystemMessage(text = message.text)
+                            } else {
+                                // Resolve the reply parent from the loaded window. Absent
+                                // parent (paged out / deleted) → render "unavailable".
+                                val replyParentId = message.replyTo?.messageId
+                                val replyParent =
+                                    replyParentId?.let { pid ->
+                                        messageMap[pid]
                                     }
-                                }
-                            val translatableText =
-                                if (!message.isSystem && !message.isPlaintextUnavailable) {
-                                    mlsCopyableText(message.parsedMessage)
-                                } else {
-                                    null
-                                }
-                            val translationFlow =
-                                remember(viewModel, message.id, translatableText) {
-                                    if (translatableText != null) {
-                                        viewModel.observeMessageTranslation(message.id)
+                                val replyParentName =
+                                    replyParent?.let {
+                                        it.senderName ?: if (it.isOwn) "You" else it.senderDid.takeLast(12)
+                                    }
+                                val replyParentPreview =
+                                    replyParent?.let {
+                                        when (val parsed = it.parsedMessage) {
+                                            is ParsedMlsMessage.ImageMessage -> parsed.caption.ifBlank { "Photo" }
+                                            is ParsedMlsMessage.PlainText -> parsed.text
+                                            is ParsedMlsMessage.UnsupportedAttachment ->
+                                                parsed.caption.ifBlank {
+                                                    unsupportedAttachmentLabel(parsed.embedType).substringBefore('\n')
+                                                }
+                                        }
+                                    }
+                                val translatableText =
+                                    if (!message.isSystem && !message.isPlaintextUnavailable) {
+                                        mlsCopyableText(message.parsedMessage)
                                     } else {
-                                        flowOf(TranslationService.TranslationState.Idle)
+                                        null
                                     }
-                                }
-                            MessageBubble(
-                                message = message,
-                                maxWidth = maxBubbleWidth,
-                                isGroup = uiState.isGroup,
-                                showSenderName = uiState.isGroup && !message.isOwn && !isSameSenderAsPrev,
-                                tightSpacing = isSameSenderAsPrev,
-                                reactions = uiState.reactions[message.id] ?: emptyList(),
-                                ownDid = viewModel.currentUserDid,
-                                isHighlighted = highlightState.highlightedMessageId == message.id,
-                                hasReplyRef = replyParentId != null,
-                                replyParentName = replyParentName,
-                                replyParentPreview = replyParentPreview,
-                                translationFlow = translationFlow,
-                                onHideTranslation = { viewModel.clearMessageTranslation(message.id) },
-                                onRetryTranslation = {
-                                    translatableText?.let { text -> viewModel.translateMessage(message.id, text) }
-                                },
-                                onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
-                                onToggleReaction = { emoji ->
-                                    viewModel.toggleReaction(message.id, emoji)
-                                },
-                                onShowReactionsDetail = {
-                                    selectedMessageForReactionsDetailId = message.id
-                                },
-                                onLongPress = {
-                                    val canShowActions =
-                                        message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
-                                            mlsCopyableText(message.parsedMessage) != null
-                                    if (canShowActions) {
-                                        selectedMessageForActionsId = message.id
+                                val translationFlow =
+                                    remember(viewModel, message.id, translatableText) {
+                                        if (translatableText != null) {
+                                            viewModel.observeMessageTranslation(message.id)
+                                        } else {
+                                            flowOf(TranslationService.TranslationState.Idle)
+                                        }
                                     }
-                                },
-                                onQuotedParentClick = {
-                                    highlightState.highlightAndScrollTo(
-                                        targetId = replyParentId,
-                                        messages = messages,
-                                        messageId = { it.id },
-                                        listState = listState,
-                                        coroutineScope = coroutineScope,
+                                val renderMessageBubble: @Composable () -> Unit = {
+                                    MessageBubble(
+                                        message = message,
+                                        maxWidth = maxBubbleWidth,
+                                        isGroup = uiState.isGroup || effectiveChannelContext != null,
+                                        showSenderName =
+                                            (uiState.isGroup || effectiveChannelContext != null) &&
+                                                !message.isOwn &&
+                                                !isSameSenderAsPrev,
+                                        tightSpacing = isSameSenderAsPrev,
+                                        reactions = uiState.reactions[message.id] ?: emptyList(),
+                                        ownDid = viewModel.currentUserDid,
+                                        isHighlighted = highlightState.highlightedMessageId == message.id,
+                                        hasReplyRef = replyParentId != null,
+                                        replyParentName = replyParentName,
+                                        replyParentPreview = replyParentPreview,
+                                        translationFlow = translationFlow,
+                                        onHideTranslation = { viewModel.clearMessageTranslation(message.id) },
+                                        onRetryTranslation = {
+                                            translatableText?.let { text -> viewModel.translateMessage(message.id, text) }
+                                        },
+                                        onRetrySend = { messageId: String -> viewModel.retryMessage(messageId) },
+                                        onToggleReaction = { emoji ->
+                                            viewModel.toggleReaction(message.id, emoji)
+                                        },
+                                        onShowReactionsDetail = {
+                                            selectedMessageForReactionsDetailId = message.id
+                                        },
+                                        onLongPress = {
+                                            val canShowActions =
+                                                message.deliveryStatus == MessageDeliveryStatus.DELIVERED ||
+                                                    mlsCopyableText(message.parsedMessage) != null
+                                            if (canShowActions) {
+                                                selectedMessageForActionsId = message.id
+                                            }
+                                        },
+                                        onQuotedParentClick = {
+                                            highlightState.highlightAndScrollTo(
+                                                targetId = replyParentId,
+                                                messages = messages,
+                                                messageId = { it.id },
+                                                listState = listState,
+                                                coroutineScope = coroutineScope,
+                                            )
+                                        },
+                                        onImageClick = { selectedPhoto = it },
+                                        loadImageBytes = { embed ->
+                                            viewModel.loadImageBytes(embed)
+                                        },
+                                        voicePlaybackState = voicePlaybackState,
+                                        onToggleVoicePlayback = viewModel::toggleVoicePlayback,
+                                        onSeekVoicePlayback = viewModel::seekVoicePlayback,
                                     )
-                                },
-                                onImageClick = { selectedPhoto = it },
-                                loadImageBytes = { embed ->
-                                    viewModel.loadImageBytes(embed)
-                                },
-                                voicePlaybackState = voicePlaybackState,
-                                onToggleVoicePlayback = viewModel::toggleVoicePlayback,
-                                onSeekVoicePlayback = viewModel::seekVoicePlayback,
+                                }
+                                if (message.collapsedByLocalBlock) {
+                                    val isRevealed = message.id in revealedBlockedMessageIds
+                                    CollapsedBlockedChannelMessageRow(
+                                        messageId = message.id,
+                                        isRevealed = isRevealed,
+                                        onToggleReveal = {
+                                            revealedBlockedMessageIds =
+                                                if (isRevealed) {
+                                                    revealedBlockedMessageIds - message.id
+                                                } else {
+                                                    revealedBlockedMessageIds + message.id
+                                                }
+                                        },
+                                        revealedContent = renderMessageBubble,
+                                    )
+                                } else {
+                                    renderMessageBubble()
+                                }
+                            }
+
+                            Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
+                        }
+                    }
+                    val scrollbackState = effectiveChannelContext?.scrollbackState
+                    if (scrollbackState != null && onLoadChannelScrollback != null) {
+                        item(key = "channel_archive_scrollback_bar", contentType = "archive_scrollback") {
+                            ChannelArchiveScrollbackBar(
+                                scrollbackState = scrollbackState,
+                                canRollEra = effectiveChannelContext.canManageRoster,
+                                onLoadOlderArchive = onLoadChannelScrollback,
+                                onRequestEraRoll = { onRequestChannelEraRoll?.invoke() },
                             )
                         }
-
-                        Spacer(Modifier.height(if (isSameSenderAsNext && !message.isSystem) 2.dp else 6.dp))
                     }
                 }
             }

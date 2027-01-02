@@ -43,6 +43,8 @@
     <string name="chat_why_is_this_conversation_paused">Why is this conversation paused?</string>
     <string name="chat_catbird_detected_that_one_or_more">Catbird detected that one or more devices in this conversation sent invalid messages. To keep your chat safe, your device paused sending locally. You can keep reading older messages.</string>
     <string name="chat_reason">Reason: %1$s</string>
+    <string name="chat_day_today">Today</string>
+    <string name="chat_day_yesterday">Yesterday</string>
     <string name="chat_paused_since">Paused since: %1$s</string>
     <string name="chat_suspected_devices">Accounts involved:</string>
     <string name="chat_we_could_not_attribute_the_invalid">We could not attribute the invalid messages to a specific account.</string>

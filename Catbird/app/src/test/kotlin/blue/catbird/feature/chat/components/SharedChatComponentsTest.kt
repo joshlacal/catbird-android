@@ -25,6 +25,7 @@ import blue.catbird.theme.LocalAccentColor
 import blue.catbird.theme.LocalAccessibilityPreferences
 import blue.catbird.theme.SentBubble
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,6 +33,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -72,6 +76,41 @@ class SharedChatComponentsTest {
         assertTrue("Same-day timestamp should be time-only: $recent", !recent.contains(","))
         assertTrue("Within-week timestamp should include weekday prefix: $midWeek", midWeek.matches(Regex("^[A-Z][a-z]{2} .+")))
         assertTrue("Older timestamp should include month/day with comma: $older", older.contains(","))
+    }
+
+    @Test
+    fun `a day label starts the transcript and each new day, and nothing in between`() {
+        val zone = ZoneId.of("America/New_York")
+
+        fun at(
+            day: Int,
+            hour: Int,
+            minute: Int,
+        ) = ZonedDateTime.of(2026, 12, day, hour, minute, 0, 0, zone).toInstant().toEpochMilli()
+
+        assertTrue(startsNewMessageDay(null, at(30, 9, 0), zone))
+        assertFalse(startsNewMessageDay(at(30, 9, 0), at(30, 9, 4), zone))
+        assertFalse(startsNewMessageDay(at(30, 9, 0), at(30, 18, 0), zone))
+        assertTrue(startsNewMessageDay(at(30, 23, 59), at(31, 0, 1), zone))
+    }
+
+    @Test
+    fun `day labels never carry a time`() {
+        val today = LocalDate.of(2026, 12, 31)
+
+        fun label(
+            day: LocalDate,
+            locale: Locale = Locale.US,
+        ) = formatMessageDay(day, today, "Today", "Yesterday", locale)
+
+        assertEquals("Today", label(today))
+        assertEquals("Today", label(today.plusDays(1)))
+        assertEquals("Yesterday", label(today.minusDays(1)))
+        assertEquals("Tuesday", label(today.minusDays(2)))
+        assertEquals("Friday", label(today.minusDays(6)))
+        assertEquals("Dec 24", label(today.minusDays(7)))
+        assertEquals("Dec 24, 2025", label(LocalDate.of(2025, 12, 24)))
+        assertEquals("12月24日", label(today.minusDays(7), Locale.JAPAN))
     }
 
     @Test

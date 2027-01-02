@@ -35,10 +35,12 @@ object MLSModule {
         object : MLSGroupEnumerator {
             override suspend fun listConversationSnapshots(): List<ConvoSnapshot> =
                 withContext(ioDispatcher) {
-                    sdkManager.conversationsFlow.value.map { convo ->
-                        val dids = sdkManager.getMembersSnapshot(convo.conversationID).map { it.did }
-                        ConvoSnapshot(id = convo.conversationID, memberDids = dids)
-                    }
+                    sdkManager.conversationsFlow.value
+                        .filterNot { convo -> sdkManager.isWorkspaceChannel(convo.conversationID) }
+                        .map { convo ->
+                            val dids = sdkManager.getMembersSnapshot(convo.conversationID).map { it.did }
+                            ConvoSnapshot(id = convo.conversationID, memberDids = dids)
+                        }
                 }
 
             override suspend fun leaveConversation(convoId: String) {
@@ -51,15 +53,18 @@ object MLSModule {
     fun provideMLSGraphBlockPublisher(
         profileRepository: ProfileRepository,
         moderationRepository: ModerationRepository,
+        sdkManager: MlsSdkManager,
     ): MLSGraphBlockPublisher =
         object : MLSGraphBlockPublisher {
             override suspend fun blockUser(did: String) {
                 profileRepository.blockUser(did).getOrThrow()
+                sdkManager.addLocalBlockedDid(did)
             }
 
             override suspend fun unblockUser(did: String) {
                 val blockUri = findBlockRecordUri(did) ?: return
                 profileRepository.unblockUser(blockUri).getOrThrow()
+                sdkManager.removeLocalBlockedDid(did)
             }
 
             override suspend fun listOwnBlocks(): Set<String> {
@@ -70,6 +75,7 @@ object MLSModule {
                     page.profiles.forEach { dids += it.did }
                     cursor = page.cursor
                 } while (!cursor.isNullOrBlank())
+                sdkManager.syncLocalBlockedDids(dids)
                 return dids
             }
 

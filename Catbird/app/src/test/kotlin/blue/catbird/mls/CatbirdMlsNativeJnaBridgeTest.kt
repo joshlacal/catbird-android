@@ -331,9 +331,13 @@ class CatbirdMlsNativeJnaBridgeTest {
             assertFalse("Bob .db must be deleted by retireCurrentDevice", bobDb.exists())
             assertFalse("Bob .db-wal must be deleted by retireCurrentDevice", File(mlsDir, "$bobHash.db-wal").exists())
             assertTrue(
-                "retireCurrentDevice must query getOwnDevices and publish append-only createRecord",
+                "retireCurrentDevice must query getOwnDevices, publish append-only createRecord and revoke on the DS",
                 transport.exercisedRoutes().containsAll(
-                    listOf("blue.catbird.chat.getOwnDevices", "com.atproto.repo.createRecord"),
+                    listOf(
+                        "blue.catbird.chat.getOwnDevices",
+                        "com.atproto.repo.createRecord",
+                        "blue.catbird.chat.revokeDevice",
+                    ),
                 ),
             )
             assertTrue(

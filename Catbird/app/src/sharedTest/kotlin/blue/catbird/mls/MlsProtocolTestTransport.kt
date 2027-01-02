@@ -186,6 +186,7 @@ internal class MlsProtocolTestTransport(
                 failure(401u, "AuthRequired", "Missing device-signed read")
             }
         }
+        "blue.catbird.chat.revokeDevice" -> revokeDevice(request)
         "blue.catbird.chat.publishDirectRequestKeys" ->
             ok(buildJsonObject { put("published", true); put("revision", 1) })
         "blue.catbird.chat.replenishKeyPackages" ->
@@ -543,6 +544,23 @@ internal class MlsProtocolTestTransport(
             add(deviceView)
         }
         return ok(buildJsonObject { put("device", deviceView) })
+    }
+
+    private fun revokeDevice(request: PlatformHttpRequest): PlatformHttpResponse {
+        val body = request.jsonBody()["signedRequest"]?.jsonObject?.get("body")?.jsonObject
+            ?: return failure(400u, "InvalidRequest", "signedRequest is required")
+        val views = ownDeviceViews[body.str("actorDid")].orEmpty()
+        val device = views.firstOrNull { it.str("deviceId") == body.str("targetDeviceId") }
+        return when {
+            device == null -> failure(404u, "DeviceNotRegistered", "Unknown device")
+            body.str("keyId") != device.str("keyId") ->
+                failure(401u, "InvalidSignature", "keyId does not match the enrolled device")
+            else -> {
+                val revoked = JsonObject(device + ("status" to JsonPrimitive("revoked")))
+                ownDeviceViews.getValue(body.str("actorDid"))[views.indexOf(device)] = revoked
+                ok(buildJsonObject { put("device", revoked) })
+            }
+        }
     }
 
     private fun getOwnDevices(query: Map<String, String>): PlatformHttpResponse {

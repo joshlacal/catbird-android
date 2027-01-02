@@ -140,6 +140,7 @@ class MlsMemberSnapshotDispatcherTest {
 
             every { chatEventBus.events } returns MutableSharedFlow()
             every { mlsSdkManager.mlsEnabledFlow } returns MutableStateFlow(true)
+            every { mlsSdkManager.workspaceChannelIdsFlow } returns MutableStateFlow(emptySet())
             every { mlsSdkManager.observeConversationsForOwner("did:plc:user") } returns flowOf(listOf(convo))
             every { mlsSdkManager.peekMessagesSnapshot("mls-1") } returns emptyList()
             every { mlsSdkManager.getActiveMembersSnapshot("mls-1") } answers {
@@ -344,6 +345,7 @@ class MlsMemberSnapshotDispatcherTest {
 
         every { chatEventBus.events } returns MutableSharedFlow()
         every { mlsSdkManager.mlsEnabledFlow } returns MutableStateFlow(true)
+        every { mlsSdkManager.workspaceChannelIdsFlow } returns MutableStateFlow(emptySet())
         every { mlsSdkManager.observeConversationsForOwner("did:plc:bench") } returns flowOf(conversations)
         every { mlsSdkManager.peekMessagesSnapshot(any()) } returns emptyList()
         every { mlsSdkManager.getActiveMembersSnapshot(any()) } answers {

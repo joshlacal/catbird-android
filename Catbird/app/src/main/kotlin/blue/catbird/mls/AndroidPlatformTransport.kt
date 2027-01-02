@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
+import okhttp3.CacheControl
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -28,6 +29,7 @@ import java.net.UnknownHostException
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.Locale
+import java.util.UUID
 
 /**
  * Clean-slate OkHttp [PlatformTransport] and [PushFetchTransport] implementation.
@@ -97,6 +99,7 @@ class AndroidPlatformTransport(
                 it.name.equals("Authorization", ignoreCase = true) &&
                     it.value.startsWith("Atproto-Space-Credential ", ignoreCase = true)
             }
+        val isDelegationTokenRequest = extractXrpcNsid(request.url) == GET_DELEGATION_TOKEN_NSID
         val target = if (spaceCredential) personalSpaceReadUrl(request, method) else request.url
         val builder =
             Request
@@ -104,13 +107,7 @@ class AndroidPlatformTransport(
                 .url(target)
                 .method(method, requestBody)
 
-        var hasAuthHeader = false
-        for (header in request.headers) {
-            if (header.name.equals("Authorization", ignoreCase = true)) {
-                hasAuthHeader = true
-            }
-            builder.addHeader(header.name, header.value)
-        }
+        val hasAuthHeader = applyPlatformRequestHeaders(builder, request.headers, isDelegationTokenRequest)
         if (!hasAuthHeader) {
             resolveOutboundAuthorizationHeader(request.url)?.let { authValue ->
                 builder.addHeader("Authorization", authValue)
@@ -118,7 +115,7 @@ class AndroidPlatformTransport(
         }
 
         val hasChatReadProof = request.headers.any { it.name.equals("catbird-chat-read", true) }
-        val client = if (spaceCredential || hasChatReadProof) signedReadClient else okHttpClient
+        val client = if (spaceCredential || hasChatReadProof || isDelegationTokenRequest) signedReadClient else okHttpClient
         return executeOkHttpCall(client, builder.build())
     }
 
@@ -297,11 +294,22 @@ class AndroidPlatformTransport(
             sameOrigin(targetUrl, DEFAULT_NEST_GATEWAY_ORIGIN)
         ) {
             val nsid = extractXrpcNsid(targetUrl)
-            if (nsid != null && nsid.startsWith("blue.catbird.push.")) {
+            if (nsid != null &&
+                (
+                    nsid.startsWith("blue.catbird.push.") ||
+                        nsid == MlsWorkspaceBridge.REQUEST_WORKSPACE_ADMISSION_NSID
+                )
+            ) {
+                val aud =
+                    if (nsid == MlsWorkspaceBridge.REQUEST_WORKSPACE_ADMISSION_NSID) {
+                        "$DEFAULT_NEST_GATEWAY_DID#atproto_gateway"
+                    } else {
+                        DEFAULT_NEST_GATEWAY_DID
+                    }
                 return mintChatServiceAuthHeader(
                     pdsEndpoint = pdsEndpoint,
                     sessionAuthHeader = sessionAuth,
-                    aud = DEFAULT_NEST_GATEWAY_DID,
+                    aud = aud,
                     lxm = nsid,
                 )
             }
@@ -418,6 +426,9 @@ class AndroidPlatformTransport(
         private const val DEFAULT_NEST_GATEWAY_ORIGIN = "https://api.catbird.blue"
         private const val DEFAULT_NEST_GATEWAY_DID = "did:web:api.catbird.blue"
         private const val DEFAULT_HOME_DS_DID = "did:web:chat.catbird.blue"
+        internal const val GET_DELEGATION_TOKEN_NSID = "com.atproto.space.getDelegationToken"
+        internal const val OD1C_NO_DEDUP_HEADER = "x-catbird-no-dedup"
+        internal const val OD1C_NO_STORE_CACHE_CONTROL = "no-store, no-cache, max-age=0"
         private val DID_PLC_SUFFIX_REGEX = Regex("^[a-z2-7]{24}$")
         private val DNS_LABEL_REGEX = Regex("^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
         private val RESERVED_LOCAL_SUFFIXES = listOf(".localhost", ".local", ".internal", ".home.arpa", ".lan", ".arpa")
@@ -863,4 +874,51 @@ class AndroidPlatformTransport(
 
         private fun stripDidFragment(did: String): String = did.trim().substringBefore('#')
     }
+}
+
+private fun applyPlatformRequestHeaders(
+    builder: Request.Builder,
+    headers: List<PlatformHttpHeader>,
+    isDelegationTokenRequest: Boolean,
+): Boolean {
+    if (isDelegationTokenRequest) {
+        // Single-use OD-1C delegation tokens (`Spec §5.2`, `Task W4-2`) MUST NEVER be cached,
+        // coalesced, or deduplicated across concurrent or retried calls.
+        builder.cacheControl(CacheControl.FORCE_NETWORK)
+    }
+    var hasAuthHeader = false
+    var hasCacheControl = false
+    var hasPragma = false
+    var hasNoDedup = false
+    for (header in headers) {
+        when {
+            header.name.equals("Authorization", ignoreCase = true) -> {
+                hasAuthHeader = true
+                builder.addHeader(header.name, header.value)
+            }
+            header.name.equals("Cache-Control", ignoreCase = true) -> {
+                hasCacheControl = true
+                if (isDelegationTokenRequest) {
+                    builder.header(header.name, header.value)
+                } else {
+                    builder.addHeader(header.name, header.value)
+                }
+            }
+            header.name.equals("Pragma", ignoreCase = true) -> {
+                hasPragma = true
+                builder.addHeader(header.name, header.value)
+            }
+            header.name.equals(AndroidPlatformTransport.OD1C_NO_DEDUP_HEADER, ignoreCase = true) -> {
+                hasNoDedup = true
+                builder.addHeader(header.name, header.value)
+            }
+            else -> builder.addHeader(header.name, header.value)
+        }
+    }
+    if (isDelegationTokenRequest) {
+        if (!hasCacheControl) builder.header("Cache-Control", AndroidPlatformTransport.OD1C_NO_STORE_CACHE_CONTROL)
+        if (!hasPragma) builder.addHeader("Pragma", "no-cache")
+        if (!hasNoDedup) builder.addHeader(AndroidPlatformTransport.OD1C_NO_DEDUP_HEADER, UUID.randomUUID().toString())
+    }
+    return hasAuthHeader
 }

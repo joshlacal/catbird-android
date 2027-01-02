@@ -116,7 +116,7 @@ class CleanSlateMlsAndroidInstrumentedTest {
         val error = runCatching { open().close() }.exceptionOrNull()
         assertTrue(
             "SQLCipher must reject a replacement key: $error",
-            error is blue.catbird.mls.MlsException.InvalidInput && error.message.orEmpty().contains("SQLCipher"),
+            error is blue.catbird.mls.MlsFfiException.InvalidInput && error.message.orEmpty().contains("SQLCipher"),
         )
     }
 
