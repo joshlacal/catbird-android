@@ -1900,6 +1900,7 @@ class MlsSdkManager private constructor(
                 ?: throw IllegalStateException("MLS chat is disabled or Spaces is unavailable")
         val did = activeDid ?: sessionDidProvider() ?: ""
         val msgId = UUID.randomUUID().toString().lowercase()
+        requireNoDepartedMembers(client, conversationId)
         val isChannel = isWorkspaceChannel(conversationId)
         val row =
             runCatching { client.sendMessage(conversationId, msgId, plaintextJson) }
@@ -1924,6 +1925,7 @@ class MlsSdkManager private constructor(
         emoji: String,
         remove: Boolean = false,
     ) {
+        clientOrNull()?.let { requireNoDepartedMembers(it, conversationId) }
         val did = stripDidFragment(activeDid ?: sessionDidProvider() ?: "")
         val action = if (remove) "remove" else "add"
         val reactionJson =
@@ -2991,6 +2993,7 @@ class MlsSdkManager private constructor(
         val client =
             clientOrNull()
                 ?: throw IllegalStateException("MLS client must be active before uploading Space attachments")
+        requireNoDepartedMembers(client, conversationId)
         return client.uploadConversationAttachment(conversationId, plaintext, mimeType)
     }
 
@@ -3400,6 +3403,63 @@ class MlsSdkManager private constructor(
     // -- Atmosphere Groups Workspaces & MLS Channels (`Spec §4.1`, `§4.2`, `§5`, `§9.2`) --
 
     fun isWorkspaceChannel(conversationId: String): Boolean = conversationId in _workspaceChannelIdsFlow.value
+
+    private val channelSendHold =
+        ChannelSendHold(
+            object : ChannelSendHold.Host {
+                override fun actorDid(): String? = synchronized(clientLock) { activeClientDid ?: activeDid }
+
+                override fun workspaceChannel(conversationId: String): Pair<WorkspaceSummary, ChannelRecordDto>? =
+                    cachedWorkspaceChannel(conversationId)
+                        ?: run {
+                            discoverJoinedGroupsPartitioned()
+                            cachedWorkspaceChannel(conversationId)
+                        }
+
+                override fun inspect(
+                    workspace: WorkspaceSummary,
+                    channel: ChannelRecordDto,
+                ): WorkspaceDriftReport =
+                    inspectWorkspaceChannelDrift(
+                        groupDid = workspace.groupDid,
+                        hostOrigin = workspace.hostOrigin,
+                        hostDid = workspace.hostDid,
+                        channelSpaceUri = channel.spaceUri,
+                        channelRkey = channel.rkey,
+                        conversationId = channel.conversationId,
+                    )
+
+                override fun removeDeparted(
+                    workspace: WorkspaceSummary,
+                    channel: ChannelRecordDto,
+                ) {
+                    reconcileWorkspaceChannel(
+                        groupDid = workspace.groupDid,
+                        hostOrigin = workspace.hostOrigin,
+                        hostDid = workspace.hostDid,
+                        channelSpaceUri = channel.spaceUri,
+                        channelRkey = channel.rkey,
+                        conversationId = channel.conversationId,
+                    )
+                }
+            },
+        )
+
+    private fun cachedWorkspaceChannel(conversationId: String): Pair<WorkspaceSummary, ChannelRecordDto>? =
+        _workspacesFlow.value.firstNotNullOfOrNull { workspace ->
+            workspace.channels.firstOrNull { it.conversationId == conversationId }?.let { workspace to it }
+        }
+
+    /** Every message, reaction and attachment passes here. Conversations that are not channels always pass. */
+    private fun requireNoDepartedMembers(
+        client: CatbirdMlsClient,
+        conversationId: String,
+    ) {
+        val isChannel =
+            isWorkspaceChannel(conversationId) ||
+                client.getGroupMetadata(conversationId)?.let { ChannelSendHold.isLinkedToWorkspace(it.metadataJson) } == true
+        if (isChannel) channelSendHold.requireNoDepartedMembers(conversationId)
+    }
 
     fun workspaceClientOrNull(): WorkspaceClientInterface? {
         val client = clientOrNull()
