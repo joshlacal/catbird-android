@@ -15,7 +15,8 @@ data class Type(
   val title: Role,
   val body: Role,
   val caption: Role,
-  val wordmark: Role
+  val wordmark: Role,
+  val measure: Measure
 ) {
   @Serializable
   data class FontFamily(
@@ -32,5 +33,23 @@ data class Type(
     val widthPercent: Long,
     val trackingEm: Double,
     val useDisplayFont: Boolean
+  )
+
+  @Serializable
+  data class MeasureSpec(
+    val targetEm: Double,
+    val rowChromePt: Long,
+    val minPt: Long,
+    val maxPt: Long
+  )
+
+  @Serializable
+  data class Measure(
+    val lineSpacingEmDelta: Double,
+    val macOSReadingBodyScale: Double,
+    val feed: MeasureSpec,
+    val prose: MeasureSpec,
+    val form: MeasureSpec,
+    val wide: MeasureSpec
   )
 }

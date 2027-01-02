@@ -91,7 +91,7 @@ class CatbirdBrandParityTest {
     fun allSevenAccentPalettes_matchColorPklV021WithZeroDrift() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val tokens = Brand.tokens(context)
-        assertEquals("0.2.1", tokens.version)
+        assertEquals("0.2.2", tokens.version)
 
         val expectedByEnum =
             mapOf(
@@ -696,5 +696,34 @@ class CatbirdBrandParityTest {
                 )
             }
         }
+    }
+
+    @Test
+    fun readingMeasureTokens_matchTypePklV022Specs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val measure = Brand.tokens(context).type.measure
+
+        assertEquals(1.5, measure.lineSpacingEmDelta, 0.0001)
+        assertEquals(0.882, measure.macOSReadingBodyScale, 0.0001)
+
+        assertEquals(30.5, measure.feed.targetEm, 0.0001)
+        assertEquals(78L, measure.feed.rowChromePt)
+        assertEquals(520L, measure.feed.minPt)
+        assertEquals(740L, measure.feed.maxPt)
+
+        assertEquals(31.0, measure.prose.targetEm, 0.0001)
+        assertEquals(32L, measure.prose.rowChromePt)
+        assertEquals(480L, measure.prose.minPt)
+        assertEquals(680L, measure.prose.maxPt)
+
+        assertEquals(27.5, measure.form.targetEm, 0.0001)
+        assertEquals(32L, measure.form.rowChromePt)
+        assertEquals(440L, measure.form.minPt)
+        assertEquals(560L, measure.form.maxPt)
+
+        assertEquals(40.5, measure.wide.targetEm, 0.0001)
+        assertEquals(32L, measure.wide.rowChromePt)
+        assertEquals(720L, measure.wide.minPt)
+        assertEquals(800L, measure.wide.maxPt)
     }
 }
