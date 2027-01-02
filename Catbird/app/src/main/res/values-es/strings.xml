@@ -309,6 +309,9 @@
     <string name="workspaces_sheet_tab_create">Crear</string>
     <string name="workspaces_sheet_tab_groups">Tus grupos</string>
     <string name="workspaces_sheet_tab_join">Unirse</string>
+    <string name="workspaces_permission_title">Permitir acceso a los espacios de trabajo</string>
+    <string name="workspaces_permission_message">Catbird necesita tu permiso para encontrar tus grupos y abrir sus canales. El servidor de tu cuenta te pedirá que lo confirmes.</string>
+    <string name="workspaces_permission_allow">Permitir acceso</string>
     <string name="workspaces_create_name_label">Nombre del espacio de trabajo</string>
     <string name="workspaces_create_name_placeholder">p. ej., Diseño Catbird</string>
     <string name="workspaces_create_handle_label">Handle del espacio de trabajo</string>

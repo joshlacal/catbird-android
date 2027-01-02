@@ -76,6 +76,9 @@ fun CreateJoinWorkspaceSheet(
     onRefreshExternalGroups: () -> Unit,
     onJoinWorkspace: (String) -> Unit,
     onDismiss: () -> Unit,
+    needsPermissions: Boolean = false,
+    isRequestingPermissions: Boolean = false,
+    onAllowAccess: () -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     CatbirdModalBottomSheet(
@@ -95,6 +98,9 @@ fun CreateJoinWorkspaceSheet(
             onEnableChannelsForGroup = onEnableChannelsForGroup,
             onRefreshExternalGroups = onRefreshExternalGroups,
             onJoinWorkspace = onJoinWorkspace,
+            needsPermissions = needsPermissions,
+            isRequestingPermissions = isRequestingPermissions,
+            onAllowAccess = onAllowAccess,
         )
     }
 }
@@ -114,6 +120,9 @@ internal fun CreateJoinWorkspaceSheetContent(
     onRefreshExternalGroups: () -> Unit,
     onJoinWorkspace: (String) -> Unit,
     modifier: Modifier = Modifier,
+    needsPermissions: Boolean = false,
+    isRequestingPermissions: Boolean = false,
+    onAllowAccess: () -> Unit = {},
 ) {
     Column(
         modifier =
@@ -131,24 +140,26 @@ internal fun CreateJoinWorkspaceSheetContent(
             fontWeight = FontWeight.Bold,
         )
 
-        val tabs = CreateJoinWorkspaceTab.entries
-        SingleChoiceSegmentedButtonRow(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            tabs.forEachIndexed { index, tab ->
-                val label =
-                    when (tab) {
-                        CreateJoinWorkspaceTab.CREATE -> stringResource(R.string.workspaces_sheet_tab_create)
-                        CreateJoinWorkspaceTab.YOUR_GROUPS -> stringResource(R.string.workspaces_sheet_tab_groups)
-                        CreateJoinWorkspaceTab.JOIN -> stringResource(R.string.workspaces_sheet_tab_join)
+        if (!needsPermissions) {
+            val tabs = CreateJoinWorkspaceTab.entries
+            SingleChoiceSegmentedButtonRow(
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                tabs.forEachIndexed { index, tab ->
+                    val label =
+                        when (tab) {
+                            CreateJoinWorkspaceTab.CREATE -> stringResource(R.string.workspaces_sheet_tab_create)
+                            CreateJoinWorkspaceTab.YOUR_GROUPS -> stringResource(R.string.workspaces_sheet_tab_groups)
+                            CreateJoinWorkspaceTab.JOIN -> stringResource(R.string.workspaces_sheet_tab_join)
+                        }
+                    SegmentedButton(
+                        selected = tab == activeTab,
+                        onClick = { onSelectTab(tab) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_sheet_tab_${tab.name.lowercase()}"),
+                    ) {
+                        Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                SegmentedButton(
-                    selected = tab == activeTab,
-                    onClick = { onSelectTab(tab) },
-                    shape = SegmentedButtonDefaults.itemShape(index = index, count = tabs.size),
-                    modifier = Modifier.heightIn(min = 48.dp).testTag("workspace_sheet_tab_${tab.name.lowercase()}"),
-                ) {
-                    Text(text = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -166,6 +177,11 @@ internal fun CreateJoinWorkspaceSheetContent(
                     modifier = Modifier.padding(12.dp),
                 )
             }
+        }
+
+        if (needsPermissions) {
+            WorkspacePermissionCard(isRequesting = isRequestingPermissions, onAllowAccess = onAllowAccess)
+            return@Column
         }
 
         when (activeTab) {
@@ -187,6 +203,39 @@ internal fun CreateJoinWorkspaceSheetContent(
                     isJoining = isJoiningWorkspace,
                     onJoin = onJoinWorkspace,
                 )
+        }
+    }
+}
+
+@Composable
+private fun WorkspacePermissionCard(
+    isRequesting: Boolean,
+    onAllowAccess: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().testTag("workspace_permission_card"),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.workspaces_permission_title),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+            text = stringResource(R.string.workspaces_permission_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(
+            onClick = onAllowAccess,
+            enabled = !isRequesting,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("workspace_allow_access_button"),
+        ) {
+            if (isRequesting) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+            }
+            Text(text = stringResource(R.string.workspaces_permission_allow))
         }
     }
 }

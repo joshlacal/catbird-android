@@ -1,5 +1,6 @@
 package blue.catbird.feature.chat.workspaces
 
+import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.SessionData
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.local.db.entity.ConversationEntity
@@ -101,7 +102,15 @@ class WorkspaceViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel(): WorkspaceViewModel =
+    private val scopeUpgradeVersion = MutableStateFlow(0L)
+    private val authRepository =
+        mockk<AuthRepository>(relaxed = true) {
+            every { scopeUpgradeVersion } returns this@WorkspaceViewModelTest.scopeUpgradeVersion
+            every { lastScopeUpgradeError } returns MutableStateFlow(null)
+            coEvery { beginGatewayScopeUpgrade(any()) } returns Result.success("https://api.catbird.blue/auth/upgrade?state=abc")
+        }
+
+    private fun createViewModel(authRepository: AuthRepository? = null): WorkspaceViewModel =
         WorkspaceViewModel(
             mlsClient = mlsClient,
             mlsSdkManager = mlsSdkManager,
@@ -109,7 +118,47 @@ class WorkspaceViewModelTest {
             settingsRepository = settingsRepository,
             ioDispatcher = testDispatcher,
             autoStartObservers = true,
+            authRepository = authRepository,
         )
+
+    @Test
+    fun `missing permissions wait for a tap and workspaces load once they are granted`() =
+        runTest(testDispatcher) {
+            workspacesOptedInFlow.value = true
+            coEvery { authRepository.fetchGrantedGatewayScopes() } returns MlsSdkManager.REQUIRED_SPACES_OAUTH_SCOPES.toSet()
+            val viewModel = createViewModel(authRepository)
+            advanceUntilIdle()
+
+            assertTrue(viewModel.uiState.value.needsPermissions)
+            assertFalse(viewModel.uiState.value.isLoadingWorkspaces)
+            coVerify(exactly = 0) { mlsClient.discoverJoinedGroupsPartitioned() }
+            coVerify(exactly = 0) { authRepository.beginGatewayScopeUpgrade(any()) }
+
+            viewModel.requestPermissions()
+            advanceUntilIdle()
+            coVerify(exactly = 1) { authRepository.beginGatewayScopeUpgrade(WorkspacePermissions.required.toList()) }
+            assertEquals("https://api.catbird.blue/auth/upgrade?state=abc", viewModel.uiState.value.permissionPageUrl)
+            viewModel.onPermissionPageOpened()
+            assertNull(viewModel.uiState.value.permissionPageUrl)
+
+            coEvery { authRepository.fetchGrantedGatewayScopes() } returns WorkspacePermissions.required
+            scopeUpgradeVersion.value = 1L
+            advanceUntilIdle()
+            assertFalse(viewModel.uiState.value.needsPermissions)
+            coVerify(exactly = 1) { mlsClient.discoverJoinedGroupsPartitioned() }
+        }
+
+    @Test
+    fun `an unreadable permission answer does not block workspaces`() =
+        runTest(testDispatcher) {
+            workspacesOptedInFlow.value = true
+            coEvery { authRepository.fetchGrantedGatewayScopes() } returns null
+            val viewModel = createViewModel(authRepository)
+            advanceUntilIdle()
+
+            assertFalse(viewModel.uiState.value.needsPermissions)
+            coVerify(exactly = 1) { mlsClient.discoverJoinedGroupsPartitioned() }
+        }
 
     private fun sampleWorkspace(
         groupDid: String = "did:plc:team00000000000000000001",

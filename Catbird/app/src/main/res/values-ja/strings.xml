@@ -299,6 +299,9 @@
     <string name="workspaces_sheet_tab_create">作成</string>
     <string name="workspaces_sheet_tab_groups">参加グループ</string>
     <string name="workspaces_sheet_tab_join">参加</string>
+    <string name="workspaces_permission_title">ワークスペースへのアクセスを許可</string>
+    <string name="workspaces_permission_message">グループを探してチャンネルを開くには、許可が必要です。アカウントのサーバーで確認画面が表示されます。</string>
+    <string name="workspaces_permission_allow">アクセスを許可</string>
     <string name="workspaces_create_name_label">ワークスペース名</string>
     <string name="workspaces_create_name_placeholder">例: Catbird デザイン</string>
     <string name="workspaces_create_handle_label">ワークスペースハンドル</string>

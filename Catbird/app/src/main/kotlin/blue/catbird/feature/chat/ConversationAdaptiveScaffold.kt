@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -49,6 +50,7 @@ import blue.catbird.ui.components.CatbirdEmptyState
 import blue.catbird.ui.delight.BirdMood
 import blue.catbird.ui.delight.BirdRole
 import blue.catbird.ui.delight.CatbirdBirdCompanion
+import blue.catbird.util.InAppBrowser
 import kotlinx.coroutines.launch
 import kotlinx.parcelize.Parcelize
 
@@ -418,6 +420,13 @@ private fun ConversationAdaptiveWorkspaceSheets(
     workspaceViewModel: WorkspaceViewModel,
     openMlsConversation: (String) -> Unit,
 ) {
+    val context = LocalContext.current
+    LaunchedEffect(workspaceState.permissionPageUrl) {
+        val url = workspaceState.permissionPageUrl ?: return@LaunchedEffect
+        workspaceViewModel.onPermissionPageOpened()
+        InAppBrowser.openUrl(context, url, useInApp = true)
+    }
+
     if (workspaceState.showCreateJoinSheet) {
         CreateJoinWorkspaceSheet(
             activeTab = workspaceState.activeCreateJoinTab,
@@ -433,6 +442,9 @@ private fun ConversationAdaptiveWorkspaceSheets(
             onRefreshExternalGroups = workspaceViewModel::discoverExternalGroups,
             onJoinWorkspace = { raw -> workspaceViewModel.joinWorkspaceOrInvite(raw, openMlsConversation) },
             onDismiss = workspaceViewModel::dismissCreateJoinSheet,
+            needsPermissions = workspaceState.needsPermissions,
+            isRequestingPermissions = workspaceState.isRequestingPermissions,
+            onAllowAccess = workspaceViewModel::requestPermissions,
         )
     }
 

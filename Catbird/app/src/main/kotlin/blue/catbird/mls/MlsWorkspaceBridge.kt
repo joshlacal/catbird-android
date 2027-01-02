@@ -33,19 +33,6 @@ object MlsWorkspaceBridge {
     const val MAX_ROSTER_SNAPSHOT_RESTARTS: Int = 5
     const val MAX_DORMANT_LEAF_CLEANUP_BATCH: UInt = 64u
 
-    /**
-     * Incremental OAuth scopes requested only when the user opts into Workspaces (`Spec §9.3`, `ctl #2`).
-     * Default Bluesky sign-in scopes stay completely untouched.
-     */
-    val WORKSPACE_OAUTH_SCOPES: List<String> =
-        listOf(
-            "include:org.atgrp.authParticipate",
-            "space:blue.catbird.chat.workspace?authority=*&skey=self&action=read",
-            "space:blue.catbird.chat.channels?authority=*&action=read",
-            "space:blue.catbird.partridge.mailbox?action=create&action=delete&action=read&action=update" +
-                "&collection=blue.catbird.partridge.channelKeyring",
-        )
-
     private val lenientJson =
         Json {
             ignoreUnknownKeys = true

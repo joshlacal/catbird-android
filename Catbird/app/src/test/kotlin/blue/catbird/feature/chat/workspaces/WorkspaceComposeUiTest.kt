@@ -255,6 +255,35 @@ class WorkspaceComposeUiTest {
         composeTestRule.onNodeWithText("Ask an admin to enable channels").assertIsDisplayed()
     }
 
+    @Test
+    fun createJoinSheet_asksForAccessBeforeShowingTheForms() {
+        var allowed = 0
+        composeTestRule.setContent {
+            CatbirdTheme(dynamicColor = false) {
+                CreateJoinWorkspaceSheetContent(
+                    activeTab = CreateJoinWorkspaceTab.CREATE,
+                    joinedGroupsWithoutChannels = emptyList(),
+                    isCreatingWorkspace = false,
+                    isDiscoveringExternalGroups = false,
+                    enablingChannelsGroupDid = null,
+                    isJoiningWorkspace = false,
+                    errorMessage = null,
+                    onSelectTab = {},
+                    onCreateWorkspace = {},
+                    onEnableChannelsForGroup = {},
+                    onRefreshExternalGroups = {},
+                    onJoinWorkspace = {},
+                    needsPermissions = true,
+                    onAllowAccess = { allowed++ },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithTag("workspace_sheet_tab_create").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("workspace_allow_access_button").assertIsDisplayed().performClick()
+        assertTrue(allowed == 1)
+    }
+
     private fun sampleChannelContextWithDrift(): ChannelTranscriptContext =
         ChannelTranscriptContext(
             conversationId = "convo-announcements",

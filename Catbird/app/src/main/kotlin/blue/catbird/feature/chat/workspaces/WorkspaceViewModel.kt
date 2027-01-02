@@ -2,6 +2,7 @@ package blue.catbird.feature.chat.workspaces
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.catbird.data.auth.AuthRepository
 import blue.catbird.data.auth.SessionManager
 import blue.catbird.data.repository.ProfileRepository
 import blue.catbird.data.settings.SettingsRepository
@@ -50,6 +51,7 @@ class WorkspaceViewModel private constructor(
     private val settingsRepository: SettingsRepository,
     private val ioDispatcher: CoroutineDispatcher,
     profileRepository: ProfileRepository?,
+    authRepository: AuthRepository?,
     autoStartObservers: Boolean,
 ) : ViewModel() {
     @Inject
@@ -60,6 +62,7 @@ class WorkspaceViewModel private constructor(
         settingsRepository: SettingsRepository,
         @IoDispatcher ioDispatcher: CoroutineDispatcher,
         profileRepository: ProfileRepository,
+        authRepository: AuthRepository,
     ) : this(
         mlsClient,
         mlsSdkManager,
@@ -67,6 +70,7 @@ class WorkspaceViewModel private constructor(
         settingsRepository,
         ioDispatcher,
         profileRepository,
+        authRepository,
         autoStartObservers = true,
     )
 
@@ -78,8 +82,18 @@ class WorkspaceViewModel private constructor(
         ioDispatcher: CoroutineDispatcher,
         autoStartObservers: Boolean,
         profileRepository: ProfileRepository? = null,
+        authRepository: AuthRepository? = null,
         @Suppress("UNUSED_PARAMETER") forTesting: Boolean = true,
-    ) : this(mlsClient, mlsSdkManager, sessionManager, settingsRepository, ioDispatcher, profileRepository, autoStartObservers)
+    ) : this(
+        mlsClient,
+        mlsSdkManager,
+        sessionManager,
+        settingsRepository,
+        ioDispatcher,
+        profileRepository,
+        authRepository,
+        autoStartObservers,
+    )
 
     private val _uiState = MutableStateFlow(initialUiState())
     val uiState: StateFlow<WorkspaceUiState> = _uiState.asStateFlow()
@@ -101,6 +115,13 @@ class WorkspaceViewModel private constructor(
     private val memberNameActions =
         ChannelMemberNameActions(
             profileRepository = profileRepository,
+            uiState = _uiState,
+            launchIo = ::launchWorkspaceIo,
+        )
+
+    private val permissionActions =
+        WorkspacePermissionActions(
+            authRepository = authRepository,
             uiState = _uiState,
             launchIo = ::launchWorkspaceIo,
         )
@@ -156,6 +177,7 @@ class WorkspaceViewModel private constructor(
                 _uiState.update { it.copy(archiveAndOd1c = it.archiveAndOd1c.copy(authOutageByConversationId = outages)) }
             }
         }
+        viewModelScope.launch { permissionActions.observeUpgrades { refreshWorkspaces(force = true) } }
         refreshSessionIdentity()
         // `ctl #2`: zero workspace network calls when not opted-in, 0 workspaces, and personal session.
         if (_uiState.value.shouldShowWorkspaceRail &&
@@ -197,6 +219,8 @@ class WorkspaceViewModel private constructor(
         }
         if (mlsClient.isInitialized) {
             refreshWorkspaces(force = true)
+        } else {
+            permissionActions.check()
         }
     }
 
@@ -204,6 +228,8 @@ class WorkspaceViewModel private constructor(
         _uiState.update { it.copy(showCreateJoinSheet = true, activeCreateJoinTab = tab, errorMessage = null) }
         if (tab == CreateJoinWorkspaceTab.YOUR_GROUPS && mlsClient.isInitialized) {
             discoverExternalGroups()
+        } else {
+            permissionActions.check()
         }
     }
 
@@ -213,6 +239,11 @@ class WorkspaceViewModel private constructor(
             discoverExternalGroups()
         }
     }
+
+    /** Asks the account's server for workspace permissions. Only call this from a tap. */
+    fun requestPermissions() = permissionActions.request()
+
+    fun onPermissionPageOpened() = permissionActions.onPermissionPageOpened()
 
     fun dismissCreateJoinSheet() {
         _uiState.update { it.copy(showCreateJoinSheet = false, errorMessage = null) }
@@ -286,6 +317,10 @@ class WorkspaceViewModel private constructor(
                 }
             },
         ) {
+            if (!permissionActions.hasPermissions()) {
+                _uiState.update { it.copy(isLoadingWorkspaces = false, isDiscoveringExternalGroups = false) }
+                return@launchWorkspaceIo
+            }
             val discovered = mlsClient.discoverJoinedGroupsPartitioned()
             _uiState.update { current ->
                 reduceWorkspaceList(current, discovered.workspaces).copy(
@@ -312,6 +347,10 @@ class WorkspaceViewModel private constructor(
                 }
             },
         ) {
+            if (!permissionActions.hasPermissions()) {
+                _uiState.update { it.copy(isDiscoveringExternalGroups = false) }
+                return@launchWorkspaceIo
+            }
             val groups = mlsClient.listJoinedGroupsWithoutChannels()
             _uiState.update { it.copy(joinedGroupsWithoutChannels = groups, isDiscoveringExternalGroups = false) }
         }
